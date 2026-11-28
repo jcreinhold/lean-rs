@@ -423,7 +423,12 @@ pub enum HostMetaOutcome<'lean, T> {
 macro_rules! meta_operations {
     ($($field:ident($req:ty) -> $out:ty = $symbol:literal;)+) => {
         struct MetaOperations<'lean, 'cap> {
-            $($field: Option<LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, $req, u64, usize, u8), LeanIo<Obj<'lean>>>>,)+
+            $($field: Option<LeanUncheckedExport<
+                'lean,
+                'cap,
+                (HostEnvironment<'lean>, $req, u64, usize, u8),
+                LeanIo<Obj<'lean>>,
+            >>,)+
         }
         impl<'lean, 'cap> MetaOperations<'lean, 'cap> {
             fn resolve(capability: &'cap TrustedHostCapability<'lean>, receipts: &mut Receipts) -> Result<Self, LeanCheckedExportError> {

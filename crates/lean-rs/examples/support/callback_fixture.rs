@@ -102,7 +102,9 @@ impl CallbackImages {
     /// The capability manifest a lean-rs build script would write for the
     /// consumer, with the Lean type of each export the callers bind.
     fn manifest(&self) -> Result<Vec<u8>, serde_json::Error> {
-        let export_type = |symbol: &str, declaration: &str, lean_type: &str| serde_json::json!({"symbol": symbol, "declaration": declaration, "lean_type": lean_type});
+        fn export_type(symbol: &str, declaration: &str, lean_type: &str) -> serde_json::Value {
+            serde_json::json!({"symbol": symbol, "declaration": declaration, "lean_type": lean_type})
+        }
         serde_json::to_vec(&serde_json::json!({
             "schema_version": lean_toolchain::CAPABILITY_MANIFEST_SCHEMA_VERSION,
             "package": "lean_rs_interop_consumer",

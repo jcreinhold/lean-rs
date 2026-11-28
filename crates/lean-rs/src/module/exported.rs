@@ -220,7 +220,8 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | `Option<T>` | `Option T` |
 /// | `Result<T, E>` | `Except E T` |
 /// | `(A, B)`, `(A, B, C)` | `Prod A B`, `Prod A (Prod B C)` |
-/// | [`LeanName`], [`LeanLevel`], [`LeanExpr`], [`LeanDeclaration`] | `Lean.Name`, `Lean.Level`, `Lean.Expr`, `Lean.Declaration` |
+/// | [`LeanName`], [`LeanLevel`] | `Lean.Name`, `Lean.Level` |
+/// | [`LeanExpr`], [`LeanDeclaration`] | `Lean.Expr`, `Lean.Declaration` |
 /// | [`LeanIo<T>`], as a result | `IO T` |
 /// | `&LeanCallbackHandle<LeanProgressTick>` | `LeanRsInterop.Callback.Tick.Handle` |
 /// | `&LeanCallbackHandle<LeanStringEvent>` | `LeanRsInterop.Callback.String.Handle` |
