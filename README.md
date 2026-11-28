@@ -19,10 +19,10 @@ The parent process depends on `lean-rs-worker-parent`, which does not link Lean:
 
 ```toml
 [dependencies]
-lean-rs-worker-parent = "0.13"
+lean-rs-worker-parent = "0.14"
 ```
 
-The worker is a separate binary that links Lean. Its crate depends on `lean-rs-worker-child = "0.13"`, and its `main` is
+The worker is a separate binary that links Lean. Its crate depends on `lean-rs-worker-child = "0.14"`, and its `main` is
 one call:
 
 ```rust

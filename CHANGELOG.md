@@ -9,6 +9,8 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+## [0.14.0]
+
 Breaking: the typed export call is safe, and `LeanCapability::from_build_manifest` takes a `LeanBuildManifest`. Rebuild
 each capability with this release's `lean-toolchain`, so its manifest records export types and dylib hashes.
 
