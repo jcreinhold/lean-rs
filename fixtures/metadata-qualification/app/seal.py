@@ -277,6 +277,10 @@ def main():
     contentpins = {}
     directories = []
 
+    def file_sha256(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
     def pin(path):
         assert path == path.resolve() and path.is_file(), path
         stat = path.stat()
@@ -338,9 +342,19 @@ def main():
                         "package": "lean_rs_interop_shims",
                         "module": "LeanRsInterop",
                     },
+                    "sha256": file_sha256(di),
                 }
             ]
         )
+        # The SDK records each dylib's digest so a later load can refuse a
+        # library that changed after the build.
+        assert v["primary_dylib_sha256"] == file_sha256(i)
+        if interop and manifest == "consumer":
+            assert {
+                "symbol": "lean_rs_interop_consumer_add",
+                "declaration": "LeanRsInteropConsumer.Callback.add",
+                "lean_type": "UInt64 → UInt64 → UInt64",
+            } in v["export_types"]
         assert (
             (scalar and manifest == "consumer" and v["build_toolchain"] is None)
             or v["build_toolchain"]["sysroot"] == str(release)
