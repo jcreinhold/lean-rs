@@ -116,6 +116,8 @@ impl CallbackImages {
                 "initializer": {"package": "lean_rs_interop_shims", "module": "LeanRsInterop"},
             }],
             "toolchain_fingerprint": {"header_sha256": lean_toolchain::LEAN_HEADER_DIGEST},
+            // The checked path compares Lean types, so no C-slot signature is declared.
+            "exports": [],
             "export_types": [
                 export_type(
                     "lean_rs_interop_consumer_add",
