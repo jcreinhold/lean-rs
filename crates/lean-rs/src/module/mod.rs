@@ -43,9 +43,10 @@ pub use worker_bindings::{WorkerBinaryBinding, WorkerBindingFailure, WorkerStrin
 
 pub use bundle::{LeanLibraryBundle, LeanLibraryDependency, LeanModuleInitializer};
 pub use capability::{
-    BuiltCapabilityArtifact, LeanBuiltCapability, LeanBuiltCapabilityError, LeanCapability, LeanCheckedExportError,
+    BuiltCapabilityArtifact, LeanBuildManifest, LeanBuiltCapability, LeanBuiltCapabilityError, LeanCapability,
+    LeanCheckedExportError,
 };
-pub use exported::{DecodeCallResult, LeanArgs, LeanExported, LeanIo};
+pub use exported::{DecodeCallResult, LeanArgs, LeanExported, LeanIo, LeanType, LeanTypedArgs, LeanUncheckedExport};
 pub use lean_toolchain::{
     LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
     LeanExportSignature, LeanExportSymbolKind,

@@ -1,5 +1,5 @@
 //! Closed worker calls from application-attested images and symbol contracts.
-use super::{LeanCheckedExportError, LeanExported, LeanIo, TrustedWorkerCapability, WorkerExportContract};
+use super::{LeanCheckedExportError, LeanIo, LeanUncheckedExport, TrustedWorkerCapability, WorkerExportContract};
 use crate::{LeanError, LeanResult};
 
 /// A policy rejection or a checked lookup failure before worker dispatch.
@@ -23,7 +23,7 @@ impl std::error::Error for WorkerBindingFailure {}
 macro_rules! worker_binding {
     ($handle:ident,$bind:ident,$row:ident, $args:ty,$result:ty) => {
         #[doc=concat!("Cached worker binding for `", stringify!($row), "`.")]
-        pub struct $handle<'lean, 'cap>(LeanExported<'lean, 'cap, $args, $result>);
+        pub struct $handle<'lean, 'cap>(LeanUncheckedExport<'lean, 'cap, $args, $result>);
         impl<'lean> TrustedWorkerCapability<'lean> {
             #[doc=concat!("Resolve an exact symbol admitted for `",stringify!($row),"`.")]
             ///
@@ -38,7 +38,7 @@ macro_rules! worker_binding {
                 self.require_contract(symbol, WorkerExportContract::$row)
                     .map_err(WorkerBindingFailure::Policy)?;
                 // SAFETY: the application attested the full native contract of this exact symbol and row.
-                unsafe { self.capability.exported(symbol) }
+                unsafe { self.capability.exported_by_abi(symbol) }
                     .map($handle)
                     .map_err(WorkerBindingFailure::Lookup)
             }

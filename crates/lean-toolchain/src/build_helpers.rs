@@ -34,6 +34,7 @@ use sha2::{Digest, Sha256};
 
 use crate::diagnostics::LinkDiagnostics;
 use crate::discover::{DiscoverOptions, ToolchainInfo, discover_toolchain};
+use crate::export_types::{self, LeanExportType};
 use crate::fingerprint::ToolchainFingerprint;
 use crate::lake::{LakeRunner, LakeWorkspace, RealLakeRunner};
 use crate::loader::{LeanExportSignature, LeanLibraryDependency};
@@ -365,7 +366,20 @@ impl CargoLeanCapability {
             }
         }
         self.check_slot_files(answers.libraries())?;
-        self.finish(answers, package, cargo_metadata, selected_toolchain.as_ref())
+        let library_dir = self.library_dir(&answers)?;
+        let export_types = self
+            .workspace(false)
+            .export_types_with(runner, &self.names().module, library_dir)?;
+        let digests = dylib_digests(&answers, &self.dependencies)
+            .map_err(|error| self.unresolved(format!("could not hash a dylib ({error})")))?;
+        self.finish(
+            answers,
+            package,
+            cargo_metadata,
+            selected_toolchain.as_ref(),
+            &export_types,
+            &digests,
+        )
     }
 
     fn probe_ready_with(&self, runner: &mut impl LakeRunner) -> Result<Option<BuiltLeanCapability>, LinkDiagnostics> {
@@ -389,6 +403,17 @@ impl CargoLeanCapability {
         let Ok(actual) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
             return Ok(None);
         };
+        // The reader runs only when Lake builds. While every dylib hashes as
+        // the manifest records, the native code is the code whose types it
+        // recorded, so the probe keeps them.
+        let Some(Ok(export_types)) = actual.get("export_types").map(export_types::rows_from_json) else {
+            return Ok(None);
+        };
+        let digests = match dylib_digests(&answers, &self.dependencies) {
+            Ok(digests) => digests,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(self.unresolved(format!("could not hash a dylib ({error})"))),
+        };
         // Explicit discovery consults only the given sysroot, never PATH,
         // elan or Lake. Without one, build_quiet records this crate's own
         // toolchain fingerprint.
@@ -408,6 +433,8 @@ impl CargoLeanCapability {
             &self.export_signatures,
             &self.dependencies,
             selected.as_ref(),
+            &export_types,
+            &digests,
         )?;
         if actual != expected {
             return Ok(None);
@@ -527,6 +554,16 @@ impl CargoLeanCapability {
         Ok(())
     }
 
+    /// The directory that holds the library's shared file.
+    fn library_dir<'a>(&self, answers: &'a LakeAnswers) -> Result<&'a Path, LinkDiagnostics> {
+        answers.library.parent().ok_or_else(|| {
+            self.unresolved(format!(
+                "Lake named the library {} without a directory",
+                answers.library.display()
+            ))
+        })
+    }
+
     /// Where the manifest goes: beside the library, or in `OUT_DIR` for an
     /// unkeyed build script, so crates that build one project keep their own.
     fn manifest_path(&self, library: &Path) -> PathBuf {
@@ -584,6 +621,8 @@ impl CargoLeanCapability {
         package: String,
         cargo_metadata: CargoMetadata,
         selected_toolchain: Option<&ToolchainInfo>,
+        export_types: &[LeanExportType],
+        digests: &DylibDigests,
     ) -> Result<BuiltLeanCapability, LinkDiagnostics> {
         let project_root = self.canonical_root()?;
         let names = self.names();
@@ -597,6 +636,8 @@ impl CargoLeanCapability {
             &self.export_signatures,
             &self.dependencies,
             selected_toolchain,
+            export_types,
+            digests,
         )?;
         check_manifest_dependency_files(&manifest).map_err(|error| self.unresolved(error.to_string()))?;
         let bytes = serde_json::to_vec_pretty(&manifest)
@@ -632,6 +673,30 @@ impl LakeAnswers {
     fn libraries(&self) -> impl Iterator<Item = &Path> {
         std::iter::once(self.library.as_path()).chain(self.interop.as_deref())
     }
+}
+
+/// SHA-256 of each dylib a manifest names, in the manifest's order.
+struct DylibDigests {
+    primary: String,
+    interop: Option<String>,
+    explicit: Vec<String>,
+}
+
+/// Hash the capability's library, the interop library and each explicit dependency.
+fn dylib_digests(answers: &LakeAnswers, explicit: &[LeanLibraryDependency]) -> io::Result<DylibDigests> {
+    Ok(DylibDigests {
+        primary: file_sha256(&answers.library)?,
+        interop: answers.interop.as_deref().map(file_sha256).transpose()?,
+        explicit: explicit
+            .iter()
+            .map(|dependency| file_sha256(dependency.path_ref()))
+            .collect::<io::Result<_>>()?,
+    })
+}
+
+/// The SHA-256 of a file's bytes, as lowercase hex.
+pub(crate) fn file_sha256(path: &Path) -> io::Result<String> {
+    Ok(hex(&Sha256::digest(fs::read(path)?)))
 }
 
 /// The module and Cargo variable names of one capability, after defaults.
@@ -858,14 +923,18 @@ fn capability_manifest_value(
     export_signatures: &[LeanExportSignature],
     explicit_dependencies: &[LeanLibraryDependency],
     selected_toolchain: Option<&ToolchainInfo>,
+    export_types: &[LeanExportType],
+    digests: &DylibDigests,
 ) -> Result<serde_json::Value, LinkDiagnostics> {
     let mut dependencies = answers
         .interop
         .iter()
-        .map(|interop| {
+        .zip(&digests.interop)
+        .map(|(interop, sha256)| {
             serde_json::json!({
                 "name": INTEROP_PACKAGE,
                 "dylib_path": interop.display().to_string(),
+                "sha256": sha256,
                 "export_symbols_for_dependents": true,
                 "initializer": {
                     "package": INTEROP_PACKAGE,
@@ -874,7 +943,12 @@ fn capability_manifest_value(
             })
         })
         .collect::<Vec<_>>();
-    dependencies.extend(explicit_dependencies.iter().map(lean_library_dependency_to_json));
+    dependencies.extend(
+        explicit_dependencies
+            .iter()
+            .zip(&digests.explicit)
+            .map(|(dependency, sha256)| lean_library_dependency_to_json(dependency, sha256)),
+    );
     let fingerprint = manifest_toolchain_fingerprint(project_root, target_name, selected_toolchain)?;
     let search_dirs = answers
         .library
@@ -896,6 +970,7 @@ fn capability_manifest_value(
         "package": package,
         "module": &names.module,
         "primary_dylib": answers.library.display().to_string(),
+        "primary_dylib_sha256": &digests.primary,
         "manifest_env_var": &names.manifest_env_var,
         "lean_version": &fingerprint.lean_version,
         "resolved_lean_version": &fingerprint.resolved_version,
@@ -913,6 +988,7 @@ fn capability_manifest_value(
             .iter()
             .map(LeanExportSignature::to_json)
             .collect::<Vec<_>>(),
+        "export_types": export_types.iter().map(LeanExportType::to_json).collect::<Vec<_>>(),
     }))
 }
 
@@ -1037,7 +1113,7 @@ fn capability_manifest_name(target_name: &str, export_signatures: &[LeanExportSi
     format!("{target}-{suffix}.lean-rs-capability.json")
 }
 
-fn lean_library_dependency_to_json(dependency: &LeanLibraryDependency) -> serde_json::Value {
+fn lean_library_dependency_to_json(dependency: &LeanLibraryDependency, sha256: &str) -> serde_json::Value {
     let initializer = dependency.module_initializer().map(|initializer| {
         serde_json::json!({
             "package": initializer.package_name(),
@@ -1051,6 +1127,7 @@ fn lean_library_dependency_to_json(dependency: &LeanLibraryDependency) -> serde_
     serde_json::json!({
         "name": name,
         "dylib_path": dependency.path_ref().display().to_string(),
+        "sha256": sha256,
         "export_symbols_for_dependents": dependency.exports_symbols_for_dependents(),
         "initializer": initializer,
     })
@@ -1143,11 +1220,22 @@ mod tests {
         value.pointer(pointer).cloned().unwrap_or_default()
     }
 
+    /// The SHA-256 of the empty files that stand in for dylibs.
+    const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+    /// The export types the fake Lake's reader reports.
+    const READER_ROWS: &str =
+        r#"[{"symbol":"demo_identity","declaration":"Demo.identity","lean_type":"UInt8 → UInt8"}]"#;
+
     /// A fake Lake that knows `libraries` and reports every other name as unknown.
     ///
     /// While `stale` is set, a `--no-build` query for a known library exits 3.
+    /// The export-type reader reports [`READER_ROWS`].
     fn lake_knowing(libraries: Vec<(&'static str, PathBuf)>, stale: bool) -> FakeLake<impl FnMut(&[String]) -> Output> {
         FakeLake::new(move |args: &[String]| {
+            if args.iter().any(|arg| arg == "--stdin") {
+                return answer(0, READER_ROWS, "");
+            }
             let target = args
                 .last()
                 .and_then(|spec| spec.strip_suffix(":shared"))
@@ -1233,9 +1321,21 @@ mod tests {
         );
         assert_eq!(field(&manifest, "/dependencies"), serde_json::json!([]));
         assert_eq!(field(&manifest, "/exports/0/symbol"), "build_capability_identity");
+        assert_eq!(field(&manifest, "/primary_dylib_sha256"), EMPTY_SHA256);
+        assert_eq!(
+            field(&manifest, "/export_types"),
+            serde_json::from_str::<serde_json::Value>(READER_ROWS).map_err(text)?
+        );
         assert_eq!(
             call_lines(&lake),
-            ["query BuildCapability:shared", "query LeanRsInterop:shared"]
+            [
+                "query BuildCapability:shared".to_owned(),
+                "query LeanRsInterop:shared".to_owned(),
+                format!(
+                    "env lean --stdin --run - Build.Capability {}",
+                    root.join("out/lib").display()
+                ),
+            ]
         );
         Ok(())
     }
@@ -1270,18 +1370,21 @@ mod tests {
                 {
                     "name": "lean_rs_interop_shims",
                     "dylib_path": interop.display().to_string(),
+                    "sha256": EMPTY_SHA256,
                     "export_symbols_for_dependents": true,
                     "initializer": {"package": "lean_rs_interop_shims", "module": "LeanRsInterop"},
                 },
                 {
                     "name": "support_pkg",
                     "dylib_path": support,
+                    "sha256": EMPTY_SHA256,
                     "export_symbols_for_dependents": true,
                     "initializer": {"package": "support_pkg", "module": "Support"},
                 },
                 {
                     "name": "libsupport",
                     "dylib_path": support,
+                    "sha256": EMPTY_SHA256,
                     "export_symbols_for_dependents": false,
                     "initializer": null,
                 },
@@ -1304,7 +1407,16 @@ mod tests {
             field(&read_manifest(built.manifest_path())?, "/dependencies"),
             serde_json::json!([])
         );
-        assert_eq!(call_lines(&lake), ["query LeanRsInterop:shared"]);
+        assert_eq!(
+            call_lines(&lake),
+            [
+                "query LeanRsInterop:shared".to_owned(),
+                format!(
+                    "env lean --stdin --run - LeanRsInterop {}",
+                    root.join("out/lib").display()
+                ),
+            ]
+        );
         Ok(())
     }
 
@@ -1322,7 +1434,7 @@ mod tests {
             .lean_num_threads(1)
             .build_with_runner(&mut lake, CargoMetadata::Suppress)
             .map_err(text)?;
-        assert_eq!(lake.calls.len(), 2);
+        assert_eq!(lake.calls.len(), 3);
         for call in &lake.calls {
             assert_eq!(call.program, sysroot.join("bin/lake"));
             for env in [
@@ -1445,10 +1557,22 @@ mod tests {
             capability.probe_ready_with(&mut lake).map_err(text)?,
             Some(built.clone())
         );
-        for contents in ["{}", "not JSON"] {
+        let mut untyped: serde_json::Value =
+            serde_json::from_slice(&fs::read(built.manifest_path()).map_err(text)?).map_err(text)?;
+        untyped
+            .as_object_mut()
+            .and_then(|manifest| manifest.remove("export_types"));
+        let untyped = serde_json::to_string(&untyped).map_err(text)?;
+        for contents in ["{}", "not JSON", untyped.as_str()] {
             fs::write(built.manifest_path(), contents).map_err(text)?;
             assert_eq!(capability.probe_ready_with(&mut lake).map_err(text)?, None);
         }
+        capability
+            .clone()
+            .build_with_runner(&mut lake, CargoMetadata::Suppress)
+            .map_err(text)?;
+        write(&support, "rebuilt")?;
+        assert_eq!(capability.probe_ready_with(&mut lake).map_err(text)?, None);
         capability
             .clone()
             .build_with_runner(&mut lake, CargoMetadata::Suppress)
@@ -1473,7 +1597,9 @@ mod tests {
         let mut lake = FakeLake::new(move |args: &[String]| {
             reconfigured |= args.iter().any(|arg| arg == "-R");
             let library = if reconfigured { &answers.1 } else { &answers.0 };
-            if args.last().is_some_and(|spec| spec == "KeyedCapability:shared") {
+            if args.iter().any(|arg| arg == "--stdin") {
+                answer(0, "[]", "")
+            } else if args.last().is_some_and(|spec| spec == "KeyedCapability:shared") {
                 answer(0, &format!("{}\n", library.display()), "")
             } else {
                 answer(1, "", "error: unknown target `LeanRsInterop`")
@@ -1499,6 +1625,10 @@ mod tests {
                 "-KleanRsGeneratedShims=true query LeanRsInterop:shared",
                 "-R -KleanRsGeneratedShims=true query KeyedCapability:shared",
                 "-R -KleanRsGeneratedShims=true query LeanRsInterop:shared",
+                &format!(
+                    "-KleanRsGeneratedShims=true env lean --stdin --run - KeyedCapability {}",
+                    root.join("out/lean-4.36.0/lib").display()
+                ),
                 "-KleanRsGeneratedShims=true --no-build query KeyedCapability:shared",
                 "-KleanRsGeneratedShims=true --no-build query LeanRsInterop:shared",
             ]

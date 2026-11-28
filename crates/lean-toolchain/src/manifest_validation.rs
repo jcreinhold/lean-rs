@@ -5,10 +5,10 @@
 //! `lean-rs`. The runtime preflight in `lean-rs` reuses the same parser and
 //! diagnostic shapes and layers symbol-table inspection on top.
 
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use std::collections::HashSet;
-
+use crate::export_types::{self, LeanExportType};
 use crate::loader::{
     LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
     LeanExportSignature, LeanExportSymbolKind, LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode,
@@ -39,6 +39,12 @@ pub struct CapabilityManifest {
     pub lean_header_sha256: Option<String>,
     /// Trusted ABI signatures for safe exported-symbol lookup.
     pub exports: Vec<LeanExportSignature>,
+    /// Lean types of the capability's `@[export]` declarations, as the build
+    /// read them; empty when the manifest records none.
+    pub export_types: Vec<LeanExportType>,
+    /// SHA-256 of each dylib the build hashed, keyed by the path the manifest
+    /// records for it.
+    pub dylib_sha256: BTreeMap<PathBuf, String>,
 }
 
 impl CapabilityManifest {
@@ -97,6 +103,8 @@ impl CapabilityManifest {
         let module = required_string(&value, "module", path)?;
         let dependencies = dependencies_from_manifest(&value, path)?;
         let exports = exports_from_manifest(&value, path)?;
+        let export_types = export_types_from_manifest(&value, path)?;
+        let dylib_sha256 = dylib_digests_from_manifest(&value, path)?;
         let fingerprint = value.get("toolchain_fingerprint").unwrap_or(&serde_json::Value::Null);
         let lean_version =
             optional_string(fingerprint, "lean_version").or_else(|| optional_string(&value, "lean_version"));
@@ -113,7 +121,68 @@ impl CapabilityManifest {
             resolved_lean_version,
             lean_header_sha256,
             exports,
+            export_types,
+            dylib_sha256,
         })
+    }
+
+    /// Check that the build hashed every dylib the manifest names and that
+    /// each file still has that hash.
+    ///
+    /// A safe binding trusts the recorded export types only for the native
+    /// code they were read from. The check reads each file once; a file
+    /// replaced after the check is outside what it can see.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`LeanLoaderDiagnosticCode::DylibDigestMismatch`] check for
+    /// the first dylib with no recorded hash or a different one, and a
+    /// [`LeanLoaderDiagnosticCode::MissingTransitiveDependency`] or
+    /// [`LeanLoaderDiagnosticCode::MissingPrimaryDylib`] check for a file it
+    /// cannot read.
+    pub fn check_dylib_digests(&self) -> Result<(), LeanLoaderCheck> {
+        let primary = std::iter::once((
+            self.primary_dylib.as_path(),
+            LeanLoaderDiagnosticCode::MissingPrimaryDylib,
+        ));
+        let dependencies = self.dependencies.iter().map(|dependency| {
+            (
+                dependency.path_ref(),
+                LeanLoaderDiagnosticCode::MissingTransitiveDependency,
+            )
+        });
+        for (dylib, missing) in primary.chain(dependencies) {
+            let subject = dylib.display().to_string();
+            let rebuild = "rebuild the Lean capability through CargoLeanCapability";
+            let Some(recorded) = self.dylib_sha256.get(dylib) else {
+                return Err(LeanLoaderCheck::error(
+                    LeanLoaderDiagnosticCode::DylibDigestMismatch,
+                    subject,
+                    format!("the manifest records no SHA-256 for {}", dylib.display()),
+                    rebuild,
+                ));
+            };
+            let actual = crate::build_helpers::file_sha256(dylib).map_err(|error| {
+                LeanLoaderCheck::error(
+                    missing,
+                    subject.clone(),
+                    format!("could not read {} ({error})", dylib.display()),
+                    rebuild,
+                )
+            })?;
+            if actual != *recorded {
+                return Err(LeanLoaderCheck::error(
+                    LeanLoaderDiagnosticCode::DylibDigestMismatch,
+                    subject,
+                    format!(
+                        "{} has SHA-256 {actual}, but the manifest records {recorded}",
+                        dylib.display()
+                    ),
+                    rebuild,
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -271,6 +340,63 @@ fn dependencies_from_manifest(
         out.push(descriptor);
     }
     Ok(out)
+}
+
+/// The optional `export_types` array; a manifest without one records no types.
+fn export_types_from_manifest(value: &serde_json::Value, path: &Path) -> Result<Vec<LeanExportType>, LeanLoaderCheck> {
+    let Some(rows) = value.get("export_types") else {
+        return Ok(Vec::new());
+    };
+    export_types::rows_from_json(rows).map_err(|reason| {
+        LeanLoaderCheck::error(
+            LeanLoaderDiagnosticCode::MalformedManifest,
+            path.display().to_string(),
+            format!(
+                "Lean capability manifest '{}' field `export_types` is malformed: {reason}",
+                path.display()
+            ),
+            "rebuild the Lean capability through CargoLeanCapability",
+        )
+    })
+}
+
+/// The optional `primary_dylib_sha256` and per-dependency `sha256` fields, keyed by dylib path.
+fn dylib_digests_from_manifest(
+    value: &serde_json::Value,
+    path: &Path,
+) -> Result<BTreeMap<PathBuf, String>, LeanLoaderCheck> {
+    let dependencies = value
+        .get("dependencies")
+        .and_then(serde_json::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let entries = std::iter::once((value, "primary_dylib", "primary_dylib_sha256")).chain(
+        dependencies
+            .iter()
+            .map(|dependency| (dependency, "dylib_path", "sha256")),
+    );
+    let mut digests = BTreeMap::new();
+    for (entry, path_field, digest_field) in entries {
+        let Some(digest) = entry.get(digest_field) else {
+            continue;
+        };
+        let digest = digest
+            .as_str()
+            .filter(|digest| digest.len() == 64 && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
+            .ok_or_else(|| {
+                LeanLoaderCheck::error(
+                    LeanLoaderDiagnosticCode::MalformedManifest,
+                    path.display().to_string(),
+                    format!(
+                        "Lean capability manifest '{}' field `{digest_field}` is not a lowercase hex SHA-256",
+                        path.display()
+                    ),
+                    "rebuild the Lean capability through CargoLeanCapability",
+                )
+            })?;
+        let dylib = required_string(entry, path_field, path)?;
+        digests.insert(PathBuf::from(dylib), digest.to_owned());
+    }
+    Ok(digests)
 }
 
 fn exports_from_manifest(value: &serde_json::Value, path: &Path) -> Result<Vec<LeanExportSignature>, LeanLoaderCheck> {
@@ -616,6 +742,77 @@ mod tests {
         );
     }
 
+    #[test]
+    fn every_dylib_needs_a_recorded_digest_that_still_matches() {
+        let (dir, path) = temp_manifest_path("every_dylib_needs_a_recorded_digest_that_still_matches");
+        let primary = dir.path().join("libcap.dylib");
+        let dependency = dir.path().join("libdep.dylib");
+        std::fs::write(&primary, b"primary code").expect("write primary dylib");
+        std::fs::write(&dependency, b"dependency code").expect("write dependency dylib");
+        let hash = |dylib: &Path| crate::build_helpers::file_sha256(dylib).expect("hash dylib");
+        let with_dependency = |sha256: Option<String>| {
+            let mut entry = serde_json::json!({"dylib_path": dependency.display().to_string()});
+            if let (Some(entry), Some(sha256)) = (entry.as_object_mut(), sha256) {
+                entry.insert("sha256".to_owned(), sha256.into());
+            }
+            serde_json::json!({"primary_dylib_sha256": hash(&primary), "dependencies": [entry]})
+        };
+        let code = |manifest: &CapabilityManifest| manifest.check_dylib_digests().map_err(|check| check.code());
+
+        let recorded = manifest_with(&path, &primary, with_dependency(Some(hash(&dependency)))).expect("parses");
+        assert_eq!(code(&recorded), Ok(()));
+        let unrecorded = manifest_with(&path, &primary, with_dependency(None)).expect("parses");
+        assert_eq!(code(&unrecorded), Err(LeanLoaderDiagnosticCode::DylibDigestMismatch));
+
+        std::fs::write(&dependency, b"other dependency code").expect("rewrite dependency dylib");
+        assert_eq!(code(&recorded), Err(LeanLoaderDiagnosticCode::DylibDigestMismatch));
+        std::fs::remove_file(&primary).expect("remove primary dylib");
+        assert_eq!(code(&recorded), Err(LeanLoaderDiagnosticCode::MissingPrimaryDylib));
+    }
+
+    #[test]
+    fn malformed_digests_and_export_types_are_refused() {
+        let (dir, path) = temp_manifest_path("malformed_digests_and_export_types_are_refused");
+        let primary = dir.path().join("libcap.dylib");
+        let upper = "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855";
+        for fields in [
+            serde_json::json!({"primary_dylib_sha256": "e3b0"}),
+            serde_json::json!({"primary_dylib_sha256": upper}),
+            serde_json::json!({"export_types": {}}),
+            serde_json::json!({"export_types": [{"symbol": "f", "declaration": "A.f"}]}),
+        ] {
+            let error = manifest_with(&path, &primary, fields.clone()).expect_err("a malformed field is refused");
+            assert_eq!(error.code(), LeanLoaderDiagnosticCode::MalformedManifest, "{fields}");
+        }
+        let row = serde_json::json!({"symbol": "f", "declaration": "A.f", "lean_type": "Unit"});
+        let manifest = manifest_with(&path, &primary, serde_json::json!({"export_types": [row]})).expect("parses");
+        assert_eq!(
+            manifest.export_types.first().map(crate::LeanExportType::lean_type),
+            Some("Unit")
+        );
+    }
+
+    /// Parse a schema-current manifest for `primary_dylib` with `fields` added.
+    fn manifest_with(
+        path: &Path,
+        primary_dylib: &Path,
+        fields: serde_json::Value,
+    ) -> Result<CapabilityManifest, crate::LeanLoaderCheck> {
+        let mut value = serde_json::json!({
+            "schema_version": CAPABILITY_MANIFEST_SCHEMA_VERSION,
+            "target_name": "Cap",
+            "package": "pkg",
+            "module": "Cap",
+            "primary_dylib": primary_dylib.display().to_string(),
+            "dependencies": [],
+            "exports": [],
+        });
+        if let (Some(object), serde_json::Value::Object(extra)) = (value.as_object_mut(), fields) {
+            object.extend(extra);
+        }
+        CapabilityManifest::from_bytes(path, value.to_string().as_bytes())
+    }
+
     fn temp_manifest_path(name: &str) -> (TempDir, PathBuf) {
         let dir = temp_dir(name).expect("create manifest test dir");
         let path = dir.path().join("capability.json");
@@ -649,6 +846,8 @@ mod tests {
             resolved_lean_version: Some(resolved_lean_version.to_owned()),
             lean_header_sha256,
             exports: Vec::new(),
+            export_types: Vec::new(),
+            dylib_sha256: std::collections::BTreeMap::new(),
         }
     }
 

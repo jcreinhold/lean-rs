@@ -9,10 +9,12 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+use super::capability::check_build_manifest;
 use super::initializer::InitializerName;
 use super::{
     LeanCapability, LeanCheckedExportError, LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership,
-    LeanExportResultConvention, LeanExportReturnAbi, LeanExportSignature, LeanLibrary, LeanModule,
+    LeanExportResultConvention, LeanExportReturnAbi, LeanExportSignature, LeanExportSymbolKind, LeanLibrary,
+    LeanModule,
 };
 use crate::error::{HostStage, LeanError};
 use crate::runtime::LeanRuntime;
@@ -21,16 +23,34 @@ fn runtime() -> &'static LeanRuntime {
     LeanRuntime::init().expect("Lean runtime initialisation must succeed")
 }
 
-fn checked_fixture(exports: &[LeanExportSignature]) -> LeanCapability<'static> {
+/// The fixture capability with the given C-slot signatures and `(symbol, Lean type)` records.
+fn checked_fixture(exports: &[LeanExportSignature], types: &[(&str, &str)]) -> LeanCapability<'static> {
     let image = crate::fixed_test_library();
     let path = image.path().with_extension("test-manifest.json");
-    let bytes = fixture_manifest(image.path(), "lean_rs_fixture", "LeanRsFixture", exports);
+    let mut manifest: serde_json::Value = serde_json::from_slice(&fixture_manifest(
+        image.path(),
+        "lean_rs_fixture",
+        "LeanRsFixture",
+        exports,
+    ))
+    .expect("decode test manifest");
+    let rows = types
+        .iter()
+        .map(|(symbol, lean_type)| serde_json::json!({"symbol": symbol, "declaration": symbol, "lean_type": lean_type}))
+        .collect();
+    manifest
+        .as_object_mut()
+        .expect("test manifest is an object")
+        .insert("export_types".to_owned(), rows);
+    let bytes = serde_json::to_vec(&manifest).expect("encode test manifest");
     #[allow(
         unsafe_code,
         reason = "only the retained fixture is named and the dependency array is empty"
     )]
     // SAFETY: the snapshot is built in memory from the actual admitted fixture path,
     // its fixed initializer and no dependencies. The image remains live through exit.
+    // Each test records the C slots and Lean types the fixture source declares, except
+    // where it records a wrong one to see the lookup refuse it.
     unsafe { LeanCapability::from_manifest_snapshot(runtime(), &path, &bytes) }.expect("fixture capability opens")
 }
 
@@ -213,17 +233,20 @@ fn mangling_matches_fixture_symbols() {
 
 #[test]
 fn checked_export_lookup_succeeds_with_matching_manifest_signature() {
-    let capability = checked_fixture(&[LeanExportSignature::function(
-        "lean_rs_fixture_u8_identity",
-        vec![arg(LeanExportAbiRepr::U8)],
-        ret(LeanExportAbiRepr::U8),
-    )]);
+    let capability = checked_fixture(
+        &[LeanExportSignature::function(
+            "lean_rs_fixture_u8_identity",
+            vec![arg(LeanExportAbiRepr::U8)],
+            ret(LeanExportAbiRepr::U8),
+        )],
+        &[],
+    );
 
     #[allow(unsafe_code, reason = "fixed UInt8 identity from the retained fixture")]
     // SAFETY: the fixture exports owned scalar UInt8 -> UInt8, and 17 fits that representation.
     let result = unsafe {
         capability
-            .exported::<(u8,), u8>("lean_rs_fixture_u8_identity")
+            .exported_by_abi::<(u8,), u8>("lean_rs_fixture_u8_identity")
             .expect("checked lookup succeeds")
             .call(17)
     };
@@ -231,8 +254,146 @@ fn checked_export_lookup_succeeds_with_matching_manifest_signature() {
 }
 
 #[test]
+fn typed_export_lookup_calls_a_matching_export_without_unsafe() {
+    let capability = checked_fixture(&[], &[("lean_rs_fixture_u8_identity", "UInt8 → UInt8")]);
+    let identity = capability
+        .exported::<(u8,), u8>("lean_rs_fixture_u8_identity")
+        .expect("recorded type matches");
+    assert_eq!(identity.call(17).expect("checked call succeeds"), 17);
+}
+
+#[test]
+fn typed_export_lookup_refuses_a_mismatched_lean_type() {
+    let capability = checked_fixture(&[], &[("lean_rs_fixture_u8_identity", "UInt8 → UInt8")]);
+    let err = capability
+        .exported::<(u16,), u8>("lean_rs_fixture_u8_identity")
+        .expect_err("UInt16 → UInt8 is not the recorded type");
+    let LeanCheckedExportError::LeanTypeMismatch {
+        symbol,
+        expected,
+        recorded,
+    } = &err
+    else {
+        panic!("expected a Lean type mismatch, got {err:?}");
+    };
+    assert_eq!(symbol, "lean_rs_fixture_u8_identity");
+    assert_eq!(expected, "UInt16 → UInt8");
+    assert_eq!(recorded, "UInt8 → UInt8");
+    let message = err.to_string();
+    assert!(message.contains("`UInt8 → UInt8`") && message.contains("`UInt16 → UInt8`"));
+}
+
+#[test]
+fn typed_export_lookup_requires_a_recorded_lean_type() {
+    let capability = checked_fixture(&[], &[]);
+    let err = capability
+        .exported::<(u8,), u8>("lean_rs_fixture_u8_identity")
+        .expect_err("no recorded type");
+    assert!(matches!(
+        err,
+        LeanCheckedExportError::MissingLeanType { symbol } if symbol == "lean_rs_fixture_u8_identity"
+    ));
+}
+
+#[test]
+fn typed_export_lookup_refuses_a_kind_the_type_does_not_imply() {
+    // A wrong record cannot turn a global into a function or the reverse.
+    let capability = checked_fixture(
+        &[],
+        &[
+            ("lean_rs_fixture_u8_identity", "UInt8"),
+            ("lean_rs_fixture_evidence_carrier", "UInt8 → UInt8"),
+        ],
+    );
+    assert!(matches!(
+        capability.exported::<(), u8>("lean_rs_fixture_u8_identity"),
+        Err(LeanCheckedExportError::SymbolKindMismatch {
+            manifest: LeanExportSymbolKind::Global,
+            actual: LeanExportSymbolKind::Function,
+            ..
+        })
+    ));
+    assert!(matches!(
+        capability.exported::<(u8,), u8>("lean_rs_fixture_evidence_carrier"),
+        Err(LeanCheckedExportError::SymbolKindMismatch {
+            manifest: LeanExportSymbolKind::Function,
+            actual: LeanExportSymbolKind::Global,
+            ..
+        })
+    ));
+}
+
+/// The fixture manifest as a lean-rs build writes it, with the primary dylib's
+/// SHA-256, after `edit` changes it.
+fn build_manifest(edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> (std::path::PathBuf, Vec<u8>) {
+    use sha2::Digest as _;
+    use std::fmt::Write as _;
+
+    let image = crate::fixed_test_library();
+    let path = image.path().with_extension("build-manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&fixture_manifest(image.path(), "lean_rs_fixture", "LeanRsFixture", &[]))
+            .expect("decode test manifest");
+    let digest = sha2::Sha256::digest(std::fs::read(image.path()).expect("read the fixture dylib"));
+    let mut hex = String::new();
+    for byte in digest {
+        write!(hex, "{byte:02x}").expect("write to a String");
+    }
+    let object = manifest.as_object_mut().expect("test manifest is an object");
+    object.insert("primary_dylib_sha256".to_owned(), serde_json::Value::String(hex));
+    edit(object);
+    (path, serde_json::to_vec(&manifest).expect("encode test manifest"))
+}
+
+fn build_manifest_error(edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> String {
+    let (path, bytes) = build_manifest(edit);
+    match check_build_manifest(&path, &bytes) {
+        Ok(_) => panic!("the edited build manifest must be refused"),
+        Err(err) => err.to_string(),
+    }
+}
+
+#[test]
+fn build_manifest_check_accepts_the_hashes_the_build_recorded() {
+    let (path, bytes) = build_manifest(|_| {});
+    let manifest = check_build_manifest(&path, &bytes).expect("an unchanged build manifest passes");
+    assert_eq!(manifest.module, "LeanRsFixture");
+}
+
+#[test]
+fn build_manifest_check_refuses_a_manifest_with_no_header_digest() {
+    let message = build_manifest_error(|manifest| {
+        manifest
+            .get_mut("toolchain_fingerprint")
+            .and_then(serde_json::Value::as_object_mut)
+            .expect("test manifest has a toolchain fingerprint")
+            .remove("header_sha256");
+    });
+    assert!(message.contains("records no Lean header digest"), "{message}");
+}
+
+#[test]
+fn build_manifest_check_refuses_a_dylib_whose_hash_changed() {
+    let message = build_manifest_error(|manifest| {
+        manifest.insert(
+            "primary_dylib_sha256".to_owned(),
+            serde_json::Value::String("0".repeat(64)),
+        );
+    });
+    assert!(message.contains("but the manifest records"), "{message}");
+}
+
+#[test]
+fn build_manifest_check_refuses_a_dylib_with_no_recorded_hash() {
+    let message = build_manifest_error(|manifest| {
+        manifest.remove("primary_dylib_sha256");
+    });
+    assert!(message.contains("records no SHA-256"), "{message}");
+}
+
+#[test]
 fn checked_export_lookup_reports_missing_signature_metadata() {
-    let capability = checked_fixture(&[]);
+    let capability = checked_fixture(&[], &[]);
 
     let err = capability
         .check_export_shape::<(u8,), u8>("lean_rs_fixture_u8_identity")
@@ -247,11 +408,14 @@ fn checked_export_lookup_reports_missing_signature_metadata() {
 
 #[test]
 fn checked_export_lookup_rejects_wrong_argument_shape() {
-    let capability = checked_fixture(&[LeanExportSignature::function(
-        "lean_rs_fixture_u8_identity",
-        vec![arg(LeanExportAbiRepr::U8)],
-        ret(LeanExportAbiRepr::U8),
-    )]);
+    let capability = checked_fixture(
+        &[LeanExportSignature::function(
+            "lean_rs_fixture_u8_identity",
+            vec![arg(LeanExportAbiRepr::U8)],
+            ret(LeanExportAbiRepr::U8),
+        )],
+        &[],
+    );
 
     let err = capability
         .check_export_shape::<(u16,), u8>("lean_rs_fixture_u8_identity")
@@ -262,11 +426,14 @@ fn checked_export_lookup_rejects_wrong_argument_shape() {
 
 #[test]
 fn checked_export_lookup_rejects_wrong_return_shape() {
-    let capability = checked_fixture(&[LeanExportSignature::function(
-        "lean_rs_fixture_u8_identity",
-        vec![arg(LeanExportAbiRepr::U8)],
-        ret(LeanExportAbiRepr::U8),
-    )]);
+    let capability = checked_fixture(
+        &[LeanExportSignature::function(
+            "lean_rs_fixture_u8_identity",
+            vec![arg(LeanExportAbiRepr::U8)],
+            ret(LeanExportAbiRepr::U8),
+        )],
+        &[],
+    );
 
     let err = capability
         .check_export_shape::<(u8,), u16>("lean_rs_fixture_u8_identity")
@@ -277,11 +444,14 @@ fn checked_export_lookup_rejects_wrong_return_shape() {
 
 #[test]
 fn checked_export_lookup_reports_manifest_symbol_missing_from_dylib() {
-    let capability = checked_fixture(&[LeanExportSignature::function(
-        "lean_rs_fixture_no_such_export",
-        vec![arg(LeanExportAbiRepr::U8)],
-        ret(LeanExportAbiRepr::U8),
-    )]);
+    let capability = checked_fixture(
+        &[LeanExportSignature::function(
+            "lean_rs_fixture_no_such_export",
+            vec![arg(LeanExportAbiRepr::U8)],
+            ret(LeanExportAbiRepr::U8),
+        )],
+        &[],
+    );
 
     capability
         .check_export_shape::<(u8,), u8>("lean_rs_fixture_no_such_export")

@@ -34,6 +34,9 @@ pub enum LeanLoaderDiagnosticCode {
     MissingInitializer,
     /// A Lean/imported symbol is not supplied by the manifest dependency set.
     MissingImportedSymbol,
+    /// A dylib's SHA-256 differs from the one the manifest records, or the
+    /// manifest records none.
+    DylibDigestMismatch,
 }
 
 /// Whether an exported symbol is callable code or a Lean persistent global.
@@ -363,6 +366,7 @@ impl LeanLoaderDiagnosticCode {
             Self::StaleManifest => "lean_rs.loader.stale_manifest",
             Self::MissingInitializer => "lean_rs.loader.missing_initializer",
             Self::MissingImportedSymbol => "lean_rs.loader.missing_imported_symbol",
+            Self::DylibDigestMismatch => "lean_rs.loader.dylib_digest_mismatch",
         }
     }
 }

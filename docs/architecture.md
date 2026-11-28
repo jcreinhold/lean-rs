@@ -31,7 +31,7 @@ supported Lean releases are in the [version matrix](../README.md#version-matrix)
 | Crate | Owns | Never holds |
 | --- | --- | --- |
 | `lean-rs-abi` | The supported window, the required symbols, `lean.h` layout constants | A build script, an `extern`, a link directive, a probe of an installed toolchain |
-| `lean-toolchain` | Finding a toolchain and its identity; asking Lake and reading its answers; artifact manifests; link diagnostics; process groups; source packages | Lake's files or output layout; locks between processes, except one per source-package cache entry |
+| `lean-toolchain` | Finding a toolchain and its identity; asking Lake and reading its answers; artifact manifests, with each export's Lean type; link diagnostics; process groups; source packages | Lake's files or output layout; locks between processes, except one per source-package cache entry |
 | `lean-rs-sys` | Raw `lean_*` declarations, inline mirrors of `lean.h`, the header check and link directives | Safe wrappers; public layout fields |
 | `lean-rs` | Runtime and thread handles, object ownership, ABI conversion, typed handles for names, levels, expressions and declarations, loading and initializers, checked exports, callbacks, errors, the bridge to the host shims | Lean semantics; what a caller's exports mean |
 | `lean-rs-host` | Imports, sessions, elaboration, kernel checks, declaration and module queries, bounded `MetaM`, and the Lean shim packages behind them | `unsafe` code, which the crate forbids; scheduling; process policy |
@@ -62,6 +62,9 @@ Rejected designs:
 - **A crate per internal module.** A crate needs its own caller and its own compatibility boundary.
 - **An outside raw binding.** The opaque types, the digest window, the symbol list and the mirrors are the contract; a
   wrapper over a binding without them does not provide it.
+- **Safe calls checked by C slot.** A C slot says how a value crosses, not what it is: `String` and `Array UInt8` both
+  cross as `lean_object*`. A safe call compares the Lean type the build read from Lean with the one its Rust signature
+  names, as spelled names; Rust never models Lean's types.
 
 ## Invariants
 
@@ -123,11 +126,13 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `borrow_does_not_adjust_refcount` and `panic_inside_clone_scope_does_not_leak_refcount` in
   `lean-rs/src/runtime/obj.rs`.
 - **Compile-time rules.** No public Lean-derived handle is `Send` or `Sync`; no handle outlives its runtime and no
-  session outlives its capabilities; raw decoding, generic binding, native loading and trust each need `unsafe`; the C
-  representation trait is sealed, and outside code cannot forge a worker contract token. Checked by
-  `surface_invariants_are_enforced_by_the_type_system` in `lean-rs/tests/compile_fail_surface.rs` and
-  `lean-rs-host/tests/compile_fail_surface.rs`, with one case per file in `lean-rs/tests/compile_fail/` and
-  `lean-rs-host/tests/compile_fail/`.
+  session outlives its capabilities; raw decoding, binding or calling an export without a recorded Lean type, loading
+  native code from anything but a build-script manifest, and trust each need `unsafe`; the C representation trait is
+  sealed, and outside code cannot forge a worker contract token or a build manifest. The typed path, from a
+  build-script manifest through `LeanCapability::exported` to `LeanExported::call`, compiles under
+  `#![forbid(unsafe_code)]`. Checked by `surface_invariants_are_enforced_by_the_type_system` in
+  `lean-rs/tests/compile_fail_surface.rs` and `lean-rs-host/tests/compile_fail_surface.rs`, with one case per file in
+  `lean-rs/tests/compile_fail/`, `lean-rs/tests/compile_pass/` and `lean-rs-host/tests/compile_fail/`.
 - **Curated root.** The curated surface is reachable from the `lean_rs` crate root. Checked by
   `l1_curated_surface_is_reachable_from_crate_root` in `lean-rs/tests/curated_surface.rs`.
 
@@ -146,8 +151,20 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 ### Loading and exports
 
-- **Checked exports.** A typed export binds only when the manifest signature matches the requested argument and return
-  shapes and the library holds the symbol. Checked by `checked_export_lookup_succeeds_with_matching_manifest_signature`,
+- **Typed exports.** `LeanCapability::exported` binds an export only when the Lean type the build recorded is the one
+  the Rust signature names and the symbol is the kind that type implies, a function or a global; otherwise the error
+  names both. The build reads each type from Lean after Lake builds the library. Checked by
+  `typed_export_lookup_calls_a_matching_export_without_unsafe`, `typed_export_lookup_refuses_a_mismatched_lean_type`,
+  `typed_export_lookup_requires_a_recorded_lean_type` and `typed_export_lookup_refuses_a_kind_the_type_does_not_imply`
+  in `lean-rs/src/module/tests.rs`, `signatures_match_the_reader_spelling` in `lean-rs/src/module/exported.rs`, and
+  `a_build_writes_the_manifest_for_the_library_lake_names` in `lean-toolchain/src/build_helpers.rs`.
+- **Build manifests.** `LeanCapability::from_build_manifest` loads a manifest only when it records this process's Lean
+  header digest and the SHA-256 the build saw for every dylib it names, and keeps those libraries loaded for the
+  process. Checked by the `build_manifest_check_*` tests in `lean-rs/src/module/tests.rs` and
+  `every_dylib_needs_a_recorded_digest_that_still_matches` in `lean-toolchain/src/manifest_validation.rs`.
+- **C-slot exports.** The crate's own host and worker bindings bind an export only when the manifest's C-slot signature
+  matches the requested argument and return shapes and the library holds the symbol. Checked by
+  `checked_export_lookup_succeeds_with_matching_manifest_signature`,
   `checked_export_lookup_rejects_wrong_argument_shape`, `checked_export_lookup_rejects_wrong_return_shape`,
   `checked_export_lookup_reports_missing_signature_metadata` and
   `checked_export_lookup_reports_manifest_symbol_missing_from_dylib` in `lean-rs/src/module/tests.rs`.
@@ -181,6 +198,10 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   data, and a callback can stop a Lean loop. Checked by `registered_callback_runs_through_typed_lean_export`,
   `scoped_progress_callback_can_borrow_stack_context` and `callback_can_stop_lean_loop_cleanly` in
   `lean-rs/tests/callback_registry.rs`.
+- **Callback handles in safe calls.** A checked export takes `&LeanCallbackHandle` as the interop shim's `Handle`
+  structure, whose Lean type names the payload, so a handle for another payload is refused. Checked by
+  `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_string_handle_to_lean` and
+  `checked_export_refuses_a_handle_for_another_payload` in `lean-rs/tests/callback_registry.rs`.
 - **No unwind into Lean.** A panic in a Rust callback or progress sink stops at the trampoline and returns a status.
   Checked by `callback_panic_is_contained_at_registry_trampoline` in `lean-rs/tests/callback_registry.rs`,
   `rust_callback_panic_is_caught_before_returning_to_lean` in `lean-rs/tests/callback_trampoline.rs` and

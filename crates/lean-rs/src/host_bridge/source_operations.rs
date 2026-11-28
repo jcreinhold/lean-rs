@@ -5,7 +5,7 @@ use super::module_requests::{
 };
 use super::{HostEnvironment, HostShimBindings, HostSourceOptions, SourceContext, bind};
 use crate::abi::traits::IntoLean;
-use crate::module::{LeanCheckedExportError, LeanExported, LeanIo, TrustedHostCapability, TrustedHostImports};
+use crate::module::{LeanCheckedExportError, LeanIo, LeanUncheckedExport, TrustedHostCapability, TrustedHostImports};
 use crate::{LeanResult, LeanRuntime, Obj};
 
 /// Exact module source and its single projection.
@@ -45,7 +45,7 @@ fn encode_selectors<'lean>(selectors: &[ModuleQuerySelector], runtime: &'lean Le
 
 pub(super) struct ModuleOperations<'lean, 'cap> {
     process_module_query: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (
@@ -62,7 +62,7 @@ pub(super) struct ModuleOperations<'lean, 'cap> {
         >,
     >,
     process_module_query_batch: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (
@@ -80,7 +80,7 @@ pub(super) struct ModuleOperations<'lean, 'cap> {
         >,
     >,
     process_module_query_batch_cached: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (
@@ -99,7 +99,7 @@ pub(super) struct ModuleOperations<'lean, 'cap> {
         >,
     >,
     attempt_proof: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (HostEnvironment<'lean>, Obj<'lean>, String, String, u64, usize, String),
@@ -107,7 +107,7 @@ pub(super) struct ModuleOperations<'lean, 'cap> {
         >,
     >,
     verify_declaration: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (HostEnvironment<'lean>, Obj<'lean>, String, String, u64, usize, String),
@@ -115,7 +115,7 @@ pub(super) struct ModuleOperations<'lean, 'cap> {
         >,
     >,
     verify_declaration_batch: Option<
-        LeanExported<
+        LeanUncheckedExport<
             'lean,
             'cap,
             (HostEnvironment<'lean>, Obj<'lean>, String, String, u64, usize, String),

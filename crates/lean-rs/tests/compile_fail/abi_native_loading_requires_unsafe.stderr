@@ -22,10 +22,26 @@ error[E0133]: call to unsafe function `LeanLibraryBundle::<'lean>::open` is unsa
   |
   = note: consult the function's documentation for information on how to avoid undefined behavior
 
-error[E0133]: call to unsafe function `LeanCapability::<'lean>::from_build_manifest` is unsafe and requires unsafe block
+error[E0133]: call to unsafe function `LeanCapability::<'lean>::from_build_env` is unsafe and requires unsafe block
  --> tests/compile_fail/abi_native_loading_requires_unsafe.rs:8:13
   |
-8 |     let _ = LeanCapability::from_build_manifest(runtime, spec);
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+8 |     let _ = LeanCapability::from_build_env(runtime, spec);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
   |
   = note: consult the function's documentation for information on how to avoid undefined behavior
+
+error[E0133]: call to unsafe function `LeanCapability::<'lean>::from_manifest_snapshot` is unsafe and requires unsafe block
+ --> tests/compile_fail/abi_native_loading_requires_unsafe.rs:9:13
+  |
+9 |     let _ = LeanCapability::from_manifest_snapshot(runtime, std::path::Path::new("capability.json"), b"{}");
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+  |
+  = note: consult the function's documentation for information on how to avoid undefined behavior
+
+error[E0133]: call to unsafe function `LeanBuildManifest::__from_build_script` is unsafe and requires unsafe block
+  --> tests/compile_fail/abi_native_loading_requires_unsafe.rs:10:13
+   |
+10 |     let _ = LeanBuildManifest::__from_build_script("capability.json", b"{}");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+   |
+   = note: consult the function's documentation for information on how to avoid undefined behavior

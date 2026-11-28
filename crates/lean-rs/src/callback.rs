@@ -1,15 +1,22 @@
 //! Rust callback handles for Lean-to-Rust interop.
 //!
-//! This module owns the same-process callback ABI. It owns the Rust side of the
-//! callback ABI: handle lifetime, trampoline selection, payload decoding,
-//! stale-handle checks, and panic containment. Lean receives two `USize`
-//! values, an opaque handle and the crate-owned trampoline, then calls back
-//! into Rust with one of the sealed payload shapes supported by this crate.
+//! This module owns the Rust side of the same-process callback ABI: handle
+//! lifetime, trampoline selection, payload decoding, stale-handle checks, and
+//! panic containment. Lean receives an opaque handle and the crate-owned
+//! trampoline, then calls back into Rust with one of the sealed payload shapes
+//! supported by this crate.
 //!
 //! The public surface deliberately does not accept a user-supplied function
 //! pointer. Callers register a Rust closure and pass the returned
-//! [`LeanCallbackHandle`]'s ABI values to a Lean export. The handle must stay
-//! alive until Lean can no longer call it.
+//! [`LeanCallbackHandle`] to a Lean export in one of two forms. An export
+//! bound through [`crate::LeanCapability::exported`] takes
+//! `&LeanCallbackHandle<P>`, which Rust passes as the interop shim's `Handle`
+//! structure (`LeanRsInterop.Callback.Tick.Handle` or
+//! `LeanRsInterop.Callback.String.Handle`); the borrow keeps the registration
+//! alive for the handle's use. An unchecked export takes the two `USize` values
+//! from [`LeanCallbackHandle::abi_parts`], and the caller keeps the handle
+//! alive until Lean can no longer call it. Lean that calls a dropped
+//! registration gets a stale-handle status; ids are never reused.
 
 // SAFETY DOC: string callbacks receive a borrowed Lean `String` object from
 // the generic interop shim. The trampoline validates the Lean shape, copies
@@ -24,13 +31,15 @@ use std::slice;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+use lean_rs_sys::ctor::{lean_alloc_ctor, lean_ctor_set_usize};
 use lean_rs_sys::lean_object;
 use lean_rs_sys::object::{lean_is_scalar, lean_is_string};
 use lean_rs_sys::string::{lean_string_cstr, lean_string_size};
 
-use crate::abi::traits::{TryFromLean, conversion_error};
+use crate::abi::traits::{LeanAbi, TryFromLean, conversion_error};
 use crate::error::panic::catch_callback_panic;
 use crate::error::{LeanError, LeanResult};
+use crate::runtime::LeanRuntime;
 use crate::runtime::obj::Obj;
 
 type ProgressCallbackFn = dyn Fn(LeanProgressTick) -> LeanCallbackFlow + Send + Sync + 'static;
@@ -351,6 +360,11 @@ impl<P: LeanCallbackPayload> LeanCallbackHandle<P> {
         (self.abi_handle(), self.abi_trampoline())
     }
 
+    /// Full name of the Lean structure that carries this registration.
+    pub(crate) fn lean_type_name() -> &'static str {
+        P::LEAN_HANDLE_TYPE
+    }
+
     /// Last Rust error recorded by this callback handle.
     ///
     /// This is currently populated when the callback panics and the trampoline
@@ -359,6 +373,39 @@ impl<P: LeanCallbackPayload> LeanCallbackHandle<P> {
     #[must_use]
     pub fn last_error(&self) -> Option<LeanError> {
         self.entry.last_error()
+    }
+}
+
+// A borrowed registration passes to Lean as the interop shim's `Handle`, a
+// constructor with tag 0, no object fields and two `USize` scalar fields:
+// the registry id, then the trampoline. Building it here, from a live
+// registration, is what lets a checked export take callbacks.
+// SAFETY: `into_c` returns a fresh owned `Handle` object that Lean's owned
+// argument convention releases. The id and trampoline come from this live
+// registration; a call after it drops finds no registry entry and returns
+// `StaleHandle`. `from_c` releases its object and fails.
+unsafe impl<'lean, P: LeanCallbackPayload> LeanAbi<'lean> for &LeanCallbackHandle<P> {
+    type CRepr = *mut lean_object;
+
+    fn into_c(self, _runtime: &'lean LeanRuntime) -> *mut lean_object {
+        let (id, trampoline) = self.abi_parts();
+        // SAFETY: the runtime borrow proves Lean is initialized. The new
+        // constructor has no object fields and room for two `usize` scalars,
+        // so slots 0 and 1 are its whole scalar area.
+        unsafe {
+            let object = lean_alloc_ctor(0, 0, size_of::<[usize; 2]>());
+            lean_ctor_set_usize(object, 0, id);
+            lean_ctor_set_usize(object, 1, trampoline);
+            object
+        }
+    }
+
+    unsafe fn from_c(c: *mut lean_object, runtime: &'lean LeanRuntime) -> LeanResult<Self> {
+        // SAFETY: `c` carries one owned reference, which the drop releases.
+        drop(unsafe { Obj::from_owned_raw(runtime, c) });
+        Err(conversion_error(
+            "a Lean callback Handle cannot decode a call result; register callbacks in Rust",
+        ))
     }
 }
 
@@ -552,16 +599,20 @@ mod private {
     use super::{LeanProgressTick, LeanStringEvent, progress_trampoline, string_trampoline};
 
     pub trait Sealed {
+        /// The interop shim structure that carries this payload's registration.
+        const LEAN_HANDLE_TYPE: &'static str;
         fn trampoline() -> usize;
     }
 
     impl Sealed for LeanProgressTick {
+        const LEAN_HANDLE_TYPE: &'static str = "LeanRsInterop.Callback.Tick.Handle";
         fn trampoline() -> usize {
             progress_trampoline as *const () as usize
         }
     }
 
     impl Sealed for LeanStringEvent {
+        const LEAN_HANDLE_TYPE: &'static str = "LeanRsInterop.Callback.String.Handle";
         fn trampoline() -> usize {
             string_trampoline as *const () as usize
         }

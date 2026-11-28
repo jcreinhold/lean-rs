@@ -11,8 +11,9 @@
 //!   parameter or return. The C representation varies: `uint8_t` for
 //!   `Bool`, `uint32_t` for `Char`, `double` for `Float`, scalar primitive
 //!   for `UIntN`/`UIntN`, and `lean_object*` for everything boxed. This
-//!   trait drives [`crate::module::LeanExported`]'s typed function-pointer
-//!   cast.
+//!   trait drives the typed function-pointer cast behind
+//!   [`crate::module::LeanExported`] and
+//!   [`crate::module::LeanUncheckedExport`].
 //!
 //! Native ABI conversions coexist with safe owned-data conversions because
 //! they encode different
@@ -162,7 +163,8 @@ pub fn conversion_error(message: impl Into<String>) -> LeanError {
     LeanError::abi_conversion(message)
 }
 
-/// Per-type C-ABI representation used by [`crate::module::LeanExported`].
+/// Per-type C-ABI representation used by [`crate::module::LeanExported`] and
+/// [`crate::module::LeanUncheckedExport`].
 ///
 /// Lake emits unboxed C primitives for `UIntN`/`IntN`/`USize`/`ISize`/
 /// `Bool`/`Char`/`Float` exports; boxed `lean_object*` for everything else
@@ -219,7 +221,7 @@ pub unsafe trait LeanAbi<'lean>: Sized {
 // -- LeanAbi for Obj<'lean> -------------------------------------------
 //
 // The identity impl: `Obj<'lean>` already IS the boxed C ABI shape.
-// Lets `LeanExported<(Obj,), Obj>` work for tests that pass Lean values
+// Lets `LeanUncheckedExport<(Obj,), Obj>` work for tests that pass Lean values
 // constructed via per-type helpers (`nat::from_u64`, `string::from_str`,
 // …) directly without re-typing.
 

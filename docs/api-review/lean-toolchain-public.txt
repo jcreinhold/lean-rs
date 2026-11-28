@@ -9,6 +9,8 @@ pub fn lean_toolchain::host_shim_abi::expected_checked_bindings() -> alloc::coll
 pub mod lean_toolchain::manifest_validation
 pub struct lean_toolchain::manifest_validation::CapabilityManifest
 pub lean_toolchain::manifest_validation::CapabilityManifest::dependencies: alloc::vec::Vec<lean_toolchain::LeanLibraryDependency>
+pub lean_toolchain::manifest_validation::CapabilityManifest::dylib_sha256: alloc::collections::btree::map::BTreeMap<std::path::PathBuf, alloc::string::String>
+pub lean_toolchain::manifest_validation::CapabilityManifest::export_types: alloc::vec::Vec<lean_toolchain::LeanExportType>
 pub lean_toolchain::manifest_validation::CapabilityManifest::exports: alloc::vec::Vec<lean_toolchain::LeanExportSignature>
 pub lean_toolchain::manifest_validation::CapabilityManifest::lean_header_sha256: core::option::Option<alloc::string::String>
 pub lean_toolchain::manifest_validation::CapabilityManifest::lean_version: core::option::Option<alloc::string::String>
@@ -17,6 +19,7 @@ pub lean_toolchain::manifest_validation::CapabilityManifest::package: alloc::str
 pub lean_toolchain::manifest_validation::CapabilityManifest::primary_dylib: std::path::PathBuf
 pub lean_toolchain::manifest_validation::CapabilityManifest::resolved_lean_version: core::option::Option<alloc::string::String>
 impl lean_toolchain::manifest_validation::CapabilityManifest
+pub fn lean_toolchain::manifest_validation::CapabilityManifest::check_dylib_digests(&self) -> core::result::Result<(), lean_toolchain::LeanLoaderCheck>
 pub fn lean_toolchain::manifest_validation::CapabilityManifest::from_bytes(&std::path::Path, &[u8]) -> core::result::Result<Self, lean_toolchain::LeanLoaderCheck>
 pub fn lean_toolchain::manifest_validation::CapabilityManifest::read(&std::path::Path) -> core::result::Result<Self, lean_toolchain::LeanLoaderCheck>
 impl core::clone::Clone for lean_toolchain::manifest_validation::CapabilityManifest
@@ -229,6 +232,7 @@ impl core::marker::UnsafeUnpin for lean_toolchain::LeanExportSymbolKind
 impl core::panic::unwind_safe::RefUnwindSafe for lean_toolchain::LeanExportSymbolKind
 impl core::panic::unwind_safe::UnwindSafe for lean_toolchain::LeanExportSymbolKind
 pub enum lean_toolchain::LeanLoaderDiagnosticCode
+pub lean_toolchain::LeanLoaderDiagnosticCode::DylibDigestMismatch
 pub lean_toolchain::LeanLoaderDiagnosticCode::MalformedManifest
 pub lean_toolchain::LeanLoaderDiagnosticCode::MissingImportedSymbol
 pub lean_toolchain::LeanLoaderDiagnosticCode::MissingInitializer
@@ -411,6 +415,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for lean_toolchain::BuiltLeanCapabi
 impl core::panic::unwind_safe::UnwindSafe for lean_toolchain::BuiltLeanCapability
 pub struct lean_toolchain::CapabilityManifest
 pub lean_toolchain::CapabilityManifest::dependencies: alloc::vec::Vec<lean_toolchain::LeanLibraryDependency>
+pub lean_toolchain::CapabilityManifest::dylib_sha256: alloc::collections::btree::map::BTreeMap<std::path::PathBuf, alloc::string::String>
+pub lean_toolchain::CapabilityManifest::export_types: alloc::vec::Vec<lean_toolchain::LeanExportType>
 pub lean_toolchain::CapabilityManifest::exports: alloc::vec::Vec<lean_toolchain::LeanExportSignature>
 pub lean_toolchain::CapabilityManifest::lean_header_sha256: core::option::Option<alloc::string::String>
 pub lean_toolchain::CapabilityManifest::lean_version: core::option::Option<alloc::string::String>
@@ -419,6 +425,7 @@ pub lean_toolchain::CapabilityManifest::package: alloc::string::String
 pub lean_toolchain::CapabilityManifest::primary_dylib: std::path::PathBuf
 pub lean_toolchain::CapabilityManifest::resolved_lean_version: core::option::Option<alloc::string::String>
 impl lean_toolchain::manifest_validation::CapabilityManifest
+pub fn lean_toolchain::manifest_validation::CapabilityManifest::check_dylib_digests(&self) -> core::result::Result<(), lean_toolchain::LeanLoaderCheck>
 pub fn lean_toolchain::manifest_validation::CapabilityManifest::from_bytes(&std::path::Path, &[u8]) -> core::result::Result<Self, lean_toolchain::LeanLoaderCheck>
 pub fn lean_toolchain::manifest_validation::CapabilityManifest::read(&std::path::Path) -> core::result::Result<Self, lean_toolchain::LeanLoaderCheck>
 impl core::clone::Clone for lean_toolchain::manifest_validation::CapabilityManifest
@@ -636,6 +643,25 @@ impl core::marker::Unpin for lean_toolchain::LeanExportSignature
 impl core::marker::UnsafeUnpin for lean_toolchain::LeanExportSignature
 impl core::panic::unwind_safe::RefUnwindSafe for lean_toolchain::LeanExportSignature
 impl core::panic::unwind_safe::UnwindSafe for lean_toolchain::LeanExportSignature
+pub struct lean_toolchain::LeanExportType
+impl lean_toolchain::LeanExportType
+pub fn lean_toolchain::LeanExportType::lean_type(&self) -> &str
+pub fn lean_toolchain::LeanExportType::symbol(&self) -> &str
+impl core::clone::Clone for lean_toolchain::LeanExportType
+pub fn lean_toolchain::LeanExportType::clone(&self) -> lean_toolchain::LeanExportType
+impl core::cmp::Eq for lean_toolchain::LeanExportType
+impl core::cmp::PartialEq for lean_toolchain::LeanExportType
+pub fn lean_toolchain::LeanExportType::eq(&self, &lean_toolchain::LeanExportType) -> bool
+impl core::fmt::Debug for lean_toolchain::LeanExportType
+pub fn lean_toolchain::LeanExportType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for lean_toolchain::LeanExportType
+impl core::marker::Freeze for lean_toolchain::LeanExportType
+impl core::marker::Send for lean_toolchain::LeanExportType
+impl core::marker::Sync for lean_toolchain::LeanExportType
+impl core::marker::Unpin for lean_toolchain::LeanExportType
+impl core::marker::UnsafeUnpin for lean_toolchain::LeanExportType
+impl core::panic::unwind_safe::RefUnwindSafe for lean_toolchain::LeanExportType
+impl core::panic::unwind_safe::UnwindSafe for lean_toolchain::LeanExportType
 pub struct lean_toolchain::LeanLibraryDependency
 impl lean_toolchain::LeanLibraryDependency
 pub fn lean_toolchain::LeanLibraryDependency::export_symbols_for_dependents(self) -> Self

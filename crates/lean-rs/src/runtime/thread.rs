@@ -24,6 +24,7 @@ use std::cell::Cell;
 use std::marker::PhantomData;
 
 use super::LeanRuntime;
+use crate::error::{LeanError, LeanResult};
 
 thread_local! {
     /// Per-thread attach depth. `0` means the current OS thread has
@@ -69,6 +70,28 @@ pub(crate) fn debug_assert_attached(stage: &'static str) {
         "lean-rs: {stage} invoked on a thread that is not attached to the Lean runtime; \
          construct a `lean_rs::LeanThreadGuard` on this thread first",
     );
+}
+
+/// Refuse a Lean call from a thread that is not attached to the runtime.
+///
+/// Safe entry points into native Lean code call this first. In safe code
+/// the check always passes, since only a thread that called
+/// [`super::LeanRuntime::init`] holds a runtime borrow; it keeps that
+/// invariant from resting on the type system alone.
+///
+/// # Errors
+///
+/// Returns [`LeanError::Host`] with stage
+/// [`crate::HostStage::RuntimeInit`] when the thread has no attachment.
+pub(crate) fn check_attached(stage: &'static str) -> LeanResult<()> {
+    if ATTACH_DEPTH.with(Cell::get) >= 1 {
+        Ok(())
+    } else {
+        Err(LeanError::runtime_init(format!(
+            "lean-rs: {stage} ran on a thread that is not attached to the Lean runtime; \
+             construct a `lean_rs::LeanThreadGuard` on this thread first"
+        )))
+    }
 }
 
 /// RAII handle that attaches the current OS thread to the Lean runtime.

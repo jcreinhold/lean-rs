@@ -9,6 +9,40 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+Breaking: the typed export call is safe, and `LeanCapability::from_build_manifest` takes a `LeanBuildManifest`. Rebuild
+each capability with this release's `lean-toolchain`, so its manifest records export types and dylib hashes.
+
+### Changed
+
+- `LeanCapability::exported` and `LeanExported::call` are safe. The build records the Lean type of each `@[export]`
+  declaration in the capability manifest, and `exported` returns a handle only when that type is the one the Rust
+  signature names and the symbol is the kind that type implies. Otherwise it returns
+  `LeanCheckedExportError::LeanTypeMismatch`, which names both types, or `MissingLeanType` when the manifest records no
+  type for the symbol. `exported` no longer reads C-slot export signatures, and a lookup that succeeds keeps the
+  capability's libraries loaded for the rest of the process. On a thread that is not attached, `call` returns
+  `LeanError::Host` with stage `HostStage::RuntimeInit`.
+- `LeanCapability::from_build_manifest` is safe and takes a `LeanBuildManifest` in place of a `LeanBuiltCapability`. The
+  new `build_manifest!` macro embeds the manifest that the build script named. Before it loads anything,
+  `from_build_manifest` checks the toolchain fingerprint, and it refuses a manifest that records no Lean header digest
+  or no SHA-256 for a dylib, or whose dylib no longer matches its SHA-256. It keeps the libraries loaded for the rest of
+  the process.
+- `LeanCapability::from_manifest_snapshot` reads the manifest's export types; its safety contract now covers them.
+- `LeanModule::exported_unchecked` returns the new `LeanUncheckedExport`, whose `call` stays `unsafe`.
+- `lean_toolchain::CargoLeanCapability` runs a small Lean program after Lake builds a library, to read the Lean type of
+  each export, and writes those types and the SHA-256 of each dylib into the manifest. `CapabilityManifest` gains the
+  fields `export_types` and `dylib_sha256` and the method `check_dylib_digests`, and `LeanLoaderDiagnosticCode` gains
+  `DylibDigestMismatch`.
+
+### Added
+
+- The sealed traits `LeanType` and `LeanTypedArgs`, which name the Lean type of each Rust argument and result type that
+  `exported` accepts. Their docs list the pairs.
+- A typed export can take `&LeanCallbackHandle<P>`. Rust passes it as the new interop shim structure
+  `LeanRsInterop.Callback.Tick.Handle` or `LeanRsInterop.Callback.String.Handle`, so a Lean export takes one `Handle` in
+  place of the registration id and trampoline as two `USize` values. The structures' `call` and `loop` methods mirror
+  the existing helpers. The export handle's type carries the borrow, so the registration outlives every call.
+- `lean_toolchain::LeanExportType`, one export's symbol and recorded Lean type.
+
 ## [0.13.0]
 
 Breaking: upgrade the worker parent and worker child together. The worker protocol moves to version 15, and the public
@@ -167,31 +201,31 @@ test's 50 ms deadline could pass before its first row arrived. The tag now point
 ## [0.11.1]
 
 - A warm worker no longer restarts when another reader holds its brief admission gate. One-pass admission,
-  `SharedReader::try_acquire_union`, now waits out that gate as whole-domain admission does, and the reader helper
-  waits it out even when it reports writer contention. Writer demand still returns at once, so a warm worker never
-  waits behind a writer it may exclude. A server that probes the gate on a timer restarted its warm worker whenever
-  a probe met a session open.
+  `SharedReader::try_acquire_union`, now waits out that gate as whole-domain admission does, and the reader helper waits
+  it out even when it reports writer contention. Writer demand still returns at once, so a warm worker never waits
+  behind a writer it may exclude. A server that probes the gate on a timer restarted its warm worker whenever a probe
+  met a session open.
 
 ## [0.11.0]
 
-Breaking: this release removes public items listed below and changes writer settings. Upgrade the worker
-parent, worker child, guardian and writer together.
+Breaking: this release removes public items listed below and changes writer settings. Upgrade the worker parent, worker
+child, guardian and writer together.
 
-- A guarded worker that exits before it authenticates no longer leaves its owner record in `dispatching`, which
-  fenced every later build and kept its capacity. Its parent closes the record once it reaps the child, and a
-  guardian that never bound its record exits instead of retrying forever.
-- Upgrade a worker parent and its guardian executable together. When a parent from this release closes such a
-  record, a 0.10 guardian rejects the record's phase and keeps retrying. The guardian handshake still reports
-  protocol 1, so the parent cannot refuse the older guardian.
-- The module-query file driver elaborates a whole file, header included, as `lean` does. Header-reading
-  elaborators and linters now see the file they run in, positions are file positions, and messages Lean marks
-  silent, such as a formatter plugin's records, are dropped as `lean` drops them.
+- A guarded worker that exits before it authenticates no longer leaves its owner record in `dispatching`, which fenced
+  every later build and kept its capacity. Its parent closes the record once it reaps the child, and a guardian that
+  never bound its record exits instead of retrying forever.
+- Upgrade a worker parent and its guardian executable together. When a parent from this release closes such a record, a
+  0.10 guardian rejects the record's phase and keeps retrying. The guardian handshake still reports protocol 1, so the
+  parent cannot refuse the older guardian.
+- The module-query file driver elaborates a whole file, header included, as `lean` does. Header-reading elaborators and
+  linters now see the file they run in, positions are file positions, and messages Lean marks silent, such as a
+  formatter plugin's records, are dropped as `lean` drops them.
 - `lean-rs-host` compiles in its shim sources. `prepare_host_artifacts_in(DEST)`, and the worker's
-  `--lean-rs-prepare-host-artifacts DEST`, write them into a new directory and build them there, so an installer
-  can give a worker its own copy without reading the Cargo source cache or pinning the shim files' hashes.
+  `--lean-rs-prepare-host-artifacts DEST`, write them into a new directory and build them there, so an installer can
+  give a worker its own copy without reading the Cargo source cache or pinning the shim files' hashes.
 - The writer reads and sets only its `LEAN_RS_*` settings. The former `LEAN_HOST_MCP_WRITER_EXECUTABLE`,
-  `LEAN_HOST_MCP_WRITER_LOCK_LOANS`, `LEAN_HOST_MCP_WRITER_WORKSPACES` and `LEAN_HOST_MCP_CAPTURE_MODULE_SETUP`
-  names are gone, with `LEGACY_MODULE_SETUP_CAPTURE_ENV`. `WRITER_HANDOFF_ENV` now holds two names.
+  `LEAN_HOST_MCP_WRITER_LOCK_LOANS`, `LEAN_HOST_MCP_WRITER_WORKSPACES` and `LEAN_HOST_MCP_CAPTURE_MODULE_SETUP` names
+  are gone, with `LEGACY_MODULE_SETUP_CAPTURE_ENV`. `WRITER_HANDOFF_ENV` now holds two names.
 - The managed one-shot and warm declaration inspection is gone. `LeanWorkerHostHandle` loses
   `prepare_managed_artifact_read*`, `inspect_admitted_declaration*`, `validate_managed_warm_continuation` and
   `managed_guardian_binding`; `LeanWorkerNativeScopeLease` loses `managed_guardian_binding` and
@@ -201,44 +235,43 @@ parent, worker child, guardian and writer together.
   `DeclarationInspectionFinished` responses. Use `LeanWorkerHostHandle::inspect_declaration_with_imports` or
   `LeanWorkerSession::inspect_declaration`.
 - The guardian no longer takes deadlines or read plans; only the managed inspection sent them. It refuses the
-  `prepare_hard_deadline`, `arm_*_hard_deadline`, `finish_hard_deadline` and `plan_reads` frames, drains its
-  worker if the parent sends anything after the startup ACK, and ignores `LEAN_RS_WORKER_GUARDIAN_WARM_IDLE_SECS`.
+  `prepare_hard_deadline`, `arm_*_hard_deadline`, `finish_hard_deadline` and `plan_reads` frames, drains its worker if
+  the parent sends anything after the startup ACK, and ignores `LEAN_RS_WORKER_GUARDIAN_WARM_IDLE_SECS`.
   `native_guardian` loses `WARM_IDLE_TIMEOUT_ENV`, `guardian_deadline_ticks`, `validate_managed_guardian_scope`,
-  `observe_managed_guardian_binding` and `GuardianHandle::plan_reads`. It still reads the version 4 owner records
-  older guardians wrote.
-- The writer's storage turns, stage permits, module-setup capture and source handoff are gone; no consumer used
-  them. This removes `SharedWriter::{open_with_storage_request, open_with_write_roots_handoff_observed,
-  stage_ready, run_permitted}`, `WriterStageReady`, `WriterStagePermit`, `MODULE_SETUP_CAPTURE_ENV`, the
+  `observe_managed_guardian_binding` and `GuardianHandle::plan_reads`. It still reads the version 4 owner records older
+  guardians wrote.
+- The writer's storage turns, stage permits, module-setup capture and source handoff are gone; no consumer used them.
+  This removes `SharedWriter::{open_with_storage_request, open_with_write_roots_handoff_observed, stage_ready,
+  run_permitted}`, `WriterStageReady`, `WriterStagePermit`, `MODULE_SETUP_CAPTURE_ENV`, the
   `native_guardian::writer_storage` module, `lean_rs_writer::{inspect_writer_storage_turn,
   recover_idle_writer_storage_turn}`, and the helper's `--storage-request`, `writer-lock-path --capabilities` and
   `writer-storage` commands.
-- A lock record or owner-registry entry left by a 0.10 storage turn now refuses writer admission instead of
-  reading as a stopped writer.
-- A host binary can serve the writer's helper subcommands itself: flatten `lean_rs_writer::HelperCommand` into
-  its command line and call `HelperCommand::run`. `lean_rs_writer::use_helper_executable` names the helper for a
-  process that does not serve them, such as a test, and `lean_rs_writer::contract()` reports it.
-- A writer stage can send its stdout and stderr to a capped log file instead of the 64 KiB capture, whose overflow
-  stops the stage: set `LEAN_RS_WRITER_LOG` (an absolute path) and `LEAN_RS_WRITER_LOG_LIMIT` (bytes) on the
-  command. Past the cap the log gets one truncation line and the stage keeps running.
-  `lean_rs_writer::log::CappedLog` adds a caller's own lines under the same cap. A stage the helper refuses, such
-  as for bad log settings, now fails as `NotStarted` and leaves the writer open.
+- A lock record or owner-registry entry left by a 0.10 storage turn now refuses writer admission instead of reading as a
+  stopped writer.
+- A host binary can serve the writer's helper subcommands itself: flatten `lean_rs_writer::HelperCommand` into its
+  command line and call `HelperCommand::run`. `lean_rs_writer::use_helper_executable` names the helper for a process
+  that does not serve them, such as a test, and `lean_rs_writer::contract()` reports it.
+- A writer stage can send its stdout and stderr to a capped log file instead of the 64 KiB capture, whose overflow stops
+  the stage: set `LEAN_RS_WRITER_LOG` (an absolute path) and `LEAN_RS_WRITER_LOG_LIMIT` (bytes) on the command. Past the
+  cap the log gets one truncation line and the stage keeps running. `lean_rs_writer::log::CappedLog` adds a caller's own
+  lines under the same cap. A stage the helper refuses, such as for bad log settings, now fails as `NotStarted` and
+  leaves the writer open.
 - The import planner and Lake module discovery are gone; no consumer used them, and Lake owns the module graph.
   `lean-rs-worker-parent` loses `LeanWorkerImportPlanner`, `LeanWorkerImportPlanConfig`,
-  `LeanWorkerPlanMetadataExpectation`, `LeanWorkerModuleWork`, `LeanWorkerPlannedBatch`,
-  `LeanWorkerBatchFingerprint` and `LeanWorkerImportPlanError`. `lean-toolchain` loses `discover_lake_modules`,
-  `LeanModuleDiscoveryOptions`, `LeanLakeProjectModules`, `LeanModuleDescriptor`, `LeanModuleSetFingerprint`, and
-  the `MissingLakeRoot`, `MissingModuleRoot` and `UnsupportedToolchain` variants of
-  `LeanModuleDiscoveryDiagnostic`; `olean_candidate` stays. Build a worker with `LeanWorkerCapabilityBuilder::new`
-  or `LeanWorkerCapabilityBuilder::from_built_capability`. `mathlib_scale_probe` no longer reads
-  `LEAN_RS_MATHLIB_ROOT` or `LEAN_RS_MATHLIB_SCALE_LIMIT`.
+  `LeanWorkerPlanMetadataExpectation`, `LeanWorkerModuleWork`, `LeanWorkerPlannedBatch`, `LeanWorkerBatchFingerprint`
+  and `LeanWorkerImportPlanError`. `lean-toolchain` loses `discover_lake_modules`, `LeanModuleDiscoveryOptions`,
+  `LeanLakeProjectModules`, `LeanModuleDescriptor`, `LeanModuleSetFingerprint`, and the `MissingLakeRoot`,
+  `MissingModuleRoot` and `UnsupportedToolchain` variants of `LeanModuleDiscoveryDiagnostic`; `olean_candidate` stays.
+  Build a worker with `LeanWorkerCapabilityBuilder::new` or `LeanWorkerCapabilityBuilder::from_built_capability`.
+  `mathlib_scale_probe` no longer reads `LEAN_RS_MATHLIB_ROOT` or `LEAN_RS_MATHLIB_SCALE_LIMIT`.
 
 ## [0.10.17]
 
 - Applications can bind one native owner directory and pass it to cooperating workers, guardians, and writers.
-  Standalone SDK callers default to an SDK-owned directory. Workers and writer payloads refuse owner-directory
-  overrides that would split custody.
-- The standalone writer supports SDK-owned settings and can serve as the worker's guardian. Former settings
-  are accepted during the transition. Conflicting values are refused before startup or command dispatch.
+  Standalone SDK callers default to an SDK-owned directory. Workers and writer payloads refuse owner-directory overrides
+  that would split custody.
+- The standalone writer supports SDK-owned settings and can serve as the worker's guardian. Former settings are accepted
+  during the transition. Conflicting values are refused before startup or command dispatch.
 
 ## [0.10.16]
 
@@ -248,40 +281,40 @@ parent, worker child, guardian and writer together.
 ## [0.10.15]
 
 - Managed declaration inspections can reuse the same guarded Lean worker after the exact terminal reply, guardian
-  acknowledgement, and durable attempt completion. Warm guardians enforce idle expiry and retain custody until
-  exact closure is confirmed.
+  acknowledgement, and durable attempt completion. Warm guardians enforce idle expiry and retain custody until exact
+  closure is confirmed.
 
 ## [0.10.14]
 
 - Supervised Lean callers can use the admitted module setup and exact source to retrieve a declaration's proof state
   with bounded diagnostics, or try independent tactic candidates without editing the source file.
-- Managed writer callers can retain the original helper’s exact exit status after a failed Ready handshake or
-  close timeout and use it alongside their existing settlement checks.
+- Managed writer callers can retain the original helper’s exact exit status after a failed Ready handshake or close
+  timeout and use it alongside their existing settlement checks.
 
 ## [0.10.13]
 
-- Managed launchers can fence the exact project lock union and native admission while changing the launcher
-  selector. The transition requires prior writer custody and registry work to be settled and preserves lock inodes.
-- A missing registry admission lock now gives explicit first-use initialization guidance without creating a
-  replacement mutex during cutover or rollback.
+- Managed launchers can fence the exact project lock union and native admission while changing the launcher selector.
+  The transition requires prior writer custody and registry work to be settled and preserves lock inodes.
+- A missing registry admission lock now gives explicit first-use initialization guidance without creating a replacement
+  mutex during cutover or rollback.
 
 ## [0.10.12]
 
-- Managed hosts can bind one standalone writer stage to the exact helper's Ready identity and the original
-  boot-clock deadline. The helper and its blocked exec wrapper check the same expiry, and the caller retains
-  the existing explicit close and retirement checks.
+- Managed hosts can bind one standalone writer stage to the exact helper's Ready identity and the original boot-clock
+  deadline. The helper and its blocked exec wrapper check the same expiry, and the caller retains the existing explicit
+  close and retirement checks.
 - An attempted permitted run seals further execution even if local validation refuses before delivery.
-- After a permitted run closes its control pipe, the parent can still confirm cleanup through the exact helper
-  exit observed by its original child waiter.
-- External managed readers can arm their original boot-clock deadline on the exact guardian scope after it retains
-  read descriptors. The existing startup acknowledgment and the guarded payload release remain separate.
+- After a permitted run closes its control pipe, the parent can still confirm cleanup through the exact helper exit
+  observed by its original child waiter.
+- External managed readers can arm their original boot-clock deadline on the exact guardian scope after it retains read
+  descriptors. The existing startup acknowledgment and the guarded payload release remain separate.
 
 ## [0.10.11]
 
 - A managed host can cancel the exact already-admitted declaration inspection with its worker cancellation token.
   Cancellation preserves the original hard deadline and reports retirement separately.
-- Worker applications can narrow a manifest-approved String export to an exact metadata, doctor, or JSON command
-  payload before entering the export. Applications that rely on snapshot-wide approval keep their existing behavior.
+- Worker applications can narrow a manifest-approved String export to an exact metadata, doctor, or JSON command payload
+  before entering the export. Applications that rely on snapshot-wide approval keep their existing behavior.
 
 ## [0.10.10]
 
@@ -302,30 +335,30 @@ parent, worker child, guardian and writer together.
 
 ## [0.10.8]
 
-- Managed standalone writers advertise `lake_module_setup_capture_v1`. The selected Lake setup-file command
-  stages its complete stdout as `module-setup.json` in charged scratch on success and returns its SHA-256 digest.
-  Capture is limited to the smaller of 16 MiB and the turn's byte budget.
-- Managed helpers and Rust `SharedWriter` callers can close and settle after a verified stopped command failure.
-  The failed command yields no usable result, and the writer rejects further commands.
-- The worker supervisor checks the request deadline again after dequeueing a response, so a late response follows
-  the existing timeout recovery path.
+- Managed standalone writers advertise `lake_module_setup_capture_v1`. The selected Lake setup-file command stages its
+  complete stdout as `module-setup.json` in charged scratch on success and returns its SHA-256 digest. Capture is
+  limited to the smaller of 16 MiB and the turn's byte budget.
+- Managed helpers and Rust `SharedWriter` callers can close and settle after a verified stopped command failure. The
+  failed command yields no usable result, and the writer rejects further commands.
+- The worker supervisor checks the request deadline again after dequeueing a response, so a late response follows the
+  existing timeout recovery path.
 
 ## [0.10.7]
 
 - On macOS, matched managed installations can opt into a guardian-owned drain slot with
-  `LEAN_RS_WORKER_GUARDIAN_DRAIN_SLOT=1`. The original guardian checks the offer against its exact generation,
-  records its decision durably, and retains custody through verified closure.
-- Legacy drain requests require an explicit legacy advertisement before taking the registry admission lock.
-  The request checks the advertisement again while holding that lock.
+  `LEAN_RS_WORKER_GUARDIAN_DRAIN_SLOT=1`. The original guardian checks the offer against its exact generation, records
+  its decision durably, and retains custody through verified closure.
+- Legacy drain requests require an explicit legacy advertisement before taking the registry admission lock. The request
+  checks the advertisement again while holding that lock.
 
 ## [0.10.6]
 
 - Bounded file diagnostics spend their output budget on errors before warnings and information. Clipped messages
   preserve source positions and report truncation.
-- A failed pool replacement retains custody of its native scope. The same pool key can reopen after retirement
-  of that scope is confirmed.
-- Managed replacements can bind a drain request to the original registry, boot, generation, and process identities
-  with `NativeGuardianDrainBinding`. A successful request confirms durable delivery to the original guardian.
+- A failed pool replacement retains custody of its native scope. The same pool key can reopen after retirement of that
+  scope is confirmed.
+- Managed replacements can bind a drain request to the original registry, boot, generation, and process identities with
+  `NativeGuardianDrainBinding`. A successful request confirms durable delivery to the original guardian.
 
 ## [0.10.5]
 
@@ -335,30 +368,30 @@ parent, worker child, guardian and writer together.
   `writer-storage approve-handoff` and disable new source-bound admissions with `writer-storage revoke-handoff`.
   Revocation disables admission before checking for a drain. Drain launchers that can use older source-bound helpers
   before issuing the first approval, then use matching launchers and helpers.
-- Source-bound recovery checks the exact scratch parent and turn directory against the identity recorded on
-  every original project lock. Older source-bound turns without that evidence stay charged. The interrupted
-  command's result remains unknown.
+- Source-bound recovery checks the exact scratch parent and turn directory against the identity recorded on every
+  original project lock. Older source-bound turns without that evidence stay charged. The interrupted command's result
+  remains unknown.
 
 ## [0.10.4]
 
 - `LeanWorkerNativeScope::prepare_with_socket_directory` lets callers place a guarded scope's Unix socket in an
   application-owned private directory. The durable generation and capacity records stay in the configured registry.
-- Standalone writers can opt into command-only recovery and stage a SHA-256-bound source handoff of up to 256 KiB
-  under the admitted project lock union. The helper binds the handoff to the original turn before dispatch.
-- Inspect a retained writer storage turn and explicitly settle eligible scratch, including deep directory trees,
-  after verifying durable idle custody across the original lock union. Opportunistic cleanup keeps its depth and
-  entry limits. The interrupted command's result remains unknown. Proofs recovery remains disabled.
+- Standalone writers can opt into command-only recovery and stage a SHA-256-bound source handoff of up to 256 KiB under
+  the admitted project lock union. The helper binds the handoff to the original turn before dispatch.
+- Inspect a retained writer storage turn and explicitly settle eligible scratch, including deep directory trees, after
+  verifying durable idle custody across the original lock union. Opportunistic cleanup keeps its depth and entry limits.
+  The interrupted command's result remains unknown. Proofs recovery remains disabled.
 
 ## [0.10.3]
 
 - Lean callers can use `verifyDeclarationBatchCompactWithSetup` for setup-aware verification with bounded display
-  evidence. Compact verification reserves space for later verdicts and reports when diagnostic or axiom output
-  was truncated.
-- Cooperating writers can opt into storage admission with `SharedWriter::open_with_storage_request` and confirm
-  helper exit with `SharedWriter::close`. Retained charges protect the exact project locks and scratch directory
-  across restarts. Automatic scratch recovery requires a proven idle command-only turn.
-- Managed native requests can arm a hard guardian deadline. Recovery preserves artifact read custody until exact
-  closure is confirmed and keeps execution evidence separate from proof results. Worker protocol 13 is unchanged.
+  evidence. Compact verification reserves space for later verdicts and reports when diagnostic or axiom output was
+  truncated.
+- Cooperating writers can opt into storage admission with `SharedWriter::open_with_storage_request` and confirm helper
+  exit with `SharedWriter::close`. Retained charges protect the exact project locks and scratch directory across
+  restarts. Automatic scratch recovery requires a proven idle command-only turn.
+- Managed native requests can arm a hard guardian deadline. Recovery preserves artifact read custody until exact closure
+  is confirmed and keeps execution evidence separate from proof results. Worker protocol 13 is unchanged.
 - Release verification uses locked Cargo packaging, and CI lints all workflows and their shell scripts.
 
 ## [0.10.2]
@@ -366,18 +399,18 @@ parent, worker child, guardian and writer together.
 - `LeanWorkerChild::application_launch_input` sends an application-defined UTF-8 value of up to 4096 bytes to the
   selected child and its replacements. Omitting it clears any inherited value. The application validates the contents.
   Worker protocol 13 is unchanged.
-- Lean callers can use `verifyDeclarationBatchWithSetup` in a fresh, supervised process to verify current file
-  contents with Lake's selected `ModuleSetup`. The caller enables initializer execution before importing and retains
-  the trusted setup and matching native artifacts through verification.
+- Lean callers can use `verifyDeclarationBatchWithSetup` in a fresh, supervised process to verify current file contents
+  with Lake's selected `ModuleSetup`. The caller enables initializer execution before importing and retains the trusted
+  setup and matching native artifacts through verification.
 
 ## [0.10.1]
 
-- Ordinary application-owned workers can open explicitly prepared host shims using
-  `LEAN_RS_PREPARED_HOST_ARTIFACTS`. An invalid or stale descriptor fails before startup. The application still owns
-  native loading, ordered import admission, and custody of the prepared files. Worker protocol 13 is unchanged.
-- Install the standalone shared Lake artifact helper with `cargo install --locked lean-rs-writer --version 0.10.1`.
-  Pass its absolute path to `writer_executable` or set `LEAN_HOST_MCP_WRITER_EXECUTABLE`. Applications can use the
-  SDK writer for shared builds without installing an MCP server.
+- Ordinary application-owned workers can open explicitly prepared host shims using `LEAN_RS_PREPARED_HOST_ARTIFACTS`. An
+  invalid or stale descriptor fails before startup. The application still owns native loading, ordered import admission,
+  and custody of the prepared files. Worker protocol 13 is unchanged.
+- Install the standalone shared Lake artifact helper with `cargo install --locked lean-rs-writer --version 0.10.1`. Pass
+  its absolute path to `writer_executable` or set `LEAN_HOST_MCP_WRITER_EXECUTABLE`. Applications can use the SDK writer
+  for shared builds without installing an MCP server.
 
 ## [0.10.0]
 
@@ -399,21 +432,22 @@ parent, worker child, guardian and writer together.
   or missing required capabilities before target dispatch, and do not replay arbitrary Lean IO after a child failure.
 - Advance worker protocol to 13 for host metadata and artifact-read lifecycle messages. Install matching parent and
   child builds together. Lean 4.36.0 joins the supported toolchain window.
-- The new managed native-reader completion check requires the macOS atomic process-group census. Other platforms
-  fail closed for that mode. Linux supports ordinary SDK operations. Managed-reader completion can report
-  unsupported after payload execution on Linux, so callers cannot infer that the payload never ran.
+- The new managed native-reader completion check requires the macOS atomic process-group census. Other platforms fail
+  closed for that mode. Linux supports ordinary SDK operations. Managed-reader completion can report unsupported after
+  payload execution on Linux, so callers cannot infer that the payload never ran.
 - Migrating native callers from 0.9.9 requires explicit unsafe admission for library, bundle and capability loading,
-  generic export binding and calls. Custom ABI implementations use `unsafe impl LeanAbi` and unsafe `from_c`.
-  The C representation is sealed. Native container elements require `LeanBoxedAbi`. See the
-  [safety contract](docs/architecture/safety.md) and the [loading guide](docs/architecture/loading.md#native-ownership-in-010).
+  generic export binding and calls. Custom ABI implementations use `unsafe impl LeanAbi` and unsafe `from_c`. The C
+  representation is sealed. Native container elements require `LeanBoxedAbi`. See the
+  [safety contract](docs/architecture/safety.md) and the
+  [loading guide](docs/architecture/loading.md#native-ownership-in-010).
 - Six host examples now build as libraries: `theorem_query`, `proof_check`, `meta_query`, `progress`,
-  `process_module_query`, and `import_residue_probe`. Applications supply the admitted session, request, or
-  ordered import profiles. See the [migration instructions](crates/lean-rs-host/examples/README.md).
+  `process_module_query`, and `import_residue_probe`. Applications supply the admitted session, request, or ordered
+  import profiles. See the [migration instructions](crates/lean-rs-host/examples/README.md).
 
 ### lean-toolchain
 
-- Exhaustive matches on `LinkDiagnostics` must handle the new `LakeWriterFailure { failure, .. }` variant.
-  It carries the shared writer's execution evidence when a build fails.
+- Exhaustive matches on `LinkDiagnostics` must handle the new `LakeWriterFailure { failure, .. }` variant. It carries
+  the shared writer's execution evidence when a build fails.
 - Retain source-entry and stable sibling project locks across materialization, owned Lake commands, cache updates and
   capability-manifest publication. Loan close-only descriptions to the configured helper while retaining caller copies.
 - Bound cancellation and command delivery, preserve typed stopped versus unknown execution evidence, and reap helpers
@@ -427,8 +461,8 @@ parent, worker child, guardian and writer together.
 - Remove `lean-rs-sys::string::lean_string_push` and `lean_string_data` from the raw public API on every supported Lean
   release. This is a breaking SDK API change. Lean 4.36 replaces the push export with a header inline and
   `lean_string_push_cold`, and removes the data export. Use Lean-authored exported operations when these capabilities
-  are needed; the SDK no longer declares either raw entry point. The required-symbol list and linkage probes cover
-  the retained curated exports without per-version missing-symbol exceptions.
+  are needed; the SDK no longer declares either raw entry point. The required-symbol list and linkage probes cover the
+  retained curated exports without per-version missing-symbol exceptions.
 
 ## [0.9.9]
 
@@ -1212,10 +1246,9 @@ cap surfaced three defects in the read-only query path; all three are fixed.
 No new verification-status variant or protocol version bump: `BudgetExceeded` is reused for the degraded case and
 `locals_raw` is backward compatible via `#[serde(default)]`. The internal env var `LEAN_RS_VERIFY_RSS_TAINT_KIB`
 (plumbed from the pool's per-worker RSS ceiling) gates the child-side taint and defaults to off. See
-[`docs/architecture/module-queries.md`](docs/architecture/module-queries.md) for the degraded-verdict
-semantics and locals rendering modes, and
-[`docs/architecture/worker-processes.md`](docs/architecture/worker-processes.md) for the supervisor
-verdict-on-abort contract.
+[`docs/architecture/module-queries.md`](docs/architecture/module-queries.md) for the degraded-verdict semantics and
+locals rendering modes, and [`docs/architecture/worker-processes.md`](docs/architecture/worker-processes.md) for the
+supervisor verdict-on-abort contract.
 
 ## [0.1.19] - 2026-05-31
 
@@ -1228,8 +1261,8 @@ discards as a `needs_build` / `files_skipped` degrade. The Lean shim now short-c
 `elaboration_micros = 0`, bounding each per-file query in a project-scope scan to header parsing instead of a full
 failing elaboration. No protocol or API change; the `MissingImports` outcome and `missing` list are unchanged. The
 remaining cross-query cost on a large scan — cold header re-import after an RSS-driven worker cycle — is documented in
-[`docs/architecture/module-queries.md`](docs/architecture/module-queries.md) with its mitigations
-(`limit`, or build the project first).
+[`docs/architecture/module-queries.md`](docs/architecture/module-queries.md) with its mitigations (`limit`, or build the
+project first).
 
 ### Worker robustness: read-only resolution queries inside the panic boundary
 
@@ -1238,9 +1271,9 @@ during a genuine-ambiguity `verify_declaration`. A faithful deterministic reprod
 namespaces exporting the same short name, a bare reference forcing Lean's ambiguous-overload error, the offending
 message rendered) does not abort the child: the verdict resolves with both candidates and the supervisor performs no
 restart. The abort was therefore incidental metavar churn, not a defect of the resolution path. A regression test pins
-the no-restart invariant, and [`docs/architecture/worker-processes.md`](docs/architecture/worker-processes.md)
-records why a read-only query is still inside the process panic boundary (a Lean `panic!` under `LEAN_ABORT_ON_PANIC=1`
-is uncatchable across the FFI, and relaxing it would let a defaulted value masquerade as a real verdict).
+the no-restart invariant, and [`docs/architecture/worker-processes.md`](docs/architecture/worker-processes.md) records
+why a read-only query is still inside the process panic boundary (a Lean `panic!` under `LEAN_ABORT_ON_PANIC=1` is
+uncatchable across the FFI, and relaxing it would let a defaulted value masquerade as a real verdict).
 
 ## [0.1.18] - 2026-05-31
 

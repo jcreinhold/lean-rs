@@ -4,7 +4,16 @@ categories = ["api-bindings", "development-tools::build-utils"]
 description = "Lean 4 toolchain discovery and fingerprints, Lake queries, build-script helpers and process groups for the lean-rs crates."
 documentation = "https://docs.rs/lean-toolchain"
 edition.workspace = true
-include = ["Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "README.md", "build.rs", "src/**/*.rs", "tests/**/*.rs"]
+include = [
+  "Cargo.toml",
+  "LICENSE-APACHE",
+  "LICENSE-MIT",
+  "README.md",
+  "build.rs",
+  "src/**/*.lean",
+  "src/**/*.rs",
+  "tests/**/*.rs",
+]
 keywords = ["build", "fingerprint", "lean", "lean4", "toolchain"]
 license.workspace = true
 name = "lean-toolchain"

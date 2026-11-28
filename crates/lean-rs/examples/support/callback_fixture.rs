@@ -1,8 +1,5 @@
 //! Only the checked-in consumer and interop dependency belong to this loader.
-use lean_rs::{
-    LeanRuntime,
-    module::{LeanLibraryBundle, LeanLibraryDependency},
-};
+use lean_rs::{LeanCapability, LeanRuntime};
 use std::{
     io,
     path::{Path, PathBuf},
@@ -102,10 +99,39 @@ impl CallbackImages {
             _private_images: private_images,
         })
     }
-    fn dependency(&self) -> LeanLibraryDependency {
-        LeanLibraryDependency::path(&self.interop)
-            .export_symbols_for_dependents()
-            .initializer("lean_rs_interop_shims", "LeanRsInterop")
+    /// The capability manifest a lean-rs build script would write for the
+    /// consumer, with the Lean type of each export the callers bind.
+    fn manifest(&self) -> Result<Vec<u8>, serde_json::Error> {
+        let export_type = |symbol: &str, declaration: &str, lean_type: &str| serde_json::json!({"symbol": symbol, "declaration": declaration, "lean_type": lean_type});
+        serde_json::to_vec(&serde_json::json!({
+            "schema_version": lean_toolchain::CAPABILITY_MANIFEST_SCHEMA_VERSION,
+            "package": "lean_rs_interop_consumer",
+            "module": "LeanRsInteropConsumer",
+            "primary_dylib": self.consumer,
+            "dependencies": [{
+                "dylib_path": self.interop,
+                "export_symbols_for_dependents": true,
+                "initializer": {"package": "lean_rs_interop_shims", "module": "LeanRsInterop"},
+            }],
+            "toolchain_fingerprint": {"header_sha256": lean_toolchain::LEAN_HEADER_DIGEST},
+            "export_types": [
+                export_type(
+                    "lean_rs_interop_consumer_add",
+                    "LeanRsInteropConsumer.Callback.add",
+                    "UInt64 → UInt64 → UInt64",
+                ),
+                export_type(
+                    "lean_rs_interop_consumer_tick_handle_loop",
+                    "LeanRsInteropConsumer.Callback.tickHandleLoop",
+                    "LeanRsInterop.Callback.Tick.Handle → UInt64 → IO UInt8",
+                ),
+                export_type(
+                    "lean_rs_interop_consumer_jsonl_handle_stream",
+                    "LeanRsInteropConsumer.Callback.jsonlHandleStream",
+                    "LeanRsInterop.Callback.String.Handle → IO UInt8",
+                ),
+            ],
+        }))
     }
 }
 #[cfg(all(test, unix))]
@@ -129,13 +155,18 @@ fn private_callback_mode_requires_both_markers() {
     assert!(private_mode(Some("1"), Some(OsStr::new("invalid"))).is_err());
 }
 
-pub(super) fn bundle() -> Result<&'static LeanLibraryBundle<'static>, Box<dyn std::error::Error>> {
+/// Open the admitted consumer and its interop dependency as one capability.
+pub(super) fn capability() -> Result<&'static LeanCapability<'static>, Box<dyn std::error::Error>> {
     let images = CallbackImages::admit()?;
     let runtime = LeanRuntime::init()?;
+    let manifest = images.manifest()?;
+    let manifest_path = images.consumer.with_extension("example-manifest.json");
     #[allow(unsafe_code, reason = "restricted to the approved callback fixture pair")]
     // SAFETY: both checked image hashes cover the source-defined dependency ordering,
-    // global visibility and initializer. The launcher pins the runtime closure through exit.
-    let bundle = unsafe { LeanLibraryBundle::open(runtime, &images.consumer, [images.dependency()]) }?;
+    // global visibility and initializer. Each export type repeats the declaration in
+    // fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean. The launcher pins the
+    // runtime closure through exit.
+    let capability = unsafe { LeanCapability::from_manifest_snapshot(runtime, &manifest_path, &manifest) }?;
     Box::leak(Box::new(images));
-    Ok(Box::leak(Box::new(bundle)))
+    Ok(Box::leak(Box::new(capability)))
 }

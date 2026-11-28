@@ -8,7 +8,8 @@ use core::fmt;
 
 use crate::abi::traits::{LeanAbi, LeanBoxedAbi};
 use crate::module::{
-    DecodeCallResult, LeanArgs, LeanCheckedExportError, LeanExported, LeanIo, TrustedHostCapability, TrustedHostImports,
+    DecodeCallResult, LeanArgs, LeanCheckedExportError, LeanIo, LeanUncheckedExport, TrustedHostCapability,
+    TrustedHostImports,
 };
 use crate::{LeanDeclaration, LeanExpr, LeanName, LeanResult, LeanRuntime, Obj};
 
@@ -84,7 +85,7 @@ opaque_host_handle!(
 macro_rules! declaration_queries {
     ($($name:ident($arg:ident: $input:ty) -> $output:ty = $symbol:literal;)+) => {
         struct DeclarationQueries<'lean, 'cap> {
-            $($name: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, $input), LeanIo<$output>>,)+
+            $($name: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, $input), LeanIo<$output>>,)+
         }
 
         impl<'lean, 'cap> DeclarationQueries<'lean, 'cap> {
@@ -129,7 +130,7 @@ declaration_queries! {
 macro_rules! progress_queries {
     ($($name:ident($arg:ident: $input:ty) -> $output:ty = $symbol:literal;)+) => {
         struct ProgressQueries<'lean, 'cap> {
-            $($name: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, $input, usize, usize),
+            $($name: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, $input, usize, usize),
                 LeanIo<Result<$output, u8>>>,)+
         }
 
@@ -176,7 +177,7 @@ progress_queries! {
 macro_rules! cache_operations {
     ($($field:ident($($arg:ident : $ty:ty),*) -> $ret:ty = $symbol:literal;)+) => {
         struct CacheOperations<'lean, 'cap> {
-            $($field: Option<LeanExported<'lean, 'cap, ($($ty,)*), LeanIo<$ret>>>,)+
+            $($field: Option<LeanUncheckedExport<'lean, 'cap, ($($ty,)*), LeanIo<$ret>>>,)+
         }
 
         impl<'lean, 'cap> CacheOperations<'lean, 'cap> {
@@ -422,7 +423,7 @@ pub enum HostMetaOutcome<'lean, T> {
 macro_rules! meta_operations {
     ($($field:ident($req:ty) -> $out:ty = $symbol:literal;)+) => {
         struct MetaOperations<'lean, 'cap> {
-            $($field: Option<LeanExported<'lean, 'cap, (HostEnvironment<'lean>, $req, u64, usize, u8), LeanIo<Obj<'lean>>>>,)+
+            $($field: Option<LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, $req, u64, usize, u8), LeanIo<Obj<'lean>>>>,)+
         }
         impl<'lean, 'cap> MetaOperations<'lean, 'cap> {
             fn resolve(capability: &'cap TrustedHostCapability<'lean>, receipts: &mut Receipts) -> Result<Self, LeanCheckedExportError> {
@@ -482,34 +483,46 @@ pub struct HostShimBindings<'lean, 'cap> {
     module_sources: source_operations::ModuleOperations<'lean, 'cap>,
     meta: MetaOperations<'lean, 'cap>,
     cache: CacheOperations<'lean, 'cap>,
-    bracketed_import:
-        LeanExported<'lean, 'cap, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>,
+    bracketed_import: LeanUncheckedExport<
+        'lean,
+        'cap,
+        (Vec<String>, Vec<String>, Vec<String>, usize, usize),
+        LeanIo<Result<String, u8>>,
+    >,
     queries: DeclarationQueries<'lean, 'cap>,
     progress: ProgressQueries<'lean, 'cap>,
-    session_import: LeanExported<'lean, 'cap, (Vec<String>, Vec<String>), LeanIo<HostEnvironment<'lean>>>,
+    session_import: LeanUncheckedExport<'lean, 'cap, (Vec<String>, Vec<String>), LeanIo<HostEnvironment<'lean>>>,
     import_paths: Option<SessionImportPaths<'lean, 'cap, Vec<String>>>,
     import_plugin: Option<SessionImportPaths<'lean, 'cap, (Vec<String>, String, String)>>,
-    import_profile: LeanExported<
+    import_profile: LeanUncheckedExport<
         'lean,
         'cap,
         (Vec<String>, Vec<String>, bool, u8, bool, bool, bool, String),
         LeanIo<HostEnvironment<'lean>>,
     >,
-    import_progress:
-        LeanExported<'lean, 'cap, (Vec<String>, Vec<String>, usize, usize), LeanIo<Result<HostEnvironment<'lean>, u8>>>,
-    import_profile_progress: LeanExported<
+    import_progress: LeanUncheckedExport<
+        'lean,
+        'cap,
+        (Vec<String>, Vec<String>, usize, usize),
+        LeanIo<Result<HostEnvironment<'lean>, u8>>,
+    >,
+    import_profile_progress: LeanUncheckedExport<
         'lean,
         'cap,
         (Vec<String>, Vec<String>, bool, u8, usize, usize),
         LeanIo<Result<HostEnvironment<'lean>, u8>>,
     >,
-    import_stats: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, String, bool), LeanIo<Obj<'lean>>>,
-    registry_epoch: LeanExported<'lean, 'cap, ((),), LeanIo<u64>>,
-    source_range:
-        LeanExported<'lean, 'cap, (HostEnvironment<'lean>, LeanName<'lean>, Vec<String>), LeanIo<Option<Obj<'lean>>>>,
-    expr_to_string: LeanExported<'lean, 'cap, (LeanExpr<'lean>,), String>,
-    restore_source_paths: LeanExported<'lean, 'cap, (Vec<String>, Obj<'lean>), LeanIo<()>>,
-    elaborate: LeanExported<
+    import_stats: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, String, bool), LeanIo<Obj<'lean>>>,
+    registry_epoch: LeanUncheckedExport<'lean, 'cap, ((),), LeanIo<u64>>,
+    source_range: LeanUncheckedExport<
+        'lean,
+        'cap,
+        (HostEnvironment<'lean>, LeanName<'lean>, Vec<String>),
+        LeanIo<Option<Obj<'lean>>>,
+    >,
+    expr_to_string: LeanUncheckedExport<'lean, 'cap, (LeanExpr<'lean>,), String>,
+    restore_source_paths: LeanUncheckedExport<'lean, 'cap, (Vec<String>, Obj<'lean>), LeanIo<()>>,
+    elaborate: LeanUncheckedExport<
         'lean,
         'cap,
         (
@@ -524,13 +537,13 @@ pub struct HostShimBindings<'lean, 'cap> {
         ),
         LeanIo<Result<LeanExpr<'lean>, Obj<'lean>>>,
     >,
-    elaborate_batch: LeanExported<
+    elaborate_batch: LeanUncheckedExport<
         'lean,
         'cap,
         (HostEnvironment<'lean>, Vec<String>, String, String, u64, usize, String),
         LeanIo<Vec<Result<LeanExpr<'lean>, Obj<'lean>>>>,
     >,
-    elaborate_batch_progress: LeanExported<
+    elaborate_batch_progress: LeanUncheckedExport<
         'lean,
         'cap,
         (
@@ -546,13 +559,13 @@ pub struct HostShimBindings<'lean, 'cap> {
         ),
         LeanIo<Result<Vec<Result<LeanExpr<'lean>, Obj<'lean>>>, u8>>,
     >,
-    kernel: LeanExported<
+    kernel: LeanUncheckedExport<
         'lean,
         'cap,
         (HostEnvironment<'lean>, String, String, String, u64, usize, String),
         LeanIo<Obj<'lean>>,
     >,
-    kernel_progress: LeanExported<
+    kernel_progress: LeanUncheckedExport<
         'lean,
         'cap,
         (
@@ -568,18 +581,20 @@ pub struct HostShimBindings<'lean, 'cap> {
         ),
         LeanIo<Result<Obj<'lean>, u8>>,
     >,
-    search: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, Obj<'lean>, Vec<String>), LeanIo<Obj<'lean>>>,
-    inspect:
-        Option<LeanExported<'lean, 'cap, (HostEnvironment<'lean>, Obj<'lean>, Vec<String>, u64), LeanIo<Obj<'lean>>>>,
+    search: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, Obj<'lean>, Vec<String>), LeanIo<Obj<'lean>>>,
+    inspect: Option<
+        LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, Obj<'lean>, Vec<String>, u64), LeanIo<Obj<'lean>>>,
+    >,
     receipts: std::collections::BTreeMap<String, serde_json::Value>,
-    name_from_string: LeanExported<'lean, 'cap, (String,), LeanName<'lean>>,
-    name_to_string: LeanExported<'lean, 'cap, (LeanName<'lean>,), String>,
-    list_declarations: LeanExported<'lean, 'cap, (HostEnvironment<'lean>,), LeanIo<Vec<LeanName<'lean>>>>,
-    check_evidence: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, HostEvidence<'lean>), LeanIo<Obj<'lean>>>,
-    evidence_summary: LeanExported<'lean, 'cap, (HostEnvironment<'lean>, HostEvidence<'lean>), LeanIo<Obj<'lean>>>,
+    name_from_string: LeanUncheckedExport<'lean, 'cap, (String,), LeanName<'lean>>,
+    name_to_string: LeanUncheckedExport<'lean, 'cap, (LeanName<'lean>,), String>,
+    list_declarations: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>,), LeanIo<Vec<LeanName<'lean>>>>,
+    check_evidence: LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, HostEvidence<'lean>), LeanIo<Obj<'lean>>>,
+    evidence_summary:
+        LeanUncheckedExport<'lean, 'cap, (HostEnvironment<'lean>, HostEvidence<'lean>), LeanIo<Obj<'lean>>>,
 }
 
-type SessionImportPaths<'lean, 'cap, Paths> = LeanExported<
+type SessionImportPaths<'lean, 'cap, Paths> = LeanUncheckedExport<
     'lean,
     'cap,
     (
@@ -1222,14 +1237,14 @@ unsafe fn bind<'lean, 'cap, Args, R>(
     capability: &'cap TrustedHostCapability<'lean>,
     receipts: &mut Receipts,
     symbol: &str,
-) -> Result<LeanExported<'lean, 'cap, Args, R>, LeanCheckedExportError>
+) -> Result<LeanUncheckedExport<'lean, 'cap, Args, R>, LeanCheckedExportError>
 where
     Args: LeanArgs<'lean>,
     R: DecodeCallResult<'lean>,
 {
     // SAFETY: the caller selected the fixed symbol's actual Lean types; the
     // token attests its native implementation and retains the exact image.
-    let binding = unsafe { capability.capability().exported(symbol) }?;
+    let binding = unsafe { capability.capability().exported_by_abi(symbol) }?;
     let signature =
         crate::module::LeanExportSignature::function(symbol, Args::export_abi_args(), R::export_abi_return());
     receipts.insert(

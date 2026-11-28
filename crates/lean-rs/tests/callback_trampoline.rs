@@ -84,8 +84,8 @@ extern "C" fn test_callback_trampoline(
 
 #[test]
 fn lean_loop_invokes_rust_trampoline_in_order() {
-    let bundle = callback_fixture::bundle().expect("admitted callback fixture pair");
-    let module = bundle
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    let module = capability
         .library()
         .initialize_module("lean_rs_interop_consumer", "LeanRsInteropConsumer")
         .expect("consumer root module initializes");
@@ -121,8 +121,8 @@ fn lean_loop_invokes_rust_trampoline_in_order() {
 
 #[test]
 fn rust_callback_panic_is_caught_before_returning_to_lean() {
-    let bundle = callback_fixture::bundle().expect("admitted callback fixture pair");
-    let module = bundle
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    let module = capability
         .library()
         .initialize_module("lean_rs_interop_consumer", "LeanRsInteropConsumer")
         .expect("consumer root module initializes");

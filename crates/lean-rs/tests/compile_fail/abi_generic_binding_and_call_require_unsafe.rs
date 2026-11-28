@@ -1,10 +1,10 @@
-use lean_rs::{LeanCapability, LeanExported};
+use lean_rs::{LeanModule, LeanUncheckedExport};
 
-fn bind(capability: &LeanCapability<'_>) {
-    let _ = capability.exported::<(String,), String>("native_string");
+fn bind(module: &LeanModule<'_, '_>) {
+    let _ = module.exported_unchecked::<(String,), String>("native_string");
 }
 
-fn invoke(handle: &LeanExported<'_, '_, (String,), String>) {
+fn invoke(handle: &LeanUncheckedExport<'_, '_, (String,), String>) {
     let _ = handle.call(String::new());
 }
 

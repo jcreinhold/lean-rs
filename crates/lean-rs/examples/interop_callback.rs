@@ -1,20 +1,20 @@
 //! Same-process interop example using the generic Lean shim package.
 //!
-//! The example stays below `lean-rs-host`: it builds the generic interop shim
-//! package and a downstream-style Lake target through `lean-toolchain`, opens
-//! both dylibs with `LeanLibrary`, calls an ordinary Lean export from Rust, and
-//! invokes a Lean loop that calls a Rust callback registered through
-//! `LeanCallbackHandle`.
+//! The example stays below `lean-rs-host`: it opens a downstream-style Lake
+//! target and the generic interop shim package as one `LeanCapability`, calls
+//! an ordinary Lean export from Rust, and runs a Lean loop that calls a Rust
+//! callback registered through `LeanCallbackHandle`. `LeanCapability::exported`
+//! checks each Rust signature against the Lean type the capability records,
+//! so neither call needs `unsafe`.
 
-#![allow(unsafe_code, clippy::print_stdout)]
+#![allow(clippy::print_stdout)]
 
 use std::io;
 #[path = "support/callback_fixture.rs"]
 mod callback_fixture;
 use std::sync::{Arc, Mutex};
 
-use lean_rs::module::LeanIo;
-use lean_rs::{LeanCallbackFlow, LeanCallbackHandle, LeanCallbackStatus, LeanProgressTick};
+use lean_rs::{LeanCallbackFlow, LeanCallbackHandle, LeanCallbackStatus, LeanIo, LeanProgressTick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct SeenEvent {
@@ -40,16 +40,9 @@ fn require(condition: bool, message: &'static str) -> Result<(), io::Error> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let consumer_bundle = callback_fixture::bundle()?;
-    let consumer_module = consumer_bundle.initialize_module("lean_rs_interop_consumer", "LeanRsInteropConsumer")?;
-    // SAFETY: the fixture/export signature is pinned by the Lean source for this call.
-    let add = unsafe { consumer_module.exported_unchecked::<(u64, u64), u64>("lean_rs_interop_consumer_add") }?;
-    let callback_loop =
-        // SAFETY: the fixture/export signature is pinned by the Lean source for this call.
-        unsafe { consumer_module.exported_unchecked::<(usize, usize, u64), LeanIo<u8>>("lean_rs_interop_consumer_callback_loop") }?;
-
-    // SAFETY: the admitted consumer adds two unboxed UInt64 values and returns UInt64.
-    let sum = unsafe { add.call(20, 22) }?;
+    let capability = callback_fixture::capability()?;
+    let add = capability.exported::<(u64, u64), u64>("lean_rs_interop_consumer_add")?;
+    let sum = add.call(20, 22)?;
     require(sum == 42, "ordinary Lean export returned an unexpected value")?;
 
     let events = Arc::new(Mutex::new(Vec::new()));
@@ -61,10 +54,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         LeanCallbackFlow::Continue
     })?;
 
-    let (handle, trampoline) = callback.abi_parts();
-    // SAFETY: this live registration supplies the matching event trampoline and handle
-    // for this synchronous loop; the admitted consumer and dependency remain loaded.
-    let status = unsafe { callback_loop.call(handle, trampoline, 4) }?;
+    let tick_loop = capability.exported::<(&LeanCallbackHandle<LeanProgressTick>, u64), LeanIo<u8>>(
+        "lean_rs_interop_consumer_tick_handle_loop",
+    )?;
+    let status = tick_loop.call(&callback, 4)?;
     let status = LeanCallbackStatus::from_abi(status).unwrap_or(LeanCallbackStatus::Panic);
     require(status == LeanCallbackStatus::Ok, status.description())?;
     let observed = events.lock().map(|guard| guard.clone()).unwrap_or_default();

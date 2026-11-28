@@ -13,24 +13,26 @@
 //!
 //! ## Happy Path
 //!
-//! Bring the runtime up once, open the build-script produced capability,
-//! initialise the module, look up a typed export, and call it:
+//! Bring the runtime up once, open the capability your build script built,
+//! look up a typed export, and call it:
 //!
 //! ```ignore
 //! let runtime = lean_rs::LeanRuntime::init()?;
-//! // SAFETY: the application trusts the actual native artifact, dependencies,
-//! // initialization, runtime compatibility, and required native code lifetime.
-//! let capability = unsafe {
-//!     lean_rs::LeanCapability::from_build_manifest(
-//!         runtime,
-//!         lean_rs::LeanBuiltCapability::manifest_path(env!("MY_CAPABILITY_MANIFEST")),
-//!     )
-//! }?;
-//! // SAFETY: the actual export is UInt64 -> UInt64 -> UInt64.
-//! let add = unsafe { capability.exported::<(u64, u64), u64>("my_export_add") }?;
-//! // SAFETY: both scalars satisfy the established native UInt64 contract.
-//! let sum = unsafe { add.call(3, 4) }?;
+//! let capability = lean_rs::LeanCapability::from_build_manifest(
+//!     runtime,
+//!     lean_rs::build_manifest!("LEAN_RS_CAPABILITY_MY_CAPABILITY_MANIFEST"),
+//! )?;
+//! let add = capability.exported::<(u64, u64), u64>("my_export_add")?;
+//! let sum = add.call(3, 4)?;
 //! ```
+//!
+//! None of these calls needs `unsafe`. The build script records the Lean
+//! type of each `@[export]` declaration in the manifest, and
+//! [`LeanCapability::exported`] returns a handle only when that type is the
+//! one the Rust signature names, here `UInt64 → UInt64 → UInt64`; otherwise
+//! it returns an error naming both types. [`LeanType`] lists which Rust type
+//! names which Lean type. Loading a library some other way, decoding raw
+//! objects, and binding an export without a recorded type stay `unsafe`.
 //!
 //! [`LeanRuntime::init`] is the single doorway. It brings Lean up
 //! (process-once, idempotent) and returns a `'static` borrow that
@@ -55,18 +57,20 @@
 //!   [`LeanLibraryBundle`] anchors dependency dylibs;
 //!   [`LeanLibrary`] is the advanced one-dylib RAII handle; [`LeanModule`]
 //!   proves a module's initializer succeeded; [`LeanCapability::exported`]
-//!   checks C slots but still requires an unsafe value/layout assertion; [`LeanModule::exported_unchecked`] is
-//!   the explicit unsafe path for arbitrary exports; [`LeanExported`] is a
-//!   single generic typed function handle whose `.call` impl is macro-stamped
-//!   per arity `0..=12`.
+//!   checks an export's recorded Lean type and returns a [`LeanExported`]
+//!   whose `.call` is safe; [`LeanModule::exported_unchecked`] is the
+//!   explicit unsafe path for arbitrary exports and returns a
+//!   [`LeanUncheckedExport`]. Both handles are generic over the argument
+//!   tuple, with `.call` stamped per arity `0..=12`.
 //! - [`handle`]—opaque, lifetime-bound receipts for the four core
 //!   Lean semantic values ([`LeanName`], [`LeanLevel`], [`LeanExpr`],
 //!   [`LeanDeclaration`]). Construction and inspection happen Lean-side
 //!   through [`LeanModule::exported_unchecked`] against caller-authored shims.
 //! - [`callback`]—RAII callback registrations for Lean-to-Rust calls.
 //!   [`LeanCallbackHandle`] hides the registry id, payload decoder, and
-//!   trampoline while still producing the two `USize` ABI values generic
-//!   interop shims pass to Lean.
+//!   trampoline. A checked export takes `&LeanCallbackHandle` as the interop
+//!   shims' `Handle` structure; an unchecked one takes its two `USize` ABI
+//!   values.
 //! - [`runtime`]—process-wide [`LeanRuntime`] anchor,
 //!   [`LeanThreadGuard`] attach RAII, and the lifetime-bound owned /
 //!   borrowed object handles [`Obj`] / [`ObjRef`].
@@ -157,10 +161,11 @@ pub use crate::error::{
 };
 pub use crate::handle::{LeanDeclaration, LeanExpr, LeanLevel, LeanName};
 pub use crate::module::{
-    DecodeCallResult, LeanArgs, LeanBuiltCapability, LeanCapability, LeanCheckedExportError, LeanExportAbiRepr,
-    LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi, LeanExportSignature,
-    LeanExportSymbolKind, LeanExported, LeanIo, LeanLibrary, LeanLibraryBundle, LeanLibraryDependency, LeanLoaderCheck,
-    LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity, LeanModule, LeanModuleInitializer,
+    DecodeCallResult, LeanArgs, LeanBuildManifest, LeanBuiltCapability, LeanCapability, LeanCheckedExportError,
+    LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
+    LeanExportSignature, LeanExportSymbolKind, LeanExported, LeanIo, LeanLibrary, LeanLibraryBundle,
+    LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity, LeanModule,
+    LeanModuleInitializer, LeanType, LeanTypedArgs, LeanUncheckedExport,
 };
 pub use crate::runtime::obj::{Obj, ObjRef};
 pub use crate::runtime::{LeanRuntime, LeanThreadGuard};

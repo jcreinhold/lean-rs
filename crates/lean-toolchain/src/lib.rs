@@ -24,6 +24,7 @@ mod build_helpers;
 mod built_capability;
 mod diagnostics;
 mod discover;
+mod export_types;
 mod fingerprint;
 pub mod host_shim_abi;
 mod lake;
@@ -43,6 +44,7 @@ pub use build_helpers::{
 pub use built_capability::{BuiltCapabilityArtifact, LeanBuiltCapability, LeanBuiltCapabilityError};
 pub use diagnostics::LinkDiagnostics;
 pub use discover::{DiscoverOptions, DiscoverySource, ToolchainInfo, discover_toolchain};
+pub use export_types::LeanExportType;
 pub use fingerprint::{
     LEAN_HEADER_DIGEST, LEAN_HEADER_PATH, LEAN_RESOLVED_VERSION, LEAN_VERSION, ToolchainFingerprint,
 };

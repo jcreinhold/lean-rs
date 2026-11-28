@@ -16,7 +16,6 @@ use std::collections::HashSet;
 
 use object::{Object, ObjectSymbol};
 
-use super::LeanBuiltCapability;
 use super::initializer::InitializerName;
 use crate::error::{LeanError, bound_message};
 
@@ -27,74 +26,35 @@ use crate::error::{LeanError, bound_message};
 pub(crate) use lean_toolchain::CapabilityManifest;
 pub use lean_toolchain::{LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity};
 
-/// Runtime preflight runner for manifest-backed Lean capabilities.
+/// Check manifest, artifact, toolchain, dependency, and initializer facts.
 ///
-/// Layers symbol-table inspection on top of
+/// Inspects exactly the parsed metadata that loading will consume, layering
+/// symbol-table inspection on top of
 /// [`lean_toolchain::manifest_validation::check_static`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct LeanRuntimePreflight {
-    spec: LeanBuiltCapability,
-}
+pub(crate) fn check_manifest(manifest_path: &std::path::Path, manifest: &CapabilityManifest) -> LeanLoaderReport {
+    let mut checks = Vec::new();
+    lean_toolchain::manifest_validation::check_fingerprint(manifest, &mut checks);
+    lean_toolchain::manifest_validation::check_staleness(manifest_path, manifest, &mut checks);
 
-impl LeanRuntimePreflight {
-    /// Create a runtime preflight runner for a build-script capability descriptor.
-    #[must_use]
-    pub(crate) fn new(spec: LeanBuiltCapability) -> Self {
-        Self { spec }
-    }
-
-    /// Check manifest, artifact, toolchain, dependency, and initializer facts.
-    #[must_use]
-    pub(crate) fn check(&self) -> LeanLoaderReport {
-        let manifest_path = match self.spec.resolved_manifest_path() {
-            Ok(path) => path,
-            Err(err) => {
-                return LeanLoaderReport::new(
-                    None,
-                    vec![LeanLoaderCheck::error(
-                        LeanLoaderDiagnosticCode::MissingManifest,
-                        "manifest",
-                        err.to_string(),
-                        "rebuild the Lean capability through CargoLeanCapability and embed the manifest env var",
-                    )],
-                );
-            }
-        };
-
-        let manifest = match CapabilityManifest::read(&manifest_path) {
-            Ok(manifest) => manifest,
-            Err(check) => return LeanLoaderReport::new(Some(manifest_path), vec![check]),
-        };
-
-        Self::check_manifest(&manifest_path, &manifest)
-    }
-
-    /// Inspect precisely the parsed metadata that will be consumed by loading.
-    pub(crate) fn check_manifest(manifest_path: &std::path::Path, manifest: &CapabilityManifest) -> LeanLoaderReport {
-        let mut checks = Vec::new();
-        lean_toolchain::manifest_validation::check_fingerprint(manifest, &mut checks);
-        lean_toolchain::manifest_validation::check_staleness(manifest_path, manifest, &mut checks);
-
-        let mut dependency_exports = HashSet::new();
-        for dependency in &manifest.dependencies {
-            match inspect_artifact(dependency.path_ref(), ArtifactRole::Dependency) {
-                Ok(info) => {
-                    dependency_exports.extend(info.defined_symbols);
-                }
-                Err(check) => checks.push(check),
-            }
-        }
-
-        match inspect_artifact(&manifest.primary_dylib, ArtifactRole::Primary) {
+    let mut dependency_exports = HashSet::new();
+    for dependency in &manifest.dependencies {
+        match inspect_artifact(dependency.path_ref(), ArtifactRole::Dependency) {
             Ok(info) => {
-                check_initializer(manifest, &info, &mut checks);
-                check_imported_symbols(manifest, &info, &dependency_exports, &mut checks);
+                dependency_exports.extend(info.defined_symbols);
             }
             Err(check) => checks.push(check),
         }
-
-        LeanLoaderReport::new(Some(manifest_path.to_path_buf()), checks)
     }
+
+    match inspect_artifact(&manifest.primary_dylib, ArtifactRole::Primary) {
+        Ok(info) => {
+            check_initializer(manifest, &info, &mut checks);
+            check_imported_symbols(manifest, &info, &dependency_exports, &mut checks);
+        }
+        Err(check) => checks.push(check),
+    }
+
+    LeanLoaderReport::new(Some(manifest_path.to_path_buf()), checks)
 }
 
 pub(crate) fn report_into_error(report: LeanLoaderReport) -> LeanError {
@@ -286,10 +246,9 @@ pub(crate) fn manifest_error_to_lean_error(check: LeanLoaderCheck) -> LeanError 
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{
-        ArtifactInfo, CapabilityManifest, LeanLoaderDiagnosticCode, LeanRuntimePreflight, check_imported_symbols,
-        inspect_artifact,
+        ArtifactInfo, CapabilityManifest, LeanLoaderDiagnosticCode, LeanLoaderReport, check_imported_symbols,
+        check_manifest, inspect_artifact,
     };
-    use crate::LeanBuiltCapability;
     use crate::module::test_dir::TempDir;
     use std::collections::HashSet;
     use std::fs;
@@ -300,7 +259,7 @@ mod tests {
     fn missing_manifest_reports_stable_code() {
         let dir = temp_dir("missing_manifest");
         let path = dir.path().join("missing.json");
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(path)).check();
+        let report = check_path(&path);
 
         assert!(!report.is_ok());
         assert_eq!(
@@ -315,7 +274,7 @@ mod tests {
         let manifest = dir.path().join("capability.json");
         fs::write(&manifest, "{").expect("write malformed manifest");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(&manifest)).check();
+        let report = check_path(&manifest);
 
         assert_eq!(
             report.first_error().map(crate::LeanLoaderCheck::code),
@@ -341,7 +300,7 @@ mod tests {
         )
         .expect("write unsupported manifest schema");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
 
         assert_eq!(
             report.first_error().map(crate::LeanLoaderCheck::code),
@@ -355,7 +314,7 @@ mod tests {
         let missing = dir.path().join("missing-capability.dylib");
         let manifest = write_manifest(dir.path(), &missing, "", "");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
 
         assert!(contains_code(&report, LeanLoaderDiagnosticCode::MissingPrimaryDylib));
     }
@@ -370,7 +329,7 @@ mod tests {
         );
         let manifest = write_manifest(dir.path(), current_exe(), &dependency, "");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
 
         assert!(contains_code(
             &report,
@@ -414,7 +373,7 @@ mod tests {
         )
         .expect("write unsupported fingerprint manifest");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
 
         assert!(contains_code(
             &report,
@@ -447,7 +406,7 @@ mod tests {
         let dir = temp_dir("missing_initializer");
         let manifest = write_manifest(dir.path(), current_exe(), "", "");
 
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
 
         assert!(contains_code(&report, LeanLoaderDiagnosticCode::MissingInitializer));
     }
@@ -467,6 +426,8 @@ mod tests {
             resolved_lean_version: None,
             lean_header_sha256: None,
             exports: Vec::new(),
+            export_types: Vec::new(),
+            dylib_sha256: std::collections::BTreeMap::new(),
         };
         let mut checks = Vec::new();
 
@@ -484,7 +445,7 @@ mod tests {
         let dir = temp_dir("open_failure_preflight_code");
         let missing = dir.path().join("missing-capability.dylib");
         let manifest = write_manifest(dir.path(), &missing, "", "");
-        let report = LeanRuntimePreflight::new(LeanBuiltCapability::manifest_path(manifest)).check();
+        let report = check_path(&manifest);
         assert!(!report.is_ok());
         let err = super::report_into_error(report);
         assert_eq!(err.code(), crate::LeanDiagnosticCode::ModuleInit);
@@ -496,6 +457,14 @@ mod tests {
 
     fn contains_code(report: &crate::LeanLoaderReport, code: LeanLoaderDiagnosticCode) -> bool {
         report.checks().iter().any(|check| check.code() == code)
+    }
+
+    /// Read the manifest at `path` and check it, as loading does.
+    fn check_path(path: &Path) -> LeanLoaderReport {
+        match CapabilityManifest::read(path) {
+            Ok(manifest) => check_manifest(path, &manifest),
+            Err(check) => LeanLoaderReport::new(Some(path.to_path_buf()), vec![check]),
+        }
     }
 
     fn temp_dir(name: &str) -> TempDir {

@@ -13,11 +13,11 @@
 //! path against the workspace fixture.
 
 use lean_rs::{
-    DecodeCallResult, HostFailure, HostStage, LEAN_ERROR_MESSAGE_LIMIT, LeanAbi, LeanArgs, LeanCallbackFlow,
-    LeanCallbackHandle, LeanCallbackPayload, LeanCallbackStatus, LeanDeclaration, LeanDiagnosticCode, LeanError,
-    LeanException, LeanExceptionKind, LeanExported, LeanExpr, LeanIo, LeanLevel, LeanLibrary, LeanModule, LeanName,
-    LeanProgressCallback, LeanProgressTick, LeanResult, LeanRuntime, LeanStringEvent, LeanThreadGuard, Obj, ObjRef,
-    VERSION,
+    DecodeCallResult, HostFailure, HostStage, LEAN_ERROR_MESSAGE_LIMIT, LeanAbi, LeanArgs, LeanBuildManifest,
+    LeanCallbackFlow, LeanCallbackHandle, LeanCallbackPayload, LeanCallbackStatus, LeanDeclaration, LeanDiagnosticCode,
+    LeanError, LeanException, LeanExceptionKind, LeanExported, LeanExpr, LeanIo, LeanLevel, LeanLibrary, LeanModule,
+    LeanName, LeanProgressCallback, LeanProgressTick, LeanResult, LeanRuntime, LeanStringEvent, LeanThreadGuard,
+    LeanType, LeanTypedArgs, LeanUncheckedExport, Obj, ObjRef, VERSION,
 };
 
 #[test]
@@ -35,6 +35,8 @@ fn l1_curated_surface_is_reachable_from_crate_root() {
         _library: LeanLibrary<'lean>,
         _module: LeanModule<'lean, 'lib>,
         _exported: LeanExported<'lean, 'lib, (u64,), u64>,
+        _unchecked: LeanUncheckedExport<'lean, 'lib, (u64,), u64>,
+        _build_manifest: LeanBuildManifest,
         _io_marker: LeanIo<u64>,
         _name: LeanName<'lean>,
         _level: LeanLevel<'lean>,
@@ -57,8 +59,8 @@ fn l1_curated_surface_is_reachable_from_crate_root() {
         _progress_tick: LeanProgressTick,
         _string_event: LeanStringEvent,
     ) where
-        u64: LeanAbi<'lean> + DecodeCallResult<'lean>,
-        (u64,): LeanArgs<'lean>,
+        u64: LeanAbi<'lean> + DecodeCallResult<'lean> + LeanType,
+        (u64,): LeanArgs<'lean> + LeanTypedArgs,
         LeanProgressTick: LeanCallbackPayload,
         LeanStringEvent: LeanCallbackPayload,
     {

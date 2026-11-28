@@ -1,54 +1,50 @@
 //! Typed handles for exported Lean functions.
 //!
-//! The public dispatch surface has two lookup paths:
+//! The dispatch surface has two lookup paths:
 //!
 //! - [`LeanCapability::exported<Args, R>(name)`](super::capability::LeanCapability::exported)
-//!   —unsafe lookup with manifest C-slot checks and an explicit native
-//!   value/layout assertion.
+//!   is safe. It compares the Lean type the build recorded for `name` with
+//!   the Lean type [`LeanType`] writes for `Args` and `R`, and returns a
+//!   [`LeanExported`] whose `.call` is safe.
 //! - [`LeanModule::exported_unchecked<Args, R>(name)`](super::loaded::LeanModule::exported_unchecked)
-//!   —unsafe arbitrary lookup for callers that can prove the symbol's
-//!   compiled C ABI matches the requested Rust `Args`/`R` shape.
+//!   is unsafe. It checks nothing about types and returns a
+//!   [`LeanUncheckedExport`] whose `.call` is unsafe, for callers that can
+//!   prove the symbol's compiled C ABI matches `Args` and `R`.
 //!
-//! The dispatch surface uses typed handles and sealed dispatch traits:
+//! Both handles share one dispatch:
 //!
-//! - [`LeanExported<'lean, 'lib, Args, R>`]—a typed handle for an
-//!   exported Lean symbol. `Args` is a tuple of Rust argument types
-//!   (`()`, `(A,)`, `(A, B)`, … up to arity 12); each element must
-//!   implement [`crate::abi::traits::LeanAbi`]. `R` is the return type, bounded
-//!   by [`DecodeCallResult`]—a sealed trait satisfied by every
+//! - `Args` is a tuple of Rust argument types (`()`, `(A,)`, `(A, B)`, … up
+//!   to arity 12); each element must implement
+//!   [`crate::abi::traits::LeanAbi`]. `R` is the return type, bounded by
+//!   [`DecodeCallResult`]—a sealed trait satisfied by every
 //!   [`crate::abi::traits::LeanAbi`] type (pure call) and by [`LeanIo<T>`] for
 //!   `T: crate::abi::traits::LeanBoxedAbi` (IO-returning Lean export).
 //! - [`LeanIo<T>`]—return-type marker for Lean exports declared
-//!   `IO α`. Writing `exported_unchecked::<Args, LeanIo<T>>(name)` tells the
+//!   `IO α`. Writing `exported::<Args, LeanIo<T>>(name)` tells the
 //!   handle to compose `decode_io` before
 //!   [`crate::abi::traits::LeanBoxedAbi::from_boxed`]. The `.call(...)` method
 //!   returns `LeanResult<T>` (not `LeanResult<LeanIo<T>>`)—the marker
 //!   only lives in the type signature.
 //!
-//! `LeanModule::exported_unchecked` distinguishes function-symbol
-//! resolution from Lean nullary-constant global reads transparently,
-//! using the `globals` set computed at
-//! [`super::library::LeanLibrary::open`].
+//! Lookup distinguishes function-symbol resolution from Lean
+//! nullary-constant global reads transparently, using the `globals` set
+//! computed at [`super::library::LeanLibrary::open`].
 //!
 //! ## Call shape
 //!
 //! ```ignore
 //! let runtime = lean_rs::LeanRuntime::init()?;
-//! // SAFETY: the application attests the actual native images and runtime.
-//! let library = unsafe { lean_rs::module::LeanLibrary::open(runtime, path) }?;
-//! let module  = library.initialize_module("foo_pkg", "Foo.Bar")?;
+//! let capability =
+//!     lean_rs::LeanCapability::from_build_manifest(runtime, lean_rs::build_manifest!("MY_CAPABILITY_MANIFEST"))?;
 //!
-//! // Pure, arity 1:
-//! // SAFETY: the Lean export's C ABI is known to be `String -> String`.
-//! let f = unsafe { module.exported_unchecked::<(String,), String>("foo_string_identity") }?;
-//! // SAFETY: String supplies the matching native value layout.
-//! let s = unsafe { f.call("abc".to_owned()) }?;
+//! // Pure, arity 1, recorded as `String → String`:
+//! let f = capability.exported::<(String,), String>("foo_string_identity")?;
+//! let s = f.call("abc".to_owned())?;
 //!
-//! // IO, arity 0; return type carries the marker, .call returns T directly:
-//! // SAFETY: the Lean export's C ABI is known to be `IO UInt64`.
-//! let g = unsafe { module.exported_unchecked::<(), lean_rs::module::LeanIo<u64>>("foo_io_seven") }?;
-//! // SAFETY: the IO UInt64 contract was established at binding.
-//! let n: u64 = unsafe { g.call() }?;
+//! // IO, arity 0, recorded as `IO UInt64`; the marker stays in the type, and
+//! // `.call` returns the payload:
+//! let g = capability.exported::<(), lean_rs::module::LeanIo<u64>>("foo_io_seven")?;
+//! let n: u64 = g.call()?;
 //! ```
 //!
 //! ## Design rationale
@@ -66,14 +62,22 @@
 //! optimises away for top-level IO exports, so `.call` synthesises no
 //! world token.
 //!
-//! ## Checked lookup boundary
+//! ## Why a matching type makes the call safe
 //!
-//! Both generic lookup paths and raw calls are unsafe. C-slot metadata
-//! cannot distinguish boxed layouts or validate callback values. Safe fixed
-//! operations require an explicitly attested capability and concrete arguments;
-//! see [`crate::host_bridge`].
-//! Raw dynamic-loader addresses are intentionally not part of the
-//! public API.
+//! Lean eta-expands every compiled declaration to the arrows of its type,
+//! and it refuses `@&` on an `@[export]` parameter, so an export whose type
+//! is `A₁ → … → Aₙ → R` takes `n` owned arguments. Each Rust type with a
+//! [`LeanType`] impl has a native codec that is exact for the Lean type it
+//! names. A recorded type equal to the one the Rust signature names
+//! therefore fixes the arity, every argument's C representation and
+//! ownership, and the result's layout. The type names a declaration by its
+//! full name; the check assumes the library gives those names their usual
+//! meaning from `Init`, `Lean` and the lean-rs interop shims.
+//!
+//! Callback arguments pass as `&LeanCallbackHandle<P>`, which Lean receives
+//! as a `Handle` built from a live registration, never as raw addresses.
+//! `usize`, `isize` and [`Obj`] have no [`LeanType`], so a safe call cannot
+//! hand Lean a forged code address or an object of the wrong type.
 
 // SAFETY DOC: every `unsafe { ... }` block in this file carries its own
 // `// SAFETY:` comment. The blanket allow exists because this is the
@@ -101,10 +105,12 @@ use lean_toolchain::{
 use super::library::LeanLibrary;
 use super::loaded::LeanModule;
 use crate::abi::traits::{LeanAbi, LeanBoxedAbi, LeanCReprAbi};
+use crate::callback::{LeanCallbackHandle, LeanCallbackPayload};
 #[cfg(doc)]
 use crate::error::HostStage;
 use crate::error::io::decode_io;
 use crate::error::{LeanError, LeanResult};
+use crate::handle::{LeanDeclaration, LeanExpr, LeanLevel, LeanName};
 use crate::runtime::LeanRuntime;
 use crate::runtime::obj::Obj;
 
@@ -123,7 +129,7 @@ use crate::runtime::obj::Obj;
 ///
 /// Neither [`Send`] nor [`Sync`]: the contained runtime reference and
 /// the `*mut` symbol address both propagate the per-thread restriction.
-pub struct LeanExported<'lean, 'lib, Args, R> {
+pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
     target: CallableTarget,
     runtime: &'lean LeanRuntime,
     _life: PhantomData<&'lib LeanLibrary<'lean>>,
@@ -132,7 +138,7 @@ pub struct LeanExported<'lean, 'lib, Args, R> {
 
 /// Return-type marker for Lean exports declared `IO α`.
 ///
-/// Writing `exported_unchecked::<Args, LeanIo<T>>(name)` makes [`LeanExported`]'s
+/// Writing `exported_unchecked::<Args, LeanIo<T>>(name)` makes [`LeanUncheckedExport`]'s
 /// `.call` method compose `decode_io` before
 /// `LeanBoxedAbi::from_boxed`, so the handle returns `LeanResult<T>`.
 /// The marker has no value—it is a pure type-level switch.
@@ -156,6 +162,200 @@ enum CallableTarget {
     Global(*mut *mut lean_object),
 }
 
+// -- LeanExported: the checked handle -------------------------------------
+
+/// A checked handle for an exported Lean function.
+///
+/// [`LeanCapability::exported`](super::capability::LeanCapability::exported)
+/// returns one only when the Lean type the build recorded for the symbol
+/// is the type that `Args` and `R` name through [`LeanType`]. Its `.call`
+/// is safe: it checks that the thread is attached to the Lean runtime,
+/// converts the arguments, and decodes the result.
+///
+/// The handle borrows its capability through `'lib`, so the library stays
+/// loaded while the handle lives. Neither [`Send`] nor [`Sync`].
+pub struct LeanExported<'lean, 'lib, Args, R> {
+    unchecked: LeanUncheckedExport<'lean, 'lib, Args, R>,
+}
+
+impl<'lean, 'lib, Args, R> LeanExported<'lean, 'lib, Args, R> {
+    /// Wrap a handle whose symbol has the Lean type `Args` and `R` name.
+    ///
+    /// # Safety
+    ///
+    /// The Lean type recorded for the symbol must equal
+    /// [`lean_signature::<Args, R>()`](lean_signature), the record must
+    /// describe the loaded symbol, and the symbol's kind must be the one
+    /// that type implies.
+    pub(super) unsafe fn from_checked(unchecked: LeanUncheckedExport<'lean, 'lib, Args, R>) -> Self {
+        Self { unchecked }
+    }
+}
+
+impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LeanExported")
+            .field("kind", &self.unchecked.target.kind_name())
+            .finish()
+    }
+}
+
+// -- LeanType: the Lean type a Rust type names ----------------------------
+
+/// A Rust type whose conversion matches one Lean type exactly.
+///
+/// [`LeanCapability::exported`](super::capability::LeanCapability::exported)
+/// spells the Lean type of an export from its `Args` and `R` and compares
+/// that spelling with the type the build recorded. Sealed: lean-rs
+/// implements it only where the type's [`LeanAbi`] conversion is the
+/// compiled form of the Lean type it names.
+///
+/// | Rust | Lean |
+/// | --- | --- |
+/// | `u8`, `u16`, `u32`, `u64` | `UInt8`, `UInt16`, `UInt32`, `UInt64` |
+/// | `i32`, `i64` | `Int32`, `Int64` |
+/// | `bool`, `char`, `f64`, `()` | `Bool`, `Char`, `Float`, `Unit` |
+/// | `String`, and `&str` as an argument | `String` |
+/// | `Vec<T>` | `Array T` |
+/// | `Option<T>` | `Option T` |
+/// | `Result<T, E>` | `Except E T` |
+/// | `(A, B)`, `(A, B, C)` | `Prod A B`, `Prod A (Prod B C)` |
+/// | [`LeanName`], [`LeanLevel`], [`LeanExpr`], [`LeanDeclaration`] | `Lean.Name`, `Lean.Level`, `Lean.Expr`, `Lean.Declaration` |
+/// | [`LeanIo<T>`], as a result | `IO T` |
+/// | `&LeanCallbackHandle<LeanProgressTick>` | `LeanRsInterop.Callback.Tick.Handle` |
+/// | `&LeanCallbackHandle<LeanStringEvent>` | `LeanRsInterop.Callback.String.Handle` |
+///
+/// `usize`, `isize` and [`Obj`] name no Lean type, so a safe call cannot
+/// hand Lean a code address or an object of unknown type. Nor do `i8` and
+/// `i16`: Lean's C code takes `Int8` and `Int16` as `uint8_t` and
+/// `uint16_t`, and C widens a signed and an unsigned argument differently.
+///
+/// The check compares names, not declarations. It assumes the library
+/// gives each name above its meaning from Lean's `Init`, `Lean` and the
+/// lean-rs interop shims.
+///
+/// [`LeanProgressTick`]: crate::callback::LeanProgressTick
+/// [`LeanStringEvent`]: crate::callback::LeanStringEvent
+pub trait LeanType: sealed::SealedType {
+    /// Append this type's Lean spelling to `out`, in brackets when `atom`
+    /// is set and the spelling is an application.
+    #[doc(hidden)]
+    fn write_lean_type(out: &mut String, atom: bool);
+}
+
+/// An argument tuple whose every element has a [`LeanType`].
+///
+/// Stamped for the same arities as [`LeanArgs`], and sealed with it.
+pub trait LeanTypedArgs: sealed::SealedArgs {
+    /// Append each argument's Lean type to `out`, each followed by ` → `.
+    #[doc(hidden)]
+    fn write_lean_arguments(out: &mut String);
+}
+
+/// The Lean type an export must have to bind as `Args` to `R`, spelled as
+/// the build's reader spells recorded types: `UInt64 → Array String → IO Unit`.
+pub(crate) fn lean_signature<Args: LeanTypedArgs, R: LeanType>() -> String {
+    let mut out = String::new();
+    Args::write_lean_arguments(&mut out);
+    R::write_lean_type(&mut out, false);
+    out
+}
+
+/// Write the application `head arguments...`, each argument as an atom.
+fn write_application(out: &mut String, atom: bool, head: &str, arguments: &[fn(&mut String, bool)]) {
+    if atom {
+        out.push('(');
+    }
+    out.push_str(head);
+    for argument in arguments {
+        out.push(' ');
+        argument(out, true);
+    }
+    if atom {
+        out.push(')');
+    }
+}
+
+/// Stamp [`LeanType`] for Rust types that name a Lean constant.
+macro_rules! lean_type_constants {
+    ($($ty:ty => $lean:literal),* $(,)?) => {$(
+        impl sealed::SealedType for $ty {}
+        impl LeanType for $ty {
+            fn write_lean_type(out: &mut String, _atom: bool) {
+                out.push_str($lean);
+            }
+        }
+    )*};
+}
+
+lean_type_constants!(
+    u8 => "UInt8",
+    u16 => "UInt16",
+    u32 => "UInt32",
+    u64 => "UInt64",
+    i32 => "Int32",
+    i64 => "Int64",
+    bool => "Bool",
+    char => "Char",
+    f64 => "Float",
+    () => "Unit",
+    String => "String",
+    &str => "String",
+    LeanName<'_> => "Lean.Name",
+    LeanLevel<'_> => "Lean.Level",
+    LeanExpr<'_> => "Lean.Expr",
+    LeanDeclaration<'_> => "Lean.Declaration",
+);
+
+impl<T: LeanType> sealed::SealedType for Vec<T> {}
+impl<T: LeanType> LeanType for Vec<T> {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "Array", &[T::write_lean_type]);
+    }
+}
+
+impl<T: LeanType> sealed::SealedType for Option<T> {}
+impl<T: LeanType> LeanType for Option<T> {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "Option", &[T::write_lean_type]);
+    }
+}
+
+impl<T: LeanType, E: LeanType> sealed::SealedType for Result<T, E> {}
+impl<T: LeanType, E: LeanType> LeanType for Result<T, E> {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "Except", &[E::write_lean_type, T::write_lean_type]);
+    }
+}
+
+impl<A: LeanType, B: LeanType> sealed::SealedType for (A, B) {}
+impl<A: LeanType, B: LeanType> LeanType for (A, B) {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "Prod", &[A::write_lean_type, B::write_lean_type]);
+    }
+}
+
+impl<A: LeanType, B: LeanType, C: LeanType> sealed::SealedType for (A, B, C) {}
+impl<A: LeanType, B: LeanType, C: LeanType> LeanType for (A, B, C) {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "Prod", &[A::write_lean_type, <(B, C)>::write_lean_type]);
+    }
+}
+
+impl<T: LeanType> sealed::SealedType for LeanIo<T> {}
+impl<T: LeanType> LeanType for LeanIo<T> {
+    fn write_lean_type(out: &mut String, atom: bool) {
+        write_application(out, atom, "IO", &[T::write_lean_type]);
+    }
+}
+
+impl<P: LeanCallbackPayload> sealed::SealedType for &LeanCallbackHandle<P> {}
+impl<P: LeanCallbackPayload> LeanType for &LeanCallbackHandle<P> {
+    fn write_lean_type(out: &mut String, _atom: bool) {
+        out.push_str(LeanCallbackHandle::<P>::lean_type_name());
+    }
+}
+
 // -- Sealing: prevent downstream impls of LeanArgs / DecodeCallResult ----
 
 /// Private supertraits that seal [`LeanArgs`] and [`DecodeCallResult`]
@@ -173,11 +373,13 @@ mod sealed {
     /// Sealed supertrait for [`super::DecodeCallResult`].
     #[allow(unreachable_pub, reason = "sealed trait pattern—pub inside a pub(crate) module")]
     pub trait SealedResult {}
+    /// Sealed supertrait for [`super::LeanType`].
+    pub trait SealedType {}
 }
 
 // -- LeanArgs: arity marker on argument tuples ---------------------------
 
-/// Per-arity marker for [`LeanExported`]'s argument tuple.
+/// Per-arity marker for [`LeanUncheckedExport`]'s argument tuple.
 ///
 /// Sealed via `SealedArgs`; downstream cannot implement it.
 /// Macro-stamped for arity-0..=12 tuples whose elements implement
@@ -193,7 +395,7 @@ pub trait LeanArgs<'lean>: Sized + sealed::SealedArgs {
 
     /// Destructure `args` and dispatch through `handle`.
     ///
-    /// The per-arity `.call(a1, a2, ...)` method on [`LeanExported`]
+    /// The per-arity `.call(a1, a2, ...)` method on [`LeanUncheckedExport`]
     /// takes its arguments destructured (one per parameter) because
     /// that is the natural ergonomic form for hand-written call sites.
     /// Generic callers cannot destructure a generic `Args` tuple, so
@@ -204,9 +406,9 @@ pub trait LeanArgs<'lean>: Sized + sealed::SealedArgs {
     /// # Safety
     ///
     /// The arguments must satisfy the complete native value and callback
-    /// contracts of `handle`, as required by [`LeanExported::call`].
+    /// contracts of `handle`, as required by [`LeanUncheckedExport::call`].
     #[doc(hidden)]
-    unsafe fn invoke<R>(handle: &LeanExported<'lean, '_, Self, R>, args: Self) -> LeanResult<R::Output>
+    unsafe fn invoke<R>(handle: &LeanUncheckedExport<'lean, '_, Self, R>, args: Self) -> LeanResult<R::Output>
     where
         R: DecodeCallResult<'lean>;
 }
@@ -321,15 +523,22 @@ fn ownership_for_repr(repr: LeanExportAbiRepr) -> LeanExportOwnership {
     }
 }
 
-// -- LeanExported<Args, R>: Debug impl + Global-path helper --------------
+// -- LeanUncheckedExport<Args, R>: Debug impl + Global-path helper --------------
 
-impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
+impl<Args, R> core::fmt::Debug for LeanUncheckedExport<'_, '_, Args, R> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let kind = match self.target {
-            CallableTarget::Function(_) => "Function",
-            CallableTarget::Global(_) => "Global",
-        };
-        f.debug_struct("LeanExported").field("kind", &kind).finish()
+        f.debug_struct("LeanUncheckedExport")
+            .field("kind", &self.target.kind_name())
+            .finish()
+    }
+}
+
+impl CallableTarget {
+    fn kind_name(&self) -> &'static str {
+        match self {
+            Self::Function(_) => "Function",
+            Self::Global(_) => "Global",
+        }
     }
 }
 
@@ -393,7 +602,7 @@ where
 
 // -- LeanModule::exported_unchecked lookup -----------------------------------------
 
-// Both lifetimes flow into the returned `LeanExported<'lean, 'lib, ...>`.
+// Both lifetimes flow into the returned `LeanUncheckedExport<'lean, 'lib, ...>`.
 #[allow(single_use_lifetimes, reason = "'lean and 'lib both anchor the returned handle")]
 impl<'lean, 'lib> LeanModule<'lean, 'lib> {
     /// Look up a typed handle for the named exported symbol without ABI
@@ -435,7 +644,10 @@ impl<'lean, 'lib> LeanModule<'lean, 'lib> {
     ///   decoder cannot apply;
     /// - the symbol is a Lean nullary-constant global and `R` uses an
     ///   unboxed scalar representation instead of `lean_object*`.
-    pub unsafe fn exported_unchecked<Args, R>(&self, name: &str) -> LeanResult<LeanExported<'lean, 'lib, Args, R>>
+    pub unsafe fn exported_unchecked<Args, R>(
+        &self,
+        name: &str,
+    ) -> LeanResult<LeanUncheckedExport<'lean, 'lib, Args, R>>
     where
         Args: LeanArgs<'lean>,
         R: DecodeCallResult<'lean>,
@@ -449,7 +661,7 @@ impl<'lean, 'lib> LeanModule<'lean, 'lib> {
             let addr = library.resolve_function_symbol(name)?;
             CallableTarget::Function(addr)
         };
-        Ok(LeanExported {
+        Ok(LeanUncheckedExport {
             target,
             runtime: library.runtime(),
             _life: PhantomData,
@@ -458,10 +670,10 @@ impl<'lean, 'lib> LeanModule<'lean, 'lib> {
     }
 }
 
-// -- impl_arity!: stamps LeanArgs + LeanExported::call for one arity -----
+// -- impl_arity!: stamps LeanArgs + LeanUncheckedExport::call for one arity -----
 
 /// Stamp the [`LeanArgs`] impl, the `SealedArgs` seal, and the
-/// per-arity [`LeanExported`] `.call` impl for one arity.
+/// per-arity [`LeanUncheckedExport`] `.call` impl for one arity.
 ///
 /// Invoked once per arity 0..=12. Each invocation spells out the
 /// per-slot `<$A as LeanAbi<'lean>>::CRepr` arguments in the function
@@ -497,7 +709,7 @@ macro_rules! impl_arity {
                 reason = "arity 0 has no destructure target and no $A to bind"
             )]
             unsafe fn invoke<R>(
-                handle: &LeanExported<'lean, '_, Self, R>,
+                handle: &LeanUncheckedExport<'lean, '_, Self, R>,
                 args: Self,
             ) -> LeanResult<R::Output>
             where
@@ -509,9 +721,48 @@ macro_rules! impl_arity {
             }
         }
 
-        // Both lifetimes flow into LeanExported<'lean, 'lib, ...>.
-        #[allow(single_use_lifetimes, reason = "'lean and 'lib anchor LeanExported")]
-        impl<'lean, 'lib, $($A,)* R> LeanExported<'lean, 'lib, ($($A,)*), R>
+        impl<$($A: LeanType,)*> LeanTypedArgs for ($($A,)*) {
+            fn write_lean_arguments(out: &mut String) {
+                let arguments: [fn(&mut String, bool); $arity] = [$(<$A as LeanType>::write_lean_type),*];
+                for argument in arguments {
+                    argument(out, false);
+                    out.push_str(" → ");
+                }
+            }
+        }
+
+        impl<'lean, $($A,)* R> LeanExported<'lean, '_, ($($A,)*), R>
+        where
+            $($A: LeanAbi<'lean>,)*
+            R: DecodeCallResult<'lean>,
+        {
+            /// Call the export and decode its result.
+            ///
+            /// # Errors
+            ///
+            /// Returns [`LeanError::Host`] with stage
+            /// [`HostStage::RuntimeInit`] when this thread is not attached
+            /// to the Lean runtime, [`LeanError::LeanException`] when an
+            /// `IO` export throws, and [`LeanError::Host`] with stage
+            /// [`HostStage::Conversion`] when the result does not decode
+            /// into `R`.
+            pub fn call(&self, $($a: $A),*) -> LeanResult<R::Output> {
+                crate::runtime::thread::check_attached("LeanExported::call")?;
+                // SAFETY: `from_checked` required the symbol's recorded Lean
+                // type to be the one `Args` and `R` name. Lean compiles an
+                // export to the arrows of its type, with every argument
+                // owned, and each `LeanType` conversion is the compiled form
+                // of the Lean type it names, so the arity, every C slot,
+                // ownership and the result layout match. Callback arguments
+                // are built from live registrations, the thread is attached,
+                // and `'lib` keeps the library loaded.
+                unsafe { self.unchecked.call($($a),*) }
+            }
+        }
+
+        // Both lifetimes flow into LeanUncheckedExport<'lean, 'lib, ...>.
+        #[allow(single_use_lifetimes, reason = "'lean and 'lib anchor LeanUncheckedExport")]
+        impl<'lean, 'lib, $($A,)* R> LeanUncheckedExport<'lean, 'lib, ($($A,)*), R>
         where
             $($A: LeanAbi<'lean>,)*
             R: DecodeCallResult<'lean>,
@@ -544,7 +795,7 @@ macro_rules! impl_arity {
                 // Debug-only: catch worker threads that forgot to construct
                 // a `LeanThreadGuard` before invoking Lean code. Compiles
                 // to a no-op in release.
-                crate::runtime::thread::debug_assert_attached("LeanExported::call");
+                crate::runtime::thread::debug_assert_attached("LeanUncheckedExport::call");
                 let _span = tracing::trace_span!(
                     target: "lean_rs",
                     "lean_rs.module.exported.call",
@@ -697,5 +948,45 @@ mod global_signature_tests {
         let err = validate_global_signature::<(), LeanIo<()>>("fixture_global", path)
             .expect_err("a global is not an IO result");
         assert_eq!(err.code(), LeanDiagnosticCode::SymbolLookup);
+    }
+}
+
+#[cfg(test)]
+mod lean_type_tests {
+    use super::{LeanIo, lean_signature};
+    use crate::callback::{LeanCallbackHandle, LeanProgressTick, LeanStringEvent};
+    use crate::handle::{LeanExpr, LeanName};
+
+    // The reader in `lean-toolchain` writes the same spellings for the
+    // fixture exports; `export_types.lean` documents the bracket rules.
+    #[test]
+    fn signatures_match_the_reader_spelling() {
+        assert_eq!(lean_signature::<(), u64>(), "UInt64");
+        assert_eq!(lean_signature::<(u64, u64), u64>(), "UInt64 → UInt64 → UInt64");
+        assert_eq!(lean_signature::<(Vec<String>,), LeanIo<()>>(), "Array String → IO Unit");
+        assert_eq!(
+            lean_signature::<(&str, Option<(String, u64)>), Result<Vec<u8>, String>>(),
+            "String → Option (Prod String UInt64) → Except String (Array UInt8)"
+        );
+        assert_eq!(
+            lean_signature::<((i32, bool, char), i64), LeanIo<Option<f64>>>(),
+            "Prod Int32 (Prod Bool Char) → Int64 → IO (Option Float)"
+        );
+        assert_eq!(
+            lean_signature::<(LeanName<'static>, LeanExpr<'static>), LeanIo<Vec<LeanName<'static>>>>(),
+            "Lean.Name → Lean.Expr → IO (Array Lean.Name)"
+        );
+        assert_eq!(
+            lean_signature::<(&LeanCallbackHandle<LeanProgressTick>, u64), LeanIo<u8>>(),
+            "LeanRsInterop.Callback.Tick.Handle → UInt64 → IO UInt8"
+        );
+        assert_eq!(
+            lean_signature::<(&LeanCallbackHandle<LeanStringEvent>,), LeanIo<u8>>(),
+            "LeanRsInterop.Callback.String.Handle → IO UInt8"
+        );
+        assert_eq!(
+            lean_signature::<(u16, u32), ((), Vec<Vec<u8>>)>(),
+            "UInt16 → UInt32 → Prod Unit (Array (Array UInt8))"
+        );
     }
 }

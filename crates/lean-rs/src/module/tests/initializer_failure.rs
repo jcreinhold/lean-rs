@@ -88,7 +88,7 @@ fn failed_initializer_stays_failed_across_handles() {
     #[allow(unsafe_code, reason = "execute the exact UInt8 identity defined above")]
     // SAFETY: the selected export is the compiled UInt8 -> UInt8 function in the live good image.
     let value = unsafe {
-        good.exported::<(u8,), u8>("d1_identity")
+        good.exported_by_abi::<(u8,), u8>("d1_identity")
             .expect("declared export")
             .call(17)
     };
@@ -97,7 +97,7 @@ fn failed_initializer_stays_failed_across_handles() {
     let wrong = fixture_manifest(&good_image, "probe", "OtherProbe", &[]);
     let manifest =
         lean_toolchain::CapabilityManifest::from_bytes(&manifest_path, &wrong).expect("well-formed manifest");
-    let report = crate::module::preflight::LeanRuntimePreflight::check_manifest(&manifest_path, &manifest);
+    let report = crate::module::preflight::check_manifest(&manifest_path, &manifest);
     assert!(
         report
             .checks()

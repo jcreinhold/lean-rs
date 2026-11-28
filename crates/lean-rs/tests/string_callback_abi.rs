@@ -121,7 +121,7 @@ fn decode_string_payload(payload: *mut lean_object) -> Option<String> {
 
 fn string_callback_loop<'lean, 'lib>(
     library: &'lib LeanLibrary<'lean>,
-) -> lean_rs::LeanExported<'lean, 'lib, (usize, usize, Vec<String>), LeanIo<u8>> {
+) -> lean_rs::LeanUncheckedExport<'lean, 'lib, (usize, usize, Vec<String>), LeanIo<u8>> {
     let module = library
         .initialize_module("lean_rs_interop_consumer", "LeanRsInteropConsumer")
         .expect("consumer root module initializes");
@@ -136,8 +136,8 @@ fn string_callback_loop<'lean, 'lib>(
 
 #[test]
 fn lean_loop_invokes_string_trampoline_in_order() {
-    let bundle = callback_fixture::bundle().expect("admitted callback fixture pair");
-    let callback_loop = string_callback_loop(bundle.library());
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    let callback_loop = string_callback_loop(capability.library());
     let probe = StringCallbackProbe::new(None);
     // SAFETY: The probe lives through this synchronous call and the trampoline implements the fixture callback ABI.
     let status = unsafe {
@@ -166,8 +166,8 @@ fn wrong_payload_returns_status_without_panic() {
 
 #[test]
 fn rust_string_callback_panic_is_caught_before_returning_to_lean() {
-    let bundle = callback_fixture::bundle().expect("admitted callback fixture pair");
-    let callback_loop = string_callback_loop(bundle.library());
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    let callback_loop = string_callback_loop(capability.library());
     let probe = StringCallbackProbe::new(Some("panic"));
     // SAFETY: The probe lives through this synchronous call and the trampoline implements the fixture callback ABI.
     let status = unsafe {

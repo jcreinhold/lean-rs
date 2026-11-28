@@ -11,11 +11,12 @@
 //! output back. The methods named for the answer run the command directly,
 //! with no time limit.
 
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use crate::diagnostics::LinkDiagnostics;
+use crate::export_types::{self, LeanExportType};
 
 /// Exit code of a `--no-build` Lake command that found something to build.
 const NO_BUILD_EXIT_CODE: i32 = 3;
@@ -243,6 +244,27 @@ impl LakeWorkspace {
         self.read_built_shared_library(target, &self.run(runner, LakeCall::Query { target, build: false })?)
     }
 
+    /// The Lean types of the `@[export]` declarations that `module`'s library defines.
+    ///
+    /// Runs [`export_types::READER`] through `lake env lean`, so the `lean`
+    /// and `LEAN_PATH` are the workspace's own. `library_dir` holds the
+    /// library's shared file; the reader keeps the modules built beside it.
+    pub(crate) fn export_types_with(
+        &self,
+        runner: &mut impl LakeRunner,
+        module: &str,
+        library_dir: &Path,
+    ) -> Result<Vec<LeanExportType>, LinkDiagnostics> {
+        let call = LakeCall::ExportTypes { module, library_dir };
+        let mut command = self.command(call)?;
+        let output = runner
+            .output_with_stdin(&mut command, export_types::READER.as_bytes())
+            .map_err(|error| self.unavailable(call, &error))?;
+        let value = serde_json::from_slice(self.answer(call, &output)?)
+            .map_err(|error| self.answer_invalid(call, format!("the reader printed invalid JSON ({error})")))?;
+        export_types::rows_from_json(&value).map_err(|reason| self.answer_invalid(call, reason))
+    }
+
     /// The Lake command for `call`, after checking that the root has a lakefile.
     fn command(&self, call: LakeCall<'_>) -> Result<Command, LinkDiagnostics> {
         if !["lakefile.lean", "lakefile.toml"]
@@ -289,6 +311,11 @@ impl LakeWorkspace {
                 args.push("query".to_owned());
                 args.push(format!("{target}:shared"));
             }
+            LakeCall::ExportTypes { module, library_dir } => {
+                args.extend(["env", "lean", "--stdin", "--run", "-"].map(str::to_owned));
+                args.push(module.to_owned());
+                args.push(library_dir.display().to_string());
+            }
         }
         args
     }
@@ -306,11 +333,15 @@ impl LakeWorkspace {
         let mut command = self.command(call)?;
         runner
             .output(&mut command)
-            .map_err(|error| LinkDiagnostics::LakeUnavailable {
-                project_root: self.root.clone(),
-                command: self.line(call),
-                detail: error.to_string(),
-            })
+            .map_err(|error| self.unavailable(call, &error))
+    }
+
+    fn unavailable(&self, call: LakeCall<'_>, error: &io::Error) -> LinkDiagnostics {
+        LinkDiagnostics::LakeUnavailable {
+            project_root: self.root.clone(),
+            command: self.line(call),
+            detail: error.to_string(),
+        }
     }
 
     /// Lake's stdout when the command for `call` succeeded.
@@ -347,11 +378,15 @@ impl LakeWorkspace {
 enum LakeCall<'a> {
     Env,
     Query { target: &'a str, build: bool },
+    ExportTypes { module: &'a str, library_dir: &'a Path },
 }
 
 /// Runs a prepared Lake command; tests substitute a fake Lake.
 pub(crate) trait LakeRunner {
     fn output(&mut self, command: &mut Command) -> io::Result<Output>;
+
+    /// Run `command` with `stdin` as its standard input.
+    fn output_with_stdin(&mut self, command: &mut Command, stdin: &[u8]) -> io::Result<Output>;
 }
 
 /// Runs the real `lake` executable.
@@ -360,6 +395,22 @@ pub(crate) struct RealLakeRunner;
 impl LakeRunner for RealLakeRunner {
     fn output(&mut self, command: &mut Command) -> io::Result<Output> {
         command.output()
+    }
+
+    fn output_with_stdin(&mut self, command: &mut Command, stdin: &[u8]) -> io::Result<Output> {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        // Closing the pipe after the write ends the input.
+        let written = child.stdin.take().map_or(Ok(()), |mut pipe| pipe.write_all(stdin));
+        let output = child.wait_with_output()?;
+        match written {
+            // A process that exits before reading its input reports why on stderr.
+            Err(_) if !output.status.success() => Ok(output),
+            written => written.map(|()| output),
+        }
     }
 }
 
@@ -504,6 +555,10 @@ pub(crate) mod tests {
             let output = (self.answer)(&record.args);
             self.calls.push(record);
             Ok(output)
+        }
+
+        fn output_with_stdin(&mut self, command: &mut Command, _stdin: &[u8]) -> std::io::Result<Output> {
+            self.output(command)
         }
     }
 

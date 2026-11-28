@@ -24,7 +24,7 @@ use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_m
 use std::hint::black_box;
 
 use lean_rs::LeanRuntime;
-use lean_rs::module::{LeanExported, LeanLibrary, LeanModule};
+use lean_rs::module::{LeanLibrary, LeanModule, LeanUncheckedExport};
 
 // -- fixture bring-up ---------------------------------------------------
 //
@@ -44,7 +44,7 @@ fn open_fixture() -> &'static LeanLibrary<'static> {
 // -- scalar dispatch -----------------------------------------------------
 //
 // Workload: `module::scalar_dispatch_u32_add`—measures the cost of a
-// fully-typed `LeanExported<(u32, u32), u32>::call` against
+// fully-typed `LeanUncheckedExport<(u32, u32), u32>::call` against
 // `lean_rs_fixture_u32_add` (fixtures/lean/LeanRsFixture/Scalars.lean:25).
 // This is the floor for any unboxed-scalar exported call: no Lean-side
 // allocation, no Rust-side allocation, no IO wrapping. What's left is
@@ -55,7 +55,7 @@ fn open_fixture() -> &'static LeanLibrary<'static> {
 
 fn bench_scalar_dispatch(c: &mut Criterion, module: &LeanModule<'_, '_>) {
     // SAFETY: the fixture/export signature is pinned by the Lean source for this call.
-    let add: LeanExported<'_, '_, (u32, u32), u32> =
+    let add: LeanUncheckedExport<'_, '_, (u32, u32), u32> =
         unsafe { module.exported_unchecked::<(u32, u32), u32>("lean_rs_fixture_u32_add") }.expect("lookup u32_add");
 
     c.bench_function("module::scalar_dispatch_u32_add", |b| {
@@ -69,7 +69,7 @@ fn bench_scalar_dispatch(c: &mut Criterion, module: &LeanModule<'_, '_>) {
 
 // -- string conversion ---------------------------------------------------
 //
-// Workload: `abi::string_roundtrip/<bytes>`—`LeanExported<(String,),
+// Workload: `abi::string_roundtrip/<bytes>`—`LeanUncheckedExport<(String,),
 // String>::call` against `lean_rs_fixture_string_identity`
 // (fixtures/lean/LeanRsFixture/Strings.lean:7). End-to-end cost of
 // `String::into_lean` (one `lean_alloc_small` + memcpy) + the indirect
@@ -82,7 +82,7 @@ fn bench_scalar_dispatch(c: &mut Criterion, module: &LeanModule<'_, '_>) {
 
 fn bench_string_roundtrip(c: &mut Criterion, module: &LeanModule<'_, '_>) {
     // SAFETY: the fixture/export signature is pinned by the Lean source for this call.
-    let identity: LeanExported<'_, '_, (String,), String> =
+    let identity: LeanUncheckedExport<'_, '_, (String,), String> =
         unsafe { module.exported_unchecked::<(String,), String>("lean_rs_fixture_string_identity") }
             .expect("lookup string_identity");
 
@@ -107,7 +107,7 @@ fn bench_string_roundtrip(c: &mut Criterion, module: &LeanModule<'_, '_>) {
 
 // -- array conversion ----------------------------------------------------
 //
-// Workload: `abi::array_string_roundtrip/<n>`—`LeanExported<(Vec<String>,),
+// Workload: `abi::array_string_roundtrip/<n>`—`LeanUncheckedExport<(Vec<String>,),
 // Vec<String>>::call` against `lean_rs_fixture_array_string_identity`
 // (fixtures/lean/LeanRsFixture/Containers.lean:7). Covers the
 // `Array T` ABI: per-element `String` encode, container-level
@@ -124,7 +124,7 @@ fn bench_string_roundtrip(c: &mut Criterion, module: &LeanModule<'_, '_>) {
 
 fn bench_array_string_roundtrip(c: &mut Criterion, module: &LeanModule<'_, '_>) {
     // SAFETY: the fixture/export signature is pinned by the Lean source for this call.
-    let identity: LeanExported<'_, '_, (Vec<String>,), Vec<String>> =
+    let identity: LeanUncheckedExport<'_, '_, (Vec<String>,), Vec<String>> =
         unsafe { module.exported_unchecked::<(Vec<String>,), Vec<String>>("lean_rs_fixture_array_string_identity") }
             .expect("lookup array_string_identity");
 
