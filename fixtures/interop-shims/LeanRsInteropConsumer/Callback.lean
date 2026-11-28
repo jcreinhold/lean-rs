@@ -32,6 +32,16 @@ def jsonlRows : Array String :=
 def jsonlStream (handle trampoline : USize) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline jsonlRows
 
+/-! The exports below take callback `Handle`s, so checked Rust bindings can call them. -/
+
+@[export lean_rs_interop_consumer_tick_handle_loop]
+def tickHandleLoop (callback : LeanRsInterop.Callback.Tick.Handle) (total : UInt64) : IO UInt8 :=
+  callback.loop total
+
+@[export lean_rs_interop_consumer_jsonl_handle_stream]
+def jsonlHandleStream (callback : LeanRsInterop.Callback.String.Handle) : IO UInt8 :=
+  callback.loop jsonlRows
+
 @[export lean_rs_interop_consumer_worker_metadata]
 def workerMetadata (_requestJson : String) : IO String :=
   pure "{\"commands\":[{\"name\":\"version\",\"version\":\"fixture-1\"},{\"name\":\"scan\",\"version\":\"fixture-2\"}],\"capabilities\":[{\"name\":\"rows.json\",\"version\":\"fixture-1\"},{\"name\":\"diagnostics\",\"version\":\"fixture-1\"}],\"lean_version\":\"fixture-lean-4\",\"extra\":{\"fixture\":true}}"
