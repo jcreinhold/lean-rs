@@ -346,14 +346,16 @@ def main():
                 }
             ]
         )
-        # The SDK records each dylib's digest so a later load can refuse a
-        # library that changed after the build.
-        assert v["primary_dylib_sha256"] == file_sha256(i)
-        if interop and manifest == "consumer":
+        # The SDK records each dylib's digest, so a later load can refuse a
+        # library that changed after the build, and each export's Lean type.
+        # prepare.rs writes the interop consumer manifest itself, with neither.
+        if not (interop and manifest == "consumer"):
+            assert v["primary_dylib_sha256"] == file_sha256(i)
+        if manifest == "shim":
             assert {
-                "symbol": "lean_rs_interop_consumer_add",
-                "declaration": "LeanRsInteropConsumer.Callback.add",
-                "lean_type": "UInt64 → UInt64 → UInt64",
+                "symbol": "lean_rs_host_name_to_string",
+                "declaration": "LeanRsFixture.Environment.nameToString",
+                "lean_type": "Lean.Name → String",
             } in v["export_types"]
         assert (
             (scalar and manifest == "consumer" and v["build_toolchain"] is None)
