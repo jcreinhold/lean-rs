@@ -581,7 +581,6 @@ pub struct lean_rs_host::host::meta::LeanMetaOptions
 impl lean_rs_host::meta::LeanMetaOptions
 pub fn lean_rs_host::meta::LeanMetaOptions::diagnostic_byte_limit(self, usize) -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::heartbeat_limit(self, u64) -> Self
-pub fn lean_rs_host::meta::LeanMetaOptions::namespace_context(self, &str) -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::new() -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::transparency(self, lean_rs_host::meta::LeanMetaTransparency) -> Self
 impl core::clone::Clone for lean_rs_host::meta::LeanMetaOptions
@@ -2501,7 +2500,6 @@ pub struct lean_rs_host::meta::LeanMetaOptions
 impl lean_rs_host::meta::LeanMetaOptions
 pub fn lean_rs_host::meta::LeanMetaOptions::diagnostic_byte_limit(self, usize) -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::heartbeat_limit(self, u64) -> Self
-pub fn lean_rs_host::meta::LeanMetaOptions::namespace_context(self, &str) -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::new() -> Self
 pub fn lean_rs_host::meta::LeanMetaOptions::transparency(self, lean_rs_host::meta::LeanMetaTransparency) -> Self
 impl core::clone::Clone for lean_rs_host::meta::LeanMetaOptions

@@ -12,6 +12,12 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 Breaking: the typed export call is safe, and `LeanCapability::from_build_manifest` takes a `LeanBuildManifest`. Rebuild
 each capability with this release's `lean-toolchain`, so its manifest records export types and dylib hashes.
 
+### Removed
+
+- `lean_rs_host::meta::LeanMetaOptions::namespace_context`. The meta services never read it: each takes an elaborated
+  `Expr`, whose constants already carry their full names. Worker meta requests ignore
+  `LeanWorkerElabOptions::namespace_context`, which elaboration still uses.
+
 ### Changed
 
 - `LeanCapability::exported` and `LeanExported::call` are safe. The build records the Lean type of each `@[export]`

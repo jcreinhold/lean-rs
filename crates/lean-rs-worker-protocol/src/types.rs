@@ -139,7 +139,8 @@ impl LeanWorkerElabOptions {
         Self::default()
     }
 
-    /// Replace the namespace context.
+    /// Replace the namespace context. Elaboration opens it; meta requests
+    /// ignore it, since they take terms that are already elaborated.
     #[must_use]
     pub fn namespace_context(mut self, namespace: &str) -> Self {
         namespace.clone_into(&mut self.namespace_context);

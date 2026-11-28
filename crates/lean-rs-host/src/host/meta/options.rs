@@ -5,7 +5,9 @@
 //! exist as safety rails the call site never has to write `.map_err`
 //! around. Parallel rather than shared because meta-services carry no
 //! source position (no `file_label`) and do carry a reducibility setting
-//! ([`LeanMetaTransparency`]) that has no analogue in elaboration.
+//! ([`LeanMetaTransparency`]) that has no analogue in elaboration. They
+//! also take no namespace context: each service receives an elaborated
+//! `Expr`, whose constants already carry their full names.
 //!
 //! The heartbeat and diagnostic-byte ceilings reuse the existing
 //! `LEAN_HEARTBEAT_LIMIT_*` / `LEAN_DIAGNOSTIC_BYTE_LIMIT_*` constants
@@ -13,7 +15,7 @@
 //! (`Lean.maxHeartbeats`) and the failure-bytes invariant are the same.
 
 use lean_rs::abi::traits::{IntoLean, TryFromLean, conversion_error};
-use lean_rs::error::{LeanResult, bound_message};
+use lean_rs::error::LeanResult;
 use lean_rs::{LeanRuntime, Obj};
 
 use crate::host::elaboration::{
@@ -85,8 +87,7 @@ impl<'lean> TryFromLean<'lean> for LeanMetaTransparency {
 ///
 /// Construct through [`Self::new`] or [`Default::default`] and chain
 /// the per-field builder methods. Each setter saturates at the same
-/// ceiling [`crate::LeanElabOptions`] uses; the namespace context is
-/// bounded at [`lean_rs::LEAN_ERROR_MESSAGE_LIMIT`].
+/// ceiling [`crate::LeanElabOptions`] uses.
 ///
 /// ```ignore
 /// let opts = LeanMetaOptions::new()
@@ -95,21 +96,19 @@ impl<'lean> TryFromLean<'lean> for LeanMetaTransparency {
 /// ```
 #[derive(Clone, Debug)]
 pub struct LeanMetaOptions {
-    namespace_context: String,
     heartbeat_limit: u64,
     diagnostic_byte_limit: usize,
     transparency: LeanMetaTransparency,
 }
 
 impl LeanMetaOptions {
-    /// Construct an options bundle with the documented defaults: empty
-    /// namespace context, [`LEAN_HEARTBEAT_LIMIT_DEFAULT`] heartbeats,
+    /// Construct an options bundle with the documented defaults:
+    /// [`LEAN_HEARTBEAT_LIMIT_DEFAULT`] heartbeats,
     /// [`LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT`] bytes of diagnostics, and
     /// [`LeanMetaTransparency::Default`] reducibility.
     #[must_use]
     pub fn new() -> Self {
         Self {
-            namespace_context: String::new(),
             heartbeat_limit: LEAN_HEARTBEAT_LIMIT_DEFAULT,
             diagnostic_byte_limit: LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT,
             transparency: LeanMetaTransparency::Default,
@@ -137,16 +136,6 @@ impl LeanMetaOptions {
         self
     }
 
-    /// Replace the namespace context the meta runner opens before
-    /// evaluating the action (default empty, meaning the imported
-    /// environment's root namespace). Long strings truncate at
-    /// [`lean_rs::LEAN_ERROR_MESSAGE_LIMIT`] on a UTF-8 char boundary.
-    #[must_use]
-    pub fn namespace_context(mut self, ns: &str) -> Self {
-        self.namespace_context = bound_message(ns.to_owned());
-        self
-    }
-
     /// Replace the reducibility setting. Default is
     /// [`LeanMetaTransparency::Default`], matching Lean's `Meta`
     /// default.
@@ -157,11 +146,6 @@ impl LeanMetaOptions {
     }
 
     // -- crate-internal accessors used by the dispatch site -----------
-
-    #[cfg(test)]
-    pub(crate) fn namespace_context_str(&self) -> &str {
-        &self.namespace_context
-    }
 
     pub(crate) fn heartbeats(&self) -> u64 {
         self.heartbeat_limit
@@ -185,14 +169,12 @@ impl Default for LeanMetaOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use lean_rs::error::LEAN_ERROR_MESSAGE_LIMIT;
 
     #[test]
     fn defaults_match_published_constants() {
         let opts = LeanMetaOptions::new();
         assert_eq!(opts.heartbeats(), LEAN_HEARTBEAT_LIMIT_DEFAULT);
         assert_eq!(opts.diagnostic_byte_limit_usize(), LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT);
-        assert_eq!(opts.namespace_context_str(), "");
         assert_eq!(opts.transparency_byte(), 0);
     }
 
@@ -206,13 +188,6 @@ mod tests {
     fn diagnostic_byte_limit_setter_saturates_at_max() {
         let opts = LeanMetaOptions::new().diagnostic_byte_limit(usize::MAX);
         assert_eq!(opts.diagnostic_byte_limit_usize(), LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX);
-    }
-
-    #[test]
-    fn namespace_context_bounded() {
-        let long = "x".repeat(LEAN_ERROR_MESSAGE_LIMIT * 2);
-        let opts = LeanMetaOptions::new().namespace_context(&long);
-        assert!(opts.namespace_context_str().len() <= LEAN_ERROR_MESSAGE_LIMIT);
     }
 
     #[test]

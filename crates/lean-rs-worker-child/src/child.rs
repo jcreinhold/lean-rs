@@ -2078,7 +2078,6 @@ fn elab_options_to_host(options: &LeanWorkerElabOptions) -> LeanElabOptions {
 
 fn elab_options_to_host_meta(options: &LeanWorkerElabOptions, transparency: LeanMetaTransparency) -> LeanMetaOptions {
     LeanMetaOptions::new()
-        .namespace_context(&options.namespace_context)
         .heartbeat_limit(options.heartbeat_limit)
         .diagnostic_byte_limit(options.diagnostic_byte_limit)
         .transparency(transparency)
