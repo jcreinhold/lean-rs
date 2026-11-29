@@ -159,7 +159,6 @@ jobs:
           fi
 
       - name: Select job-owned scalar and callback fixtures
-        if: matrix.lean_version == '4.36.0'
         run: |
           python3 scripts/select_test_fixtures.py >> "$GITHUB_ENV"
 

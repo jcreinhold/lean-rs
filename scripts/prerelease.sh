@@ -437,13 +437,11 @@ run_gate "Toolchain head consistency" check_head_consistency
 
 # This job owns the fixture roots for the run. Run no competing build or
 # clean against them until this script exits.
-if [[ "$LEAN_VERSION" == "4.36.0" ]]; then
-	for dir in "${FIXTURE_ROOTS[@]}"; do
-		mode=$(python3 -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o7777, "o"))' "$dir")
-		FIXTURE_MODES+=("$mode")
-		chmod 700 "$dir"
-	done
-fi
+for dir in "${FIXTURE_ROOTS[@]}"; do
+	mode=$(python3 -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o7777, "o"))' "$dir")
+	FIXTURE_MODES+=("$mode")
+	chmod 700 "$dir"
+done
 
 log_step "Building Lake packages"
 for dir in \
@@ -464,19 +462,17 @@ for dir in \
 	fi
 done
 
-if [[ "$LEAN_VERSION" == "4.36.0" ]]; then
-	# Capture only checked KEY=VALUE data in memory; never eval shell output.
-	fixture_selection=$(python3 "$REPO_ROOT/scripts/select_test_fixtures.py")
-	while IFS='=' read -r key value; do
-		case "$key" in
-		LEAN_RS_TEST_SCALAR_PRIVATE_JOB | LEAN_RS_TEST_SCALAR_FIXTURE | LEAN_RS_PROFILE_FIXTURE_SHA256 | LEAN_RS_TEST_CALLBACK_PRIVATE_JOB | LEAN_RS_TEST_CALLBACK_INTEROP | LEAN_RS_INTEROP_IMAGE_SHA256 | LEAN_RS_TEST_CALLBACK_CONSUMER | LEAN_RS_CALLBACK_CONSUMER_SHA256)
-			export "$key=$value"
-			;;
-		*) log_err "unexpected fixture selection key: $key"; exit 1 ;;
-		esac
-	done <<< "$fixture_selection"
-	unset fixture_selection
-fi
+# Capture only checked KEY=VALUE data in memory; never eval shell output.
+fixture_selection=$(python3 "$REPO_ROOT/scripts/select_test_fixtures.py")
+while IFS='=' read -r key value; do
+	case "$key" in
+	LEAN_RS_TEST_SCALAR_PRIVATE_JOB | LEAN_RS_TEST_SCALAR_FIXTURE | LEAN_RS_PROFILE_FIXTURE_SHA256 | LEAN_RS_TEST_CALLBACK_PRIVATE_JOB | LEAN_RS_TEST_CALLBACK_INTEROP | LEAN_RS_INTEROP_IMAGE_SHA256 | LEAN_RS_TEST_CALLBACK_CONSUMER | LEAN_RS_CALLBACK_CONSUMER_SHA256)
+		export "$key=$value"
+		;;
+	*) log_err "unexpected fixture selection key: $key"; exit 1 ;;
+	esac
+done <<< "$fixture_selection"
+unset fixture_selection
 
 # The shipped-crate template (templates/shipped-lean-crate) is built lazily by
 # the worker loader-regression tests (cargo build -> build.rs -> lake), so the
