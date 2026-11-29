@@ -11,15 +11,17 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [0.15.0]
 
-Breaking: the signed integers change their C representation and lose their `LeanExportAbiRepr` variants, the raw Lean
-callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `unsafe` Lean export.
+Breaking: lean-rs supports only Lean 4.36.0, the signed integers change their C representation and lose their
+`LeanExportAbiRepr` variants, the raw Lean callback helpers are `unsafe`, and `LeanCapability::exported` refuses an
+`unsafe` Lean export.
 
 ### Removed
 
-- Lean 4.30.0 is no longer supported; the window now starts at 4.31.0-rc1. The host shims pass `Plugin` values to
-  `Lean.importModules`, but 4.30.0 has no `Plugin` type: its `importModules` takes plugin file paths. 0.14.0's host
-  shims already failed to build on 4.30.0 for this reason. `SUPPORTED_TOOLCHAINS`, the digest manifest, the CI full
-  matrix and the README version matrix drop it.
+- lean-rs supports only Lean 4.36.0. The build refuses the 4.31.0-rc1 to 4.35.0 headers, and 4.30.0's too. The SDK
+  worker qualification, the keyed shim outputs and the shipped-crate template's worker work only on 4.36.0, and 4.30.0
+  also lacks the `Plugin` type that the host shims pass to `Lean.importModules`. In 0.14.0 the template's worker
+  already refused to start on releases before 4.36.0, and the host shims failed to build on 4.30.0.
+  `SUPPORTED_TOOLCHAINS`, the digest manifest, CI and the README version matrix now hold only 4.36.0.
 
 ### Changed
 

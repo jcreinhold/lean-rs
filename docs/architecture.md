@@ -12,7 +12,7 @@ guide for other embedders. Items that only other lean-rs crates use stay `pub`, 
 
 | Requirement | Meaning | Checked by |
 | --- | --- | --- |
-| Supported toolchains | A build accepts only a toolchain whose `lean.h` digest is in the window, and every required symbol resolves on each supported release | `version_window.rs` and `linkage.rs`, on every release in a `full_matrix` CI run |
+| Supported toolchains | A build accepts only a toolchain whose `lean.h` digest is in the window, and every required symbol resolves on each supported release | `version_window.rs` and `linkage.rs`, in every CI run |
 | Faithful ABI | Rust's mirrors match `lean.h`, reference counts balance, and each conversion round-trips | `repr.rs`, `refcount.rs` and the ABI round-trip tests |
 | Memory safety | Safe code cannot reach an object's layout, a reference count or a raw symbol, and each `unsafe` says why it is sound | `safety_grep.rs`, the compile-fail suites, and review of each `unsafe` outside `lean-rs-sys` |
 | Contained | Lean work that can abort or exhaust memory runs in a child; the child exits when its parent dies; the parent reaps each child it starts | `parent_death::busy_worker_exits_when_its_parent_is_killed`, `lean_internal_panic_kills_only_child` and the `process.rs` tests |

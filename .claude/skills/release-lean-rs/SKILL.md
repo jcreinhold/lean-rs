@@ -5,10 +5,10 @@ description: Prepare or cut a lean-rs release, covering the version, CHANGELOG, 
 
 # Release lean-rs
 
-`.github/workflows/release.yml` publishes all eight crates when a `v<semver>` tag is pushed. It tests the newest Lean
+`.github/workflows/release.yml` publishes all eight crates when a `v<semver>` tag is pushed. It tests the supported Lean
 release on Ubuntu and macOS, diffs the public API, packages and publishes the crates in dependency order, and creates a
-GitHub Release from the matching `## [<version>]` section of `CHANGELOG.md`. It tests only the newest Lean release; a
-release that claims the whole window also needs a CI run started with `full_matrix: true`.
+GitHub Release from the matching `## [<version>]` section of `CHANGELOG.md`. The window holds one release, so this tests
+all of it; if the window grows again, a release that claims it also needs a CI run started with `full_matrix: true`.
 
 Publishing runs through CI. Do not run `cargo publish` locally, use `--allow-dirty`, or work around a failed gate; the
 one exception is the fallback for when CI is down, under "Recover a partial upload". Report the proposed tag, commit and
