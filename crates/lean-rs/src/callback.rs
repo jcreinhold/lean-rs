@@ -253,9 +253,10 @@ impl Drop for ScopedProgressContextOwner<'_> {
 #[derive(Clone, Copy)]
 struct ScopedContextPtr(NonNull<ScopedProgressContext<'static>>);
 
-// SAFETY: the pointee's closure is `Send + Sync`. The pointer lives in a
-// `CallGate`, which hands it only to a call it admitted, and the owner's drop
-// waits for every admitted call before it frees the pointee.
+// SAFETY: other threads only take shared references to the pointee, whose
+// closure is `Sync`. The pointer lives in a `CallGate`, which hands it only
+// to a call it admitted, and the gate's mutex orders the owner's free after
+// the last admitted call returns.
 unsafe impl Send for ScopedContextPtr {}
 
 /// Admits calls to a [`LeanProgressCallback`]'s closure until its owner
@@ -318,8 +319,15 @@ impl CallGate {
 impl GateCall<'_> {
     fn run(&self, event: LeanProgressTick) -> LeanCallbackFlow {
         // SAFETY: the gate admitted this call, so the owner's drop waits for
-        // `self` to drop before it frees the context. The closure is `Sync`,
-        // so any thread may call it through a shared reference.
+        // `self` to drop before it frees the context. Until that drop, the
+        // borrow checker keeps the closure's borrows live. A leaked owner
+        // never closes its gate, but then no safe code can reach its id: Lean
+        // cannot build a `Handle` (the shim keeps its constructor private),
+        // the only `Handle` Rust builds for a scoped registration comes from a
+        // `LeanProgressScope`, whose owner `scope` always drops, and
+        // `abi_parts` reaches Lean only through an `unsafe` unchecked call,
+        // whose caller must not leak the owner. The closure is `Sync`, so any
+        // thread may call it through a shared reference.
         let context = unsafe { self.context.0.as_ref() };
         (context.callback)(event)
     }
@@ -483,7 +491,9 @@ impl LeanProgressCallback<'_> {
     /// ends, `scope` refuses each later call with
     /// [`LeanCallbackStatus::StaleHandle`] and waits for calls still running
     /// before it frees the closure. `body` gets only a borrow of the
-    /// registration, so it cannot leak it and skip that end.
+    /// registration, so it cannot leak it and skip that end. A running call
+    /// that waits on the thread that runs `scope` therefore never returns,
+    /// and neither does `scope`.
     ///
     /// # Errors
     ///
@@ -516,10 +526,12 @@ impl Drop for LeanProgressCallback<'_> {
 // A lent scoped callback passes to Lean as the same `Tick.Handle` that its
 // registration builds.
 // SAFETY: `into_c` returns the fresh owned `Handle` that the registration's
-// own impl builds. The scope ends the registration however its body exits,
-// so a call that starts afterwards finds a closed gate or no registry entry
-// and returns `StaleHandle`, and the end waits for calls that are already
-// running. `from_c` releases its object and fails.
+// own impl builds. Lean cannot build a `Handle` itself, since the shim keeps
+// its constructor private, so it reaches the registration only through
+// handles built here. The scope ends the registration however its body
+// exits, so a call that starts afterwards finds a closed gate or no registry
+// entry and returns `StaleHandle`, and the end waits for calls that are
+// already running. `from_c` releases its object and fails.
 unsafe impl<'lean> LeanAbi<'lean> for LeanProgressScope<'_> {
     type CRepr = *mut lean_object;
 
