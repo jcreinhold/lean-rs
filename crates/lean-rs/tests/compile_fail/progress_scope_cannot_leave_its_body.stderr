@@ -1,0 +1,10 @@
+error[E0521]: borrowed data escapes outside of closure
+  --> tests/compile_fail/progress_scope_cannot_leave_its_body.rs:12:13
+   |
+ 8 |     let mut kept = None;
+   |         -------- `kept` declared here, outside of the closure body
+...
+11 |         |progress| {
+   |          -------- `progress` is only valid in the closure body
+12 |             kept = Some(progress);
+   |             ^^^^^^^^^^^^^^^^^^^^^ `progress` escapes the closure body here

@@ -21,10 +21,18 @@ Breaking: the signed integers change their C representation, and the raw Lean ca
   a value that Rust did not supply could run any code. Safe Lean code calls a Rust callback through `Handle.call` or
   `Handle.loop`, which stay safe because only Rust builds a `Handle`. A Lean export that passes the two `USize` values
   on must be an `unsafe def`, as the host shims' progress exports now are.
+- Dropping a `LeanProgressCallback` refuses calls that start afterwards, which return `StaleHandle`, and waits for calls
+  still running on other threads before it frees the closure. Lean may therefore keep the handle, and the drop can
+  block until those calls return.
 
 ### Added
 
 - `LeanType` for `i8` and `i16`, spelled `Int8` and `Int16`, so `LeanCapability::exported` accepts them.
+- `LeanProgressCallback::scope`, which runs a closure with a `LeanProgressScope`: a progress callback whose closure
+  borrows from the caller, spelled `LeanRsInterop.Callback.Tick.Handle`, which an export bound through
+  `LeanCapability::exported` takes. The scope ends the registration however the closure exits. A value from
+  `LeanProgressCallback::register` gets no `LeanType`, since `mem::forget` could skip its drop and leave Lean a handle
+  to a closure whose borrows have ended.
 
 ### Fixed
 

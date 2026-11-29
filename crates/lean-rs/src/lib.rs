@@ -153,7 +153,7 @@ pub mod fuzz_entry;
 pub use crate::abi::traits::{LeanAbi, LeanCReprAbi};
 pub use crate::callback::{
     LeanCallbackFlow, LeanCallbackHandle, LeanCallbackPayload, LeanCallbackStatus, LeanProgressCallback,
-    LeanProgressTick, LeanStringEvent,
+    LeanProgressScope, LeanProgressTick, LeanStringEvent,
 };
 pub use crate::error::{
     HostFailure, HostStage, LEAN_ERROR_MESSAGE_LIMIT, LeanCancelled, LeanDiagnosticCode, LeanError, LeanException,

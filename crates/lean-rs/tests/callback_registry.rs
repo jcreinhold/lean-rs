@@ -14,7 +14,7 @@ use lean_rs::abi::traits::IntoLean;
 use lean_rs::module::{LeanIo, LeanLibrary};
 use lean_rs::{
     HostStage, LeanCallbackFlow, LeanCallbackHandle, LeanCallbackStatus, LeanCheckedExportError, LeanDiagnosticCode,
-    LeanError, LeanProgressCallback, LeanProgressTick, LeanRuntime, LeanStringEvent,
+    LeanError, LeanProgressCallback, LeanProgressScope, LeanProgressTick, LeanRuntime, LeanStringEvent,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,6 +291,39 @@ fn checked_export_passes_a_tick_handle_to_lean() {
 
     assert_eq!(LeanCallbackStatus::from_abi(status), Some(LeanCallbackStatus::Ok));
     assert!(callback.last_error().is_none());
+    assert_eq!(
+        events.lock().expect("callback events lock is not poisoned").as_slice(),
+        &[
+            SeenEvent { current: 0, total: 3 },
+            SeenEvent { current: 1, total: 3 },
+            SeenEvent { current: 2, total: 3 },
+        ],
+    );
+}
+
+#[test]
+fn checked_export_passes_a_scoped_callback_to_lean() {
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    let events = Mutex::new(Vec::new());
+
+    let status = LeanProgressCallback::scope(
+        |event| {
+            events
+                .lock()
+                .expect("callback events lock is not poisoned")
+                .push(SeenEvent::from(event));
+            LeanCallbackFlow::Continue
+        },
+        |progress| {
+            let tick_loop = capability
+                .exported::<(LeanProgressScope<'_>, u64), LeanIo<u8>>("lean_rs_interop_consumer_tick_handle_loop")
+                .expect("the recorded Lean type matches the Rust signature");
+            tick_loop.call(progress, 3)
+        },
+    )
+    .expect("tick loop returns");
+
+    assert_eq!(LeanCallbackStatus::from_abi(status), Some(LeanCallbackStatus::Ok));
     assert_eq!(
         events.lock().expect("callback events lock is not poisoned").as_slice(),
         &[

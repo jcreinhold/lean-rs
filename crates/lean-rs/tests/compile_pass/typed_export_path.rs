@@ -2,14 +2,17 @@
 //! capability, `exported` checks each binding against the Lean type the build
 //! recorded, and `call` checks that the thread is attached. The `unsafe` block
 //! inside `build_manifest!` belongs to `lean-rs`, so this crate's
-//! `forbid(unsafe_code)` does not reach it.
+//! `forbid(unsafe_code)` does not reach it. A callback whose closure borrows a
+//! local passes the same way inside `LeanProgressCallback::scope`.
 
 #![forbid(unsafe_code)]
 
 use std::error::Error;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use lean_rs::{
-    LeanCallbackFlow, LeanCallbackHandle, LeanCapability, LeanIo, LeanProgressTick, LeanResult, LeanRuntime,
+    LeanCallbackFlow, LeanCallbackHandle, LeanCapability, LeanIo, LeanProgressCallback, LeanProgressScope,
+    LeanProgressTick, LeanResult, LeanRuntime,
 };
 
 // A real build script sets its own manifest variable. Any variable that names
@@ -29,6 +32,21 @@ fn ticks(capability: &LeanCapability<'_>) -> Result<u8, Box<dyn Error>> {
     Ok(run.call(&callback, 3)?)
 }
 
+fn scoped_ticks(capability: &LeanCapability<'_>) -> Result<u64, Box<dyn Error>> {
+    let seen = AtomicU64::new(0);
+    LeanProgressCallback::scope(
+        |_| {
+            seen.fetch_add(1, Ordering::Relaxed);
+            LeanCallbackFlow::Continue
+        },
+        |progress| -> Result<u8, Box<dyn Error>> {
+            let run = capability.exported::<(LeanProgressScope<'_>, u64), LeanIo<u8>>("tick_handle_loop")?;
+            Ok(run.call(progress, 3)?)
+        },
+    )?;
+    Ok(seen.load(Ordering::Relaxed))
+}
+
 fn main() {
-    let _ = (open, add, ticks);
+    let _ = (open, add, ticks, scoped_ticks);
 }

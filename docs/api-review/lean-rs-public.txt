@@ -181,6 +181,8 @@ impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanLevel<'lean>
 pub type lean_rs::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanName<'lean>
 pub type lean_rs::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::callback::LeanProgressScope<'_>
+pub type lean_rs::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEnvironment<'lean>
 pub type lean_rs::host_bridge::HostEnvironment<'lean>::CRepr = <lean_rs::runtime::obj::Obj<'lean> as lean_rs::abi::traits::LeanAbi<'lean>>::CRepr
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEvidence<'lean>
@@ -421,10 +423,14 @@ impl<P> core::marker::UnsafeUnpin for lean_rs::callback::LeanCallbackHandle<P>
 impl<P> !core::panic::unwind_safe::RefUnwindSafe for lean_rs::callback::LeanCallbackHandle<P>
 impl<P> !core::panic::unwind_safe::UnwindSafe for lean_rs::callback::LeanCallbackHandle<P>
 pub struct lean_rs::callback::LeanProgressCallback<'a>
+impl lean_rs::callback::LeanProgressCallback<'_>
+pub fn lean_rs::callback::LeanProgressCallback<'_>::scope<F, B, T, E>(F, B) -> core::result::Result<T, E> where F: core::ops::function::Fn(lean_rs::callback::LeanProgressTick) -> lean_rs::callback::LeanCallbackFlow + core::marker::Send + core::marker::Sync, B: core::ops::function::FnOnce(lean_rs::callback::LeanProgressScope<'_>) -> core::result::Result<T, E>, E: core::convert::From<lean_rs::error::LeanError>
 impl<'a> lean_rs::callback::LeanProgressCallback<'a>
 pub fn lean_rs::callback::LeanProgressCallback<'a>::abi_parts(&self) -> (usize, usize)
 pub fn lean_rs::callback::LeanProgressCallback<'a>::decode_result<'lean, T>(&self, lean_rs::runtime::obj::Obj<'lean>) -> lean_rs::error::LeanResult<T> where T: lean_rs::abi::traits::TryFromLean<'lean>
 pub fn lean_rs::callback::LeanProgressCallback<'a>::register<F>(F) -> lean_rs::error::LeanResult<Self> where F: core::ops::function::Fn(lean_rs::callback::LeanProgressTick) -> lean_rs::callback::LeanCallbackFlow + core::marker::Send + core::marker::Sync + 'a
+impl core::ops::drop::Drop for lean_rs::callback::LeanProgressCallback<'_>
+pub fn lean_rs::callback::LeanProgressCallback<'_>::drop(&mut self)
 impl<'a> core::marker::Freeze for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::marker::Send for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::marker::Sync for lean_rs::callback::LeanProgressCallback<'a>
@@ -432,6 +438,20 @@ impl<'a> core::marker::Unpin for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> core::marker::UnsafeUnpin for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::panic::unwind_safe::RefUnwindSafe for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for lean_rs::callback::LeanProgressCallback<'a>
+pub struct lean_rs::callback::LeanProgressScope<'s>
+impl lean_rs::LeanType for lean_rs::callback::LeanProgressScope<'_>
+impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::callback::LeanProgressScope<'_>
+pub type lean_rs::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'s> core::clone::Clone for lean_rs::callback::LeanProgressScope<'s>
+pub fn lean_rs::callback::LeanProgressScope<'s>::clone(&self) -> lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Copy for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Freeze for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::marker::Send for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::marker::Sync for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Unpin for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::UnsafeUnpin for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::panic::unwind_safe::RefUnwindSafe for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::panic::unwind_safe::UnwindSafe for lean_rs::callback::LeanProgressScope<'s>
 pub struct lean_rs::callback::LeanProgressTick
 pub lean_rs::callback::LeanProgressTick::current: u64
 pub lean_rs::callback::LeanProgressTick::total: u64
@@ -1927,6 +1947,8 @@ impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanLevel<'lean>
 pub type lean_rs::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanName<'lean>
 pub type lean_rs::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::callback::LeanProgressScope<'_>
+pub type lean_rs::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEnvironment<'lean>
 pub type lean_rs::host_bridge::HostEnvironment<'lean>::CRepr = <lean_rs::runtime::obj::Obj<'lean> as lean_rs::abi::traits::LeanAbi<'lean>>::CRepr
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEvidence<'lean>
@@ -2004,6 +2026,7 @@ impl lean_rs::LeanType for lean_rs::LeanDeclaration<'_>
 impl lean_rs::LeanType for lean_rs::LeanExpr<'_>
 impl lean_rs::LeanType for lean_rs::LeanLevel<'_>
 impl lean_rs::LeanType for lean_rs::LeanName<'_>
+impl lean_rs::LeanType for lean_rs::callback::LeanProgressScope<'_>
 impl lean_rs::LeanType for u16
 impl lean_rs::LeanType for u32
 impl lean_rs::LeanType for u64
@@ -2569,10 +2592,14 @@ impl<'lean> core::marker::UnsafeUnpin for lean_rs::LeanName<'lean>
 impl<'lean> core::panic::unwind_safe::RefUnwindSafe for lean_rs::LeanName<'lean>
 impl<'lean> core::panic::unwind_safe::UnwindSafe for lean_rs::LeanName<'lean>
 pub struct lean_rs::LeanProgressCallback<'a>
+impl lean_rs::callback::LeanProgressCallback<'_>
+pub fn lean_rs::callback::LeanProgressCallback<'_>::scope<F, B, T, E>(F, B) -> core::result::Result<T, E> where F: core::ops::function::Fn(lean_rs::callback::LeanProgressTick) -> lean_rs::callback::LeanCallbackFlow + core::marker::Send + core::marker::Sync, B: core::ops::function::FnOnce(lean_rs::callback::LeanProgressScope<'_>) -> core::result::Result<T, E>, E: core::convert::From<lean_rs::error::LeanError>
 impl<'a> lean_rs::callback::LeanProgressCallback<'a>
 pub fn lean_rs::callback::LeanProgressCallback<'a>::abi_parts(&self) -> (usize, usize)
 pub fn lean_rs::callback::LeanProgressCallback<'a>::decode_result<'lean, T>(&self, lean_rs::runtime::obj::Obj<'lean>) -> lean_rs::error::LeanResult<T> where T: lean_rs::abi::traits::TryFromLean<'lean>
 pub fn lean_rs::callback::LeanProgressCallback<'a>::register<F>(F) -> lean_rs::error::LeanResult<Self> where F: core::ops::function::Fn(lean_rs::callback::LeanProgressTick) -> lean_rs::callback::LeanCallbackFlow + core::marker::Send + core::marker::Sync + 'a
+impl core::ops::drop::Drop for lean_rs::callback::LeanProgressCallback<'_>
+pub fn lean_rs::callback::LeanProgressCallback<'_>::drop(&mut self)
 impl<'a> core::marker::Freeze for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::marker::Send for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::marker::Sync for lean_rs::callback::LeanProgressCallback<'a>
@@ -2580,6 +2607,20 @@ impl<'a> core::marker::Unpin for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> core::marker::UnsafeUnpin for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::panic::unwind_safe::RefUnwindSafe for lean_rs::callback::LeanProgressCallback<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for lean_rs::callback::LeanProgressCallback<'a>
+pub struct lean_rs::LeanProgressScope<'s>
+impl lean_rs::LeanType for lean_rs::callback::LeanProgressScope<'_>
+impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::callback::LeanProgressScope<'_>
+pub type lean_rs::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'s> core::clone::Clone for lean_rs::callback::LeanProgressScope<'s>
+pub fn lean_rs::callback::LeanProgressScope<'s>::clone(&self) -> lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Copy for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Freeze for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::marker::Send for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::marker::Sync for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::Unpin for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> core::marker::UnsafeUnpin for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::panic::unwind_safe::RefUnwindSafe for lean_rs::callback::LeanProgressScope<'s>
+impl<'s> !core::panic::unwind_safe::UnwindSafe for lean_rs::callback::LeanProgressScope<'s>
 pub struct lean_rs::LeanProgressTick
 pub lean_rs::LeanProgressTick::current: u64
 pub lean_rs::LeanProgressTick::total: u64
@@ -2796,6 +2837,8 @@ impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanLevel<'lean>
 pub type lean_rs::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanName<'lean>
 pub type lean_rs::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::callback::LeanProgressScope<'_>
+pub type lean_rs::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEnvironment<'lean>
 pub type lean_rs::host_bridge::HostEnvironment<'lean>::CRepr = <lean_rs::runtime::obj::Obj<'lean> as lean_rs::abi::traits::LeanAbi<'lean>>::CRepr
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::host_bridge::HostEvidence<'lean>
@@ -2876,6 +2919,7 @@ impl lean_rs::LeanType for lean_rs::LeanDeclaration<'_>
 impl lean_rs::LeanType for lean_rs::LeanExpr<'_>
 impl lean_rs::LeanType for lean_rs::LeanLevel<'_>
 impl lean_rs::LeanType for lean_rs::LeanName<'_>
+impl lean_rs::LeanType for lean_rs::callback::LeanProgressScope<'_>
 impl lean_rs::LeanType for u16
 impl lean_rs::LeanType for u32
 impl lean_rs::LeanType for u64

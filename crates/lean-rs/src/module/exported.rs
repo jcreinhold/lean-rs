@@ -74,8 +74,9 @@
 //! full name; the check assumes the library gives those names their usual
 //! meaning from `Init`, `Lean` and the lean-rs interop shims.
 //!
-//! Callback arguments pass as `&LeanCallbackHandle<P>`, which Lean receives
-//! as a `Handle` built from a live registration, never as raw addresses.
+//! Callback arguments pass as `&LeanCallbackHandle<P>` or
+//! [`LeanProgressScope`], which Lean receives as a `Handle` built from a
+//! live registration, never as raw addresses.
 //! `usize`, `isize` and [`Obj`] have no [`LeanType`], so a safe call cannot
 //! hand Lean a forged code address or an object of the wrong type.
 
@@ -105,7 +106,7 @@ use lean_toolchain::{
 use super::library::LeanLibrary;
 use super::loaded::LeanModule;
 use crate::abi::traits::{LeanAbi, LeanBoxedAbi, LeanCReprAbi};
-use crate::callback::{LeanCallbackHandle, LeanCallbackPayload};
+use crate::callback::{LeanCallbackHandle, LeanCallbackPayload, LeanProgressScope, LeanProgressTick};
 #[cfg(doc)]
 use crate::error::HostStage;
 use crate::error::io::decode_io;
@@ -223,7 +224,7 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | [`LeanName`], [`LeanLevel`] | `Lean.Name`, `Lean.Level` |
 /// | [`LeanExpr`], [`LeanDeclaration`] | `Lean.Expr`, `Lean.Declaration` |
 /// | [`LeanIo<T>`], as a result | `IO T` |
-/// | `&LeanCallbackHandle<LeanProgressTick>` | `LeanRsInterop.Callback.Tick.Handle` |
+/// | `&LeanCallbackHandle<LeanProgressTick>`, `LeanProgressScope<'_>` | `LeanRsInterop.Callback.Tick.Handle` |
 /// | `&LeanCallbackHandle<LeanStringEvent>` | `LeanRsInterop.Callback.String.Handle` |
 ///
 /// `usize`, `isize` and [`Obj`] name no Lean type, so a safe call cannot
@@ -354,6 +355,13 @@ impl<P: LeanCallbackPayload> sealed::SealedType for &LeanCallbackHandle<P> {}
 impl<P: LeanCallbackPayload> LeanType for &LeanCallbackHandle<P> {
     fn write_lean_type(out: &mut String, _atom: bool) {
         out.push_str(LeanCallbackHandle::<P>::lean_type_name());
+    }
+}
+
+impl sealed::SealedType for LeanProgressScope<'_> {}
+impl LeanType for LeanProgressScope<'_> {
+    fn write_lean_type(out: &mut String, _atom: bool) {
+        out.push_str(LeanCallbackHandle::<LeanProgressTick>::lean_type_name());
     }
 }
 
@@ -953,7 +961,7 @@ mod global_signature_tests {
 #[cfg(test)]
 mod lean_type_tests {
     use super::{LeanIo, lean_signature};
-    use crate::callback::{LeanCallbackHandle, LeanProgressTick, LeanStringEvent};
+    use crate::callback::{LeanCallbackHandle, LeanProgressScope, LeanProgressTick, LeanStringEvent};
     use crate::handle::{LeanExpr, LeanName};
 
     // The reader in `lean-toolchain` writes the same spellings for the
@@ -977,6 +985,10 @@ mod lean_type_tests {
         );
         assert_eq!(
             lean_signature::<(&LeanCallbackHandle<LeanProgressTick>, u64), LeanIo<u8>>(),
+            "LeanRsInterop.Callback.Tick.Handle → UInt64 → IO UInt8"
+        );
+        assert_eq!(
+            lean_signature::<(LeanProgressScope<'_>, u64), LeanIo<u8>>(),
             "LeanRsInterop.Callback.Tick.Handle → UInt64 → IO UInt8"
         );
         assert_eq!(

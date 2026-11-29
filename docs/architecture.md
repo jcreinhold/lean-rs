@@ -203,10 +203,19 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   data, and a callback can stop a Lean loop. Checked by `registered_callback_runs_through_typed_lean_export`,
   `scoped_progress_callback_can_borrow_stack_context` and `callback_can_stop_lean_loop_cleanly` in
   `lean-rs/tests/callback_registry.rs`.
-- **Callback handles in safe calls.** A checked export takes `&LeanCallbackHandle` as the interop shim's `Handle`
-  structure, whose Lean type names the payload, so a handle for another payload is refused. Checked by
-  `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_string_handle_to_lean` and
-  `checked_export_refuses_a_handle_for_another_payload` in `lean-rs/tests/callback_registry.rs`.
+- **Callback handles in safe calls.** A checked export takes `&LeanCallbackHandle` or `LeanProgressScope` as the
+  interop shim's `Handle` structure, whose Lean type names the payload, so a handle for another payload is refused.
+  Checked by `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_scoped_callback_to_lean`,
+  `checked_export_passes_a_string_handle_to_lean` and `checked_export_refuses_a_handle_for_another_payload` in
+  `lean-rs/tests/callback_registry.rs`.
+- **Scoped callbacks end with their owner.** Dropping a `LeanProgressCallback` refuses calls that start afterwards with
+  `StaleHandle` and waits for running calls before it frees the borrowed closure. A checked export takes only the
+  `LeanProgressScope` that `LeanProgressCallback::scope` lends, and the scope ends the registration however its body
+  exits, so `mem::forget` cannot leave Lean a `Handle` to a closure whose borrows have ended. Checked by
+  `dropping_a_scoped_callback_waits_for_running_calls`, `a_progress_scope_ends_its_registration_on_every_exit` and
+  `stale_registration_ids_are_rejected_before_dispatch` in `lean-rs/src/callback.rs`, and by the compile-fail tests
+  `progress_registration_is_not_a_lean_type` and `progress_scope_cannot_leave_its_body` in
+  `lean-rs/tests/compile_fail/`.
 - **Raw callback calls are unsafe.** Safe Lean code reaches a Rust trampoline only through a `Handle`, which only Rust
   builds. The raw `call` and `loop` helpers, and each shim that passes their two `USize` values on, are `unsafe`.
   Checked by the `#guard_msgs` blocks in `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the

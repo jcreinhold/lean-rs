@@ -16,8 +16,8 @@ use lean_rs::{
     DecodeCallResult, HostFailure, HostStage, LEAN_ERROR_MESSAGE_LIMIT, LeanAbi, LeanArgs, LeanBuildManifest,
     LeanCallbackFlow, LeanCallbackHandle, LeanCallbackPayload, LeanCallbackStatus, LeanDeclaration, LeanDiagnosticCode,
     LeanError, LeanException, LeanExceptionKind, LeanExported, LeanExpr, LeanIo, LeanLevel, LeanLibrary, LeanModule,
-    LeanName, LeanProgressCallback, LeanProgressTick, LeanResult, LeanRuntime, LeanStringEvent, LeanThreadGuard,
-    LeanType, LeanTypedArgs, LeanUncheckedExport, Obj, ObjRef, VERSION,
+    LeanName, LeanProgressCallback, LeanProgressScope, LeanProgressTick, LeanResult, LeanRuntime, LeanStringEvent,
+    LeanThreadGuard, LeanType, LeanTypedArgs, LeanUncheckedExport, Obj, ObjRef, VERSION,
 };
 
 #[test]
@@ -55,6 +55,7 @@ fn l1_curated_surface_is_reachable_from_crate_root() {
         _callback_handle: LeanCallbackHandle<LeanProgressTick>,
         _string_callback_handle: LeanCallbackHandle<LeanStringEvent>,
         _progress_callback: LeanProgressCallback<'_>,
+        _progress_scope: LeanProgressScope<'_>,
         _callback_status: LeanCallbackStatus,
         _progress_tick: LeanProgressTick,
         _string_event: LeanStringEvent,

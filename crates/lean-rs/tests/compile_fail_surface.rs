@@ -39,6 +39,8 @@ fn surface_invariants_are_enforced_by_the_type_system() {
     let t = trybuild::TestCases::new();
     t.compile_fail("tests/compile_fail/exported_unchecked_requires_unsafe.rs");
     t.compile_fail("tests/compile_fail/lean_io_not_constructible.rs");
+    t.compile_fail("tests/compile_fail/progress_registration_is_not_a_lean_type.rs");
+    t.compile_fail("tests/compile_fail/progress_scope_cannot_leave_its_body.rs");
     t.compile_fail("tests/compile_fail/abi_*.rs");
     t.pass("tests/compile_pass/abi_native_container_contracts.rs");
     t.pass("tests/compile_pass/typed_export_path.rs");
