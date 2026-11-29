@@ -14,6 +14,13 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 Breaking: the signed integers change their C representation and lose their `LeanExportAbiRepr` variants, the raw Lean
 callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `unsafe` Lean export.
 
+### Removed
+
+- Lean 4.30.0 is no longer supported; the window now starts at 4.31.0-rc1. The host shims pass `Plugin` values to
+  `Lean.importModules`, but 4.30.0 has no `Plugin` type: its `importModules` takes plugin file paths. 0.14.0's host
+  shims already failed to build on 4.30.0 for this reason. `SUPPORTED_TOOLCHAINS`, the digest manifest, the CI full
+  matrix and the README version matrix drop it.
+
 ### Changed
 
 - `i8`, `i16`, `i32`, `i64` and `isize` cross the C boundary in the unsigned slot of the same width, as Lean's C code

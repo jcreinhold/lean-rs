@@ -5,7 +5,7 @@
 # Usage:
 #   scripts/test-all-toolchains.sh                  # sweep every manifest version
 #   scripts/test-all-toolchains.sh 4.31.0-rc1       # sweep only the named version(s)
-#   scripts/test-all-toolchains.sh 4.30.0 4.31.0-rc1
+#   scripts/test-all-toolchains.sh 4.31.0-rc1 4.31.0
 #   scripts/test-all-toolchains.sh -h
 #
 # For each version (read from `crates/lean-rs-sys/digests/manifest.json`,

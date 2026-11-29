@@ -40,8 +40,12 @@ impl SupportedToolchain {
 ///
 /// Ordered by the first `versions` entry. To add a new toolchain, follow
 /// the repository's `bump-toolchain` skill.
-// Lower bound of the window is **4.30.0**. Releases 4.27.0–4.29.1 were
-// dropped on 2026-07-28: their `libleanshared` does not export
+// Lower bound of the window is **4.31.0-rc1**. 4.30.0 was dropped on
+// 2026-11-29: the host shims pass `Plugin` values to `Lean.importModules`,
+// and 4.30.0 has no `Plugin` type (its `importModules` takes plugin file
+// paths), so the shims fail to build there, as they already did in v0.14.0.
+// Releases 4.27.0–4.29.1 were dropped on 2026-07-28: their `libleanshared`
+// does not export
 // `_l___private_Lean_Util_CollectAxioms_0__Lean_CollectAxioms_collectAndGet___boxed`,
 // which the compiled `lean-rs-host` shim dylib references through
 // `Lean.collectAxioms` (in the shims since v0.1.18), so the mandatory host
@@ -51,11 +55,6 @@ impl SupportedToolchain {
 // drop (2026-07-19) was for shim *build* failures; ≤ 4.25.x is excluded by
 // the refcount divergence that crashes inside `lean_dec_ref_cold`.
 pub const SUPPORTED_TOOLCHAINS: &[SupportedToolchain] = &[
-    SupportedToolchain {
-        versions: &["4.30.0"],
-        header_digest: "5a25125970f4f1dcf85a4c403463b387a8ff93535cd4a3054cafdee1759017d7",
-        missing_symbols: &[],
-    },
     SupportedToolchain {
         versions: &["4.31.0-rc1", "4.31.0-rc2"],
         header_digest: "99ef35d69709e38caf836cf9ebbdf94d4474801e04157b8a72622dbdc653ec87",

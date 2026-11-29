@@ -74,16 +74,18 @@ All published crates share one version.
 
 | Setting | Supported |
 | --- | --- |
-| Lean | 4.30.0; 4.31.0-rc1, 4.31.0-rc2, 4.31.0; 4.32.0-rc1, 4.32.0, 4.32.2; 4.33.0-rc1, 4.33.0-rc2, 4.33.0, 4.33.1; 4.34.0-rc1, 4.34.0-rc2, 4.34.0, 4.34.1; 4.35.0-rc1, 4.35.0-rc2, 4.35.0-rc3, 4.35.0-rc4, 4.35.0; 4.36.0 |
+| Lean | 4.31.0-rc1, 4.31.0-rc2, 4.31.0; 4.32.0-rc1, 4.32.0, 4.32.2; 4.33.0-rc1, 4.33.0-rc2, 4.33.0, 4.33.1; 4.34.0-rc1, 4.34.0-rc2, 4.34.0, 4.34.1; 4.35.0-rc1, 4.35.0-rc2, 4.35.0-rc3, 4.35.0-rc4, 4.35.0; 4.36.0 |
 | Rust | Stable, 1.94 or later |
 | Platforms | `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin` |
 
-A Lean release not in the list is unsupported even if it builds. The listed releases ship 13 distinct `lean.h` headers,
+A Lean release not in the list is unsupported even if it builds. The listed releases ship 12 distinct `lean.h` headers,
 and each exports all 91 symbols lean-rs requires. The build checks the active header against
 [`SUPPORTED_TOOLCHAINS`](crates/lean-rs-abi/src/supported.rs).
 
-The window starts at 4.30.0. Releases 4.27.0 to 4.29.1 do not export the `collectAndGet` symbol that the host shims
-reach through `Lean.collectAxioms`; 4.26 fails to build the shims; 4.25 and earlier crash in `lean_dec_ref_cold`.
+The window starts at 4.31.0-rc1. The host shims pass `Plugin` values to `importModules`, and 4.30.0 has no `Plugin`
+type, so the shims fail to build there. Releases 4.27.0 to 4.29.1 do not export the `collectAndGet` symbol that the
+shims reach through `Lean.collectAxioms`; 4.26 fails to build the shims; 4.25 and earlier crash in
+`lean_dec_ref_cold`.
 
 Pushes, pull requests and release builds test the newest release, 4.36.0, on `ubuntu-latest` and `macos-latest`. A CI
 run started with `full_matrix: true` tests every listed release on both.
