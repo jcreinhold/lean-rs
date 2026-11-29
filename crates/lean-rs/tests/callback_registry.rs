@@ -393,6 +393,10 @@ fn checked_export_refuses_an_unsafe_lean_export() {
         ),
         "expected a missing Lean type, got {err:?}"
     );
+    assert!(
+        err.to_string().contains("LeanModule::exported_unchecked"),
+        "the error should name the unchecked binding: {err}"
+    );
     let module = capability.module().expect("consumer root module initializes");
     // SAFETY: `unsafeAdd` adds two `UInt64` values and has no other rule.
     let add = unsafe { module.exported_unchecked::<(u64, u64), u64>("lean_rs_interop_consumer_unsafe_add") }

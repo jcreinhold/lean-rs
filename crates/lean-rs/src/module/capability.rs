@@ -172,9 +172,11 @@ pub enum LeanCheckedExportError {
 impl std::fmt::Display for LeanCheckedExportError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::MissingLeanType { symbol } => {
-                write!(f, "the capability manifest records no Lean type for export '{symbol}'")
-            }
+            Self::MissingLeanType { symbol } => write!(
+                f,
+                "the capability manifest records no Lean type for export '{symbol}'; if it is an `unsafe` Lean \
+                 export, which gets none, bind it with the unsafe `LeanModule::exported_unchecked`"
+            ),
             Self::LeanTypeMismatch {
                 symbol,
                 expected,
