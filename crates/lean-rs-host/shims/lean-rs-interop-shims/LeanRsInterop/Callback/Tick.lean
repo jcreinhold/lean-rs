@@ -7,11 +7,14 @@
     jumps to the trampoline value as code, so only the value Rust supplied
     may reach it.
 
-    `Handle` carries the same two tokens as one value. Rust's checked export
-    calls build it from a live `LeanCallbackHandle<LeanProgressTick>`, so an
-    export that takes a `Handle` instead of two `USize` values can be called
-    from safe Rust, and `Handle.call` is safe. Rust writes this exact layout:
-    rename the structure if its fields change.
+    `Handle` carries the same two tokens as one value, with a proof of the
+    opaque `Genuine` for them. Lean code built without `unsafe`, `sorry` or
+    added axioms has no such proof, so it cannot build a `Handle`. Rust builds
+    each one from a live registration, so an export that takes a `Handle`
+    instead of two `USize` values can be called from safe Rust, and
+    `Handle.call` is safe. Lean erases the proof, so the object holds just the
+    two `USize` scalars. Rust writes this exact layout: rename the structure if
+    the layout changes.
  -/
 
 namespace LeanRsInterop.Callback.Tick
@@ -35,22 +38,30 @@ unsafe def loopCore (handle trampoline : USize) (current total : UInt64) : IO UI
 unsafe def loop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=
   loopCore handle trampoline 0 total
 
-/-- A Rust tick callback registration, as Rust passes it to Lean. Only Rust
-    builds one. -/
+/-- Holds of the id and trampoline of each `Handle` Rust builds. It is opaque
+    and no axiom mentions it, so Lean code has no proof of it. -/
+private opaque Genuine (id trampoline : USize) : Prop
+
+/-- A Rust tick callback registration, as Rust passes it to Lean. Lean code
+    built without `unsafe`, `sorry` or added axioms cannot build one: it has no
+    proof of `Genuine`. -/
 structure Handle where
   private mk ::
   /-- The registration's id in the Rust callback registry. -/
   id : USize
   /-- The address of the Rust tick trampoline. -/
   trampoline : USize
+  /-- Marks the pair as one Rust built. Lean erases it. -/
+  private genuine : Genuine id trampoline
 
 private unsafe def Handle.callImpl (callback : Handle) (current total : UInt64) : BaseIO UInt8 :=
   Tick.call callback.id callback.trampoline current total
 
 /-- Report one tick to the registration and return its status byte. Safe
-    because only Rust builds a `Handle`, from its own trampoline and
-    registration; a registration Rust has dropped returns the stale-handle
-    status. -/
+    for Lean code built without `unsafe`, `sorry` or added axioms: such code
+    cannot build a `Handle`, so each one comes from Rust, with Rust's own
+    trampoline and registration. A registration Rust has dropped returns the
+    stale-handle status. -/
 @[implemented_by Handle.callImpl]
 opaque Handle.call (callback : Handle) (current total : UInt64) : BaseIO UInt8
 

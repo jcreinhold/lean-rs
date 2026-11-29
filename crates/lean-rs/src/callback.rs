@@ -321,9 +321,10 @@ impl GateCall<'_> {
         // SAFETY: the gate admitted this call, so the owner's drop waits for
         // `self` to drop before it frees the context. Until that drop, the
         // borrow checker keeps the closure's borrows live. A leaked owner
-        // never closes its gate, but then no safe code can reach its id: Lean
-        // cannot build a `Handle` (the shim keeps its constructor private),
-        // the only `Handle` Rust builds for a scoped registration comes from a
+        // never closes its gate, but then no safe code can reach its id. Lean
+        // code built without `unsafe`, `sorry` or added axioms cannot build a
+        // `Handle`, since it has no proof of the shim's opaque `Genuine`. The
+        // only `Handle` Rust builds for a scoped registration comes from a
         // `LeanProgressScope`, whose owner `scope` always drops, and
         // `abi_parts` reaches Lean only through an `unsafe` unchecked call,
         // whose caller must not leak the owner. The closure is `Sync`, so any
@@ -526,12 +527,13 @@ impl Drop for LeanProgressCallback<'_> {
 // A lent scoped callback passes to Lean as the same `Tick.Handle` that its
 // registration builds.
 // SAFETY: `into_c` returns the fresh owned `Handle` that the registration's
-// own impl builds. Lean cannot build a `Handle` itself, since the shim keeps
-// its constructor private, so it reaches the registration only through
-// handles built here. The scope ends the registration however its body
-// exits, so a call that starts afterwards finds a closed gate or no registry
-// entry and returns `StaleHandle`, and the end waits for calls that are
-// already running. `from_c` releases its object and fails.
+// own impl builds. Lean code built without `unsafe`, `sorry` or added axioms
+// cannot build a `Handle` itself, since it has no proof of the shim's opaque
+// `Genuine`, so it reaches the registration only through handles built here.
+// The scope ends the registration however its body exits, so a call that
+// starts afterwards finds a closed gate or no registry entry and returns
+// `StaleHandle`, and the end waits for calls that are already running.
+// `from_c` releases its object and fails.
 unsafe impl<'lean> LeanAbi<'lean> for LeanProgressScope<'_> {
     type CRepr = *mut lean_object;
 

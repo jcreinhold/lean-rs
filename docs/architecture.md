@@ -216,10 +216,11 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `stale_registration_ids_are_rejected_before_dispatch` in `lean-rs/src/callback.rs`, and by the compile-fail tests
   `progress_registration_is_not_a_lean_type` and `progress_scope_cannot_leave_its_body` in
   `lean-rs/tests/compile_fail/`.
-- **Raw callback calls are unsafe.** Safe Lean code reaches a Rust trampoline only through a `Handle`, which only Rust
-  builds. The raw `call` and `loop` helpers, and each shim that passes their two `USize` values on, are `unsafe`.
-  Checked by the `#guard_msgs` blocks in `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the
-  fixture build.
+- **Raw callback calls are unsafe.** Lean code built without `unsafe`, `sorry` or added axioms reaches a Rust trampoline
+  only through a `Handle`, and it cannot build one: a `Handle` carries a private proof of the shim's opaque `Genuine`,
+  which such code cannot prove and Lean erases. The raw `call` and `loop` helpers, and each shim that passes their two
+  `USize` values on, are `unsafe`. Checked by the `#guard_msgs` and `fail_if_success` blocks in
+  `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the fixture build.
 - **No unwind into Lean.** A panic in a Rust callback or progress sink stops at the trampoline and returns a status.
   Checked by `callback_panic_is_contained_at_registry_trampoline` in `lean-rs/tests/callback_registry.rs`,
   `rust_callback_panic_is_caught_before_returning_to_lean` in `lean-rs/tests/callback_trampoline.rs` and

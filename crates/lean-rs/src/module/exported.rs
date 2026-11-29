@@ -76,9 +76,11 @@
 //!
 //! Callback arguments pass as `&LeanCallbackHandle<P>` or
 //! [`LeanProgressScope`], which Lean receives as a `Handle` built from a
-//! live registration, never as raw addresses.
+//! live registration, never as raw addresses. Lean code built without
+//! `unsafe`, `sorry` or added axioms cannot build a `Handle` or call the
+//! shim's raw helpers, so a number that a safe call passes stays a number.
 //! `usize`, `isize` and [`Obj`] have no [`LeanType`], so a safe call cannot
-//! hand Lean a forged code address or an object of the wrong type.
+//! hand Lean an object of the wrong type.
 
 // SAFETY DOC: every `unsafe { ... }` block in this file carries its own
 // `// SAFETY:` comment. The blanket allow exists because this is the
@@ -228,7 +230,9 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | `&LeanCallbackHandle<LeanStringEvent>` | `LeanRsInterop.Callback.String.Handle` |
 ///
 /// `usize`, `isize` and [`Obj`] name no Lean type, so a safe call cannot
-/// hand Lean a code address or an object of unknown type.
+/// hand Lean an object of unknown type. A number it passes stays a number:
+/// Lean code built without `unsafe`, `sorry` or added axioms reaches Rust
+/// only through a `Handle`, and it cannot build one.
 ///
 /// The check compares names, not declarations. It assumes the library
 /// gives each name above its meaning from Lean's `Init`, `Lean` and the

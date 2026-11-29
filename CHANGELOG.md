@@ -19,8 +19,12 @@ Breaking: the signed integers change their C representation, and the raw Lean ca
 - In the interop shims, `call`, `loopCore` and `loop` in `LeanRsInterop.Callback.Tick` and
   `LeanRsInterop.Callback.String` are `unsafe`. They take the trampoline as a `USize`, and the C helper jumps to it, so
   a value that Rust did not supply could run any code. Safe Lean code calls a Rust callback through `Handle.call` or
-  `Handle.loop`, which stay safe because only Rust builds a `Handle`. A Lean export that passes the two `USize` values
-  on must be an `unsafe def`, as the host shims' progress exports now are.
+  `Handle.loop`, which stay safe because Lean code built without `unsafe`, `sorry` or added axioms cannot build a
+  `Handle`. A Lean export that passes the two `USize` values on must be an `unsafe def`, as the host shims' progress
+  exports now are.
+- The shims' `Tick.Handle` and `String.Handle` carry a private proof of an opaque `Genuine`, so Lean code can no longer
+  build one with the `constructor` tactic or a structure that extends it, which 0.14.0 allowed. Lean erases the proof,
+  so the C layout stays two `USize` scalars and Rust code needs no change.
 - Dropping a `LeanProgressCallback` refuses calls that start afterwards, which return `StaleHandle`, and waits for calls
   still running on other threads before it frees the closure. Lean may therefore keep the handle, and the drop can
   block until those calls return.

@@ -35,10 +35,12 @@ def jsonlRows : Array String :=
 unsafe def jsonlStream (handle trampoline : USize) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline jsonlRows
 
-/-! Safe code reaches a trampoline only through a `Handle`, which only Rust builds. The fixture
-    build fails if safe code can call the raw helpers or build a `Handle`. Each check is an
-    `example`, which compiles to no code. A `def` that fails keeps a `sorry` body, and a `def`
-    without arguments runs that body when the module loads. -/
+/-! Lean code built without `unsafe`, `sorry` or added axioms reaches a trampoline only through a
+    `Handle`, and it cannot build one, since it has no proof of the shim's opaque `Genuine`. The
+    fixture build fails if safe code can call the raw helpers or build a `Handle` with the
+    anonymous constructor, the `constructor` tactic, or a structure that extends `Handle`. Each
+    check is an `example`, which compiles to no code. A `def` that fails keeps a `sorry` body,
+    and a `def` without arguments runs that body when the module loads. -/
 
 /--
 error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.Tick.call'
@@ -59,6 +61,34 @@ error: Invalid `⟨...⟩` notation: Constructor for `LeanRsInterop.Callback.Tic
 -/
 #guard_msgs in
 example : LeanRsInterop.Callback.Tick.Handle := ⟨0, 0⟩
+
+example : True := by
+  fail_if_success
+    have : LeanRsInterop.Callback.Tick.Handle := by constructor <;> first | exact 0 | trivial
+  trivial
+
+example : True := by
+  fail_if_success
+    have : LeanRsInterop.Callback.String.Handle := by constructor <;> first | exact 0 | trivial
+  trivial
+
+/-- A child structure, whose instances could fill the parent's fields without its constructor. -/
+structure TickHandleChild extends LeanRsInterop.Callback.Tick.Handle where
+  tag : Nat
+
+example : True := by
+  fail_if_success
+    have : TickHandleChild := { id := 0, trampoline := 0, tag := 0 }
+  trivial
+
+/-- A child structure, whose instances could fill the parent's fields without its constructor. -/
+structure StringHandleChild extends LeanRsInterop.Callback.String.Handle where
+  tag : Nat
+
+example : True := by
+  fail_if_success
+    have : StringHandleChild := { id := 0, trampoline := 0, tag := 0 }
+  trivial
 
 /-! The exports below take callback `Handle`s, so checked Rust bindings can call them. -/
 
