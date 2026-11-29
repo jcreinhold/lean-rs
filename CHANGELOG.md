@@ -9,6 +9,13 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Fixed
+
+- A worker child no longer frees its pooled sessions when the parent stops it. On `Terminate` it answers and returns
+  without dropping them, and the kernel reclaims their memory when the process exits. Freeing them was the largest part
+  of a stop that the child controls, and on a loaded macOS runner one stop outlasted the parent's 2 s grace period, so
+  the parent killed a child that was stopping cleanly.
+
 ## [0.15.0]
 
 Breaking: lean-rs supports only Lean 4.36.0, the signed integers change their C representation and lose their
@@ -19,9 +26,9 @@ Breaking: lean-rs supports only Lean 4.36.0, the signed integers change their C 
 
 - lean-rs supports only Lean 4.36.0. The build refuses the 4.31.0-rc1 to 4.35.0 headers, and 4.30.0's too. The SDK
   worker qualification, the keyed shim outputs and the shipped-crate template's worker work only on 4.36.0, and 4.30.0
-  also lacks the `Plugin` type that the host shims pass to `Lean.importModules`. In 0.14.0 the template's worker
-  already refused to start on releases before 4.36.0, and the host shims failed to build on 4.30.0.
-  `SUPPORTED_TOOLCHAINS`, the digest manifest, CI and the README version matrix now hold only 4.36.0.
+  also lacks the `Plugin` type that the host shims pass to `Lean.importModules`. In 0.14.0 the template's worker already
+  refused to start on releases before 4.36.0, and the host shims failed to build on 4.30.0. `SUPPORTED_TOOLCHAINS`, the
+  digest manifest, CI and the README version matrix now hold only 4.36.0.
 
 ### Changed
 

@@ -757,6 +757,14 @@ fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
             }
             Request::Terminate => {
                 write_response(&writer, Response::Terminating)?;
+                // The process exits next, and the kernel reclaims its memory
+                // without reading it. Dropping the sessions would first free
+                // every object their imports built, the largest part of a stop
+                // that the child controls. On a loaded runner that work
+                // outlasted the parent's 2 s grace period, and the parent
+                // killed a child that was stopping cleanly. So the sessions
+                // are never dropped.
+                let _sessions = std::mem::ManuallyDrop::new((host_session.take(), std::mem::take(&mut parked)));
                 return Ok(());
             }
             #[allow(
