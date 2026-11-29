@@ -97,11 +97,6 @@ const fn return_ownership(repr: LeanExportAbiRepr) -> LeanExportOwnership {
         | LeanExportAbiRepr::U32
         | LeanExportAbiRepr::U64
         | LeanExportAbiRepr::USize
-        | LeanExportAbiRepr::I8
-        | LeanExportAbiRepr::I16
-        | LeanExportAbiRepr::I32
-        | LeanExportAbiRepr::I64
-        | LeanExportAbiRepr::ISize
         | LeanExportAbiRepr::F64 => LeanExportOwnership::None,
     }
 }

@@ -131,11 +131,6 @@ impl core::panic::unwind_safe::RefUnwindSafe for lean_toolchain::LeanBuiltCapabi
 impl core::panic::unwind_safe::UnwindSafe for lean_toolchain::LeanBuiltCapabilityError
 pub enum lean_toolchain::LeanExportAbiRepr
 pub lean_toolchain::LeanExportAbiRepr::F64
-pub lean_toolchain::LeanExportAbiRepr::I16
-pub lean_toolchain::LeanExportAbiRepr::I32
-pub lean_toolchain::LeanExportAbiRepr::I64
-pub lean_toolchain::LeanExportAbiRepr::I8
-pub lean_toolchain::LeanExportAbiRepr::ISize
 pub lean_toolchain::LeanExportAbiRepr::LeanObject
 pub lean_toolchain::LeanExportAbiRepr::U16
 pub lean_toolchain::LeanExportAbiRepr::U32

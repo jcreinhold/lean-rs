@@ -68,6 +68,9 @@ impl LeanExportSymbolKind {
 }
 
 /// C ABI representation for one exported argument or result slot.
+///
+/// Lean's C code declares `Int8`, `Int16`, `Int32`, `Int64` and `ISize` in the
+/// unsigned slot of the same width, so no slot is signed.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub enum LeanExportAbiRepr {
     /// `lean_object*`.
@@ -82,16 +85,6 @@ pub enum LeanExportAbiRepr {
     U64,
     /// `size_t`.
     USize,
-    /// `int8_t`.
-    I8,
-    /// `int16_t`.
-    I16,
-    /// `int32_t`.
-    I32,
-    /// `int64_t`.
-    I64,
-    /// `ssize_t`/Rust `isize`.
-    ISize,
     /// `double`.
     F64,
 }
@@ -107,11 +100,6 @@ impl LeanExportAbiRepr {
             Self::U32 => "u32",
             Self::U64 => "u64",
             Self::USize => "usize",
-            Self::I8 => "i8",
-            Self::I16 => "i16",
-            Self::I32 => "i32",
-            Self::I64 => "i64",
-            Self::ISize => "isize",
             Self::F64 => "f64",
         }
     }
@@ -124,11 +112,6 @@ impl LeanExportAbiRepr {
             "u32" => Some(Self::U32),
             "u64" => Some(Self::U64),
             "usize" => Some(Self::USize),
-            "i8" => Some(Self::I8),
-            "i16" => Some(Self::I16),
-            "i32" => Some(Self::I32),
-            "i64" => Some(Self::I64),
-            "isize" => Some(Self::ISize),
             "f64" => Some(Self::F64),
             _ => None,
         }
