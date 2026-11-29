@@ -369,10 +369,8 @@ impl<P: LeanCallbackPayload> LeanType for &LeanCallbackHandle<P> {
 /// public trait it gates removes the overlap.
 mod sealed {
     /// Sealed supertrait for [`super::LeanArgs`].
-    #[allow(unreachable_pub, reason = "sealed trait pattern—pub inside a pub(crate) module")]
     pub trait SealedArgs {}
     /// Sealed supertrait for [`super::DecodeCallResult`].
-    #[allow(unreachable_pub, reason = "sealed trait pattern—pub inside a pub(crate) module")]
     pub trait SealedResult {}
     /// Sealed supertrait for [`super::LeanType`].
     pub trait SealedType {}

@@ -52,7 +52,6 @@ pub trait LeanCReprAbi: Copy + 'static + c_repr_sealed::Sealed {
 }
 
 mod c_repr_sealed {
-    #[allow(unreachable_pub, reason = "private supertrait seals the supported C representations")]
     pub trait Sealed {}
 }
 
