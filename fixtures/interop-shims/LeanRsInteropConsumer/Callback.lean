@@ -43,12 +43,16 @@ def jsonlRows : Array String :=
 unsafe def jsonlStream (handle trampoline : USize) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline jsonlRows
 
-/-! Lean code built without `unsafe`, `sorry` or added axioms reaches a trampoline only through a
-    `Handle`, and it cannot build one, since it has no proof of the shim's opaque `Genuine`. The
-    fixture build fails if safe code can call the raw helpers or build a `Handle` with the
-    anonymous constructor, the `constructor` tactic, or a structure that extends `Handle`. Each
-    check is an `example`, which compiles to no code. A `def` that fails keeps a `sorry` body,
-    and a `def` without arguments runs that body when the module loads. -/
+/-! Lean code that passed the kernel check and uses no `unsafe`, `sorry`, added axiom,
+    `@[implemented_by]` or `@[extern]` reaches a trampoline only through a `Handle`, and it
+    cannot build one or change one's fields, since it has no proof of the shim's opaque
+    `Genuine`. A library that skips the kernel check or uses one of these is responsible for its
+    compiled code: that code must not build a `Handle`, change one's fields, or call the raw
+    helpers with numbers Rust did not supply. The fixture build fails if safe code can call the
+    raw helpers or build a `Handle` with the anonymous constructor, the `constructor` tactic, or a
+    structure that extends `Handle`. Each check is an `example`, which compiles to no code. A
+    `def` that fails keeps a `sorry` body, and a `def` without arguments runs that body when the
+    module loads. -/
 
 /--
 error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.Tick.call'

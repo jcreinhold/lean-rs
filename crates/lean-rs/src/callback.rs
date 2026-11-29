@@ -322,16 +322,21 @@ impl GateCall<'_> {
         // `self` to drop before it frees the context. Until that drop, the
         // borrow checker keeps the closure's borrows live. A leaked owner
         // never closes its gate, but then no safe code can reach its id. Lean
-        // code built without `unsafe`, `sorry` or added axioms cannot build a
-        // `Handle`, since it has no proof of the shim's opaque `Genuine`, and
-        // cannot call a trampoline with the plain numbers `abi_parts` gives.
-        // The only `Handle` Rust builds for a scoped registration comes from a
-        // `LeanProgressScope`, whose owner `scope` always drops. `unsafe` Lean
-        // code could use those numbers, but Rust reaches it only through an
-        // `unsafe` unchecked call, since the type reader records no type for an
-        // `unsafe` export, and that call's caller must not leak the owner. The
-        // closure is `Sync`, so any thread may call it through a shared
-        // reference.
+        // code that passed the kernel check and uses no `unsafe`, `sorry`,
+        // added axiom, `@[implemented_by]` or `@[extern]` cannot build a
+        // `Handle` or change one's fields, since it has no proof of the shim's
+        // opaque `Genuine`, and cannot call a trampoline with the plain numbers
+        // `abi_parts` gives. The only `Handle` Rust builds for a scoped
+        // registration comes from a `LeanProgressScope`, whose owner `scope`
+        // always drops. Rust reaches an `unsafe` Lean export only through an
+        // `unsafe` unchecked call, since the type reader records no type for
+        // one, and that call's caller must not leak the owner. A safe export
+        // can still run `unsafe` code through `@[implemented_by]`, so a library
+        // that skips the kernel check or uses one of these features is
+        // responsible for its compiled code: that code must not build a
+        // `Handle`, change one's fields, or call the raw helpers with numbers
+        // Rust did not supply. The closure is `Sync`, so any thread may call it
+        // through a shared reference.
         let context = unsafe { self.context.0.as_ref() };
         (context.callback)(event)
     }
@@ -530,13 +535,17 @@ impl Drop for LeanProgressCallback<'_> {
 // A lent scoped callback passes to Lean as the same `Tick.Handle` that its
 // registration builds.
 // SAFETY: `into_c` returns the fresh owned `Handle` that the registration's
-// own impl builds. Lean code built without `unsafe`, `sorry` or added axioms
-// cannot build a `Handle` itself, since it has no proof of the shim's opaque
-// `Genuine`, so it reaches the registration only through handles built here.
-// The scope ends the registration however its body exits, so a call that
-// starts afterwards finds a closed gate or no registry entry and returns
-// `StaleHandle`, and the end waits for calls that are already running.
-// `from_c` releases its object and fails.
+// own impl builds. Lean code that passed the kernel check and uses no
+// `unsafe`, `sorry`, added axiom, `@[implemented_by]` or `@[extern]` cannot
+// build a `Handle` itself or change one's fields, since it has no proof of
+// the shim's opaque `Genuine`, so it reaches the registration only through
+// handles built here. A library that skips the kernel check or uses one of
+// these is responsible for its compiled code: that code must not build a
+// `Handle`, change one's fields, or call the raw helpers with numbers Rust
+// did not supply. The scope ends the registration however its body exits,
+// so a call that starts afterwards finds a closed gate or no registry entry
+// and returns `StaleHandle`, and the end waits for calls that are already
+// running. `from_c` releases its object and fails.
 unsafe impl<'lean> LeanAbi<'lean> for LeanProgressScope<'_> {
     type CRepr = *mut lean_object;
 

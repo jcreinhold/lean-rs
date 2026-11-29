@@ -76,11 +76,15 @@
 //!
 //! Callback arguments pass as `&LeanCallbackHandle<P>` or
 //! [`LeanProgressScope`], which Lean receives as a `Handle` built from a
-//! live registration, never as raw addresses. Lean code built without
-//! `unsafe`, `sorry` or added axioms cannot build a `Handle` or call the
-//! shim's raw helpers, so a number that a safe call passes stays a number.
-//! `usize`, `isize` and [`Obj`] have no [`LeanType`], so a safe call cannot
-//! hand Lean an object of the wrong type.
+//! live registration, never as raw addresses. Lean code that passed the
+//! kernel check and uses no `unsafe`, `sorry`, added axiom,
+//! `@[implemented_by]` or `@[extern]` cannot build a `Handle`, change one's
+//! fields, or call the shim's raw helpers, so a number that a safe call
+//! passes stays a number. A library that skips the kernel check or uses one
+//! of these is responsible for its compiled code: that code must not build a
+//! `Handle`, change one's fields, or call the raw helpers with numbers Rust
+//! did not supply. `usize`, `isize` and [`Obj`] have no [`LeanType`], so a
+//! safe call cannot hand Lean an object of the wrong type.
 
 // SAFETY DOC: every `unsafe { ... }` block in this file carries its own
 // `// SAFETY:` comment. The blanket allow exists because this is the
@@ -231,8 +235,12 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 ///
 /// `usize`, `isize` and [`Obj`] name no Lean type, so a safe call cannot
 /// hand Lean an object of unknown type. A number it passes stays a number:
-/// Lean code built without `unsafe`, `sorry` or added axioms reaches Rust
-/// only through a `Handle`, and it cannot build one.
+/// Lean code that passed the kernel check and uses no `unsafe`, `sorry`,
+/// added axiom, `@[implemented_by]` or `@[extern]` reaches Rust only through
+/// a `Handle`, and it cannot build one or change one's fields. A library
+/// that skips the kernel check or uses one of these is responsible for its
+/// compiled code: that code must not build a `Handle`, change one's fields,
+/// or call the raw helpers with numbers Rust did not supply.
 ///
 /// The check compares names, not declarations. It assumes the library
 /// gives each name above its meaning from Lean's `Init`, `Lean` and the
