@@ -396,8 +396,16 @@ check_head_consistency() {
 		log_err "could not enumerate tracked Lean pins in $REPO_ROOT"
 		return 1
 	fi
+	local pin i
 	while IFS= read -r f; do
-		grep -Fqx "leanprover/lean4:v$head" "$REPO_ROOT/$f" || problems+=("$f does not pin v$head")
+		# This run may have repinned the file for --lean-version; check the pin it saved.
+		pin="$REPO_ROOT/$f"
+		for ((i = 0; i < ${#BACKED_UP[@]}; i++)); do
+			if [[ "${BACKED_UP[$i]}" == "$pin" ]]; then
+				pin="$pin.bak"
+			fi
+		done
+		grep -Fqx "leanprover/lean4:v$head" "$pin" || problems+=("$f does not pin v$head")
 	done <<< "$tracked_pins"
 
 	# Workflow heads.
