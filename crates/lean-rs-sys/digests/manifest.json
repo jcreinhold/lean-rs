@@ -1,82 +1,8 @@
 {
-  "_comment": "Captured digests for the supported Lean toolchain window. The authoritative table is `crate::supported::SUPPORTED_TOOLCHAINS`; this file is a human-readable mirror used by `scripts/test-all-toolchains.sh`. To add a row, follow the repository's `bump-toolchain` skill. Lower bound is 4.31.0-rc1 \u2014 4.30.0 was dropped on 2026-11-29 because the host shims pass `Plugin` values to `importModules` and 4.30.0 has no `Plugin` type, so the shims fail to build there; 4.27.0\u20134.29.1 were dropped on 2026-07-28 because their libleanshared does not export the CollectAxioms.collectAndGet symbol the compiled lean-rs-host shim dylib references, so the mandatory host shim fails dlopen there (4.26.0 was dropped earlier, on 2026-07-19, for shim build failures).",
+  "_comment": "Captured digests for the supported Lean toolchain window. The authoritative table is `crate::supported::SUPPORTED_TOOLCHAINS`; this file is a human-readable mirror used by `scripts/test-all-toolchains.sh`. To change the window, follow the repository's `bump-toolchain` skill. Since 2026-11-29 the window is one release, 4.36.0: the SDK worker qualification, the keyed shim outputs and the shipped template's worker work only there, so 4.31.0-rc1 to 4.35.0 were dropped; 4.30.0 also has no `Plugin` type, which the host shims pass to `importModules`. 4.27.0\u20134.29.1 were dropped on 2026-07-28 because their libleanshared does not export the CollectAxioms.collectAndGet symbol the compiled lean-rs-host shim dylib references, so the mandatory host shim fails dlopen there (4.26.0 was dropped earlier, on 2026-07-19, for shim build failures).",
   "captured_on": "aarch64-apple-darwin",
   "captured_date": "2026-05-30",
   "entries": [
-    {
-      "versions": [
-        "4.31.0-rc1",
-        "4.31.0-rc2"
-      ],
-      "header_digest": "99ef35d69709e38caf836cf9ebbdf94d4474801e04157b8a72622dbdc653ec87"
-    },
-    {
-      "versions": [
-        "4.31.0"
-      ],
-      "header_digest": "486fe204404c0fdfb753b7e089c1c0d38fbdb396206030497696165e31218992"
-    },
-    {
-      "versions": [
-        "4.32.0-rc1",
-        "4.32.0",
-        "4.32.2"
-      ],
-      "header_digest": "22eed50aa703c4403010fabc12a7231ffa34dc979bd59ca1bfbac13c29a1dad2"
-    },
-    {
-      "versions": [
-        "4.33.0-rc1",
-        "4.33.0-rc2",
-        "4.33.0"
-      ],
-      "header_digest": "9018878554c5552ff3754865780d21825c2d0c5c4b47491b37bf6fe046adcd56"
-    },
-    {
-      "versions": [
-        "4.33.1"
-      ],
-      "header_digest": "02af0040283143b264e3a44b06b348b6973ae6037fa8f550701c83dd7a062ace"
-    },
-    {
-      "versions": [
-        "4.34.0-rc1"
-      ],
-      "header_digest": "19510ea01b07c55bd49066566e586179fe77f11120eeab7a29da50fa93cb1c8a"
-    },
-    {
-      "versions": [
-        "4.34.0-rc2",
-        "4.34.0"
-      ],
-      "header_digest": "982c731a1fbacc7688006f44f9f7af9d9e3e0247d310a728827f49e7f1466c13"
-    },
-    {
-      "versions": [
-        "4.34.1"
-      ],
-      "header_digest": "866d80c309a9945b401e61fcf335a3b8545fb75c8b0a8b721fb1d3d3143d5d9c"
-    },
-    {
-      "versions": [
-        "4.35.0-rc1"
-      ],
-      "header_digest": "322d6bd8ab2646dfe3aa781a5f02e7d63ef7f121889b450fd55a1118b1afe3dc"
-    },
-    {
-      "versions": [
-        "4.35.0-rc2"
-      ],
-      "header_digest": "071e79d039717e51b1bd44bf0e1cdd950bc8fc2495a9e05f7aea481b42fa9926"
-    },
-    {
-      "versions": [
-        "4.35.0-rc3",
-        "4.35.0-rc4",
-        "4.35.0"
-      ],
-      "header_digest": "eb951e1171d39b828e7ad60aed0b90759598b678bfe58cf85c65a1559c021bf9"
-    },
     {
       "versions": [
         "4.36.0"

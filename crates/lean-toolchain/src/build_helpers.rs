@@ -1455,10 +1455,15 @@ mod tests {
 
     #[test]
     fn the_manifest_uses_the_selected_sysroots_fingerprint() -> TestResult {
-        let alias = match crate::LEAN_VERSION {
-            "4.31.0-rc1" => "4.31.0-rc2",
-            "4.31.0-rc2" => "4.31.0-rc1",
-            _ => return Ok(()),
+        // Another release in the window that ships the active `lean.h`.
+        let Some(alias) = lean_rs_abi::supported_for(crate::LEAN_VERSION).and_then(|entry| {
+            entry
+                .versions
+                .iter()
+                .copied()
+                .find(|version| *version != crate::LEAN_VERSION)
+        }) else {
+            return Ok(());
         };
         let (_dir, root, _) = fake_project("fingerprint")?;
         let prefix = fake_sysroot("fingerprint-prefix", alias)?;

@@ -38,143 +38,22 @@ impl SupportedToolchain {
 
 /// The supported Lean toolchain window.
 ///
-/// Ordered by the first `versions` entry. To add a new toolchain, follow
+/// Ordered by the first `versions` entry. To change the window, follow
 /// the repository's `bump-toolchain` skill.
-// Lower bound of the window is **4.31.0-rc1**. 4.30.0 was dropped on
-// 2026-11-29: the host shims pass `Plugin` values to `Lean.importModules`,
-// and 4.30.0 has no `Plugin` type (its `importModules` takes plugin file
-// paths), so the shims fail to build there, as they already did in v0.14.0.
-// Releases 4.27.0–4.29.1 were dropped on 2026-07-28: their `libleanshared`
-// does not export
-// `_l___private_Lean_Util_CollectAxioms_0__Lean_CollectAxioms_collectAndGet___boxed`,
-// which the compiled `lean-rs-host` shim dylib references through
-// `Lean.collectAxioms` (in the shims since v0.1.18), so the mandatory host
-// shim fails `dlopen` on those toolchains — the window claimed support the
-// runtime never had. Verified by `nm -gU`: 4.29.1 exports zero
-// `collectAndGet` symbols, 4.30.0 and later export four. The earlier 4.26.0
-// drop (2026-07-19) was for shim *build* failures; ≤ 4.25.x is excluded by
-// the refcount divergence that crashes inside `lean_dec_ref_cold`.
+// Since 2026-11-29 the window is one release, **4.36.0**. The SDK worker
+// qualification (`scripts/qualify_metadata.py`), the keyed shim outputs, and
+// the shipped template's worker work only there, so the build refuses the
+// 4.31.0-rc1 to 4.35.0 headers that v0.14.0 listed. 4.30.0 also has no
+// `Plugin` type, which the host shims pass to `Lean.importModules`. Listing
+// more than one release again needs every release keyed and per-release
+// qualifier pins first.
+//
+// Earlier drops: 4.27.0–4.29.1 (2026-07-28), whose `libleanshared` does not
+// export the private `collectAndGet` symbol that the host shims reference
+// through `Lean.collectAxioms`; 4.26.0 (2026-07-19), where the shims failed
+// to build; and ≤ 4.25.x, whose refcount divergence crashes inside
+// `lean_dec_ref_cold`.
 pub const SUPPORTED_TOOLCHAINS: &[SupportedToolchain] = &[
-    SupportedToolchain {
-        versions: &["4.31.0-rc1", "4.31.0-rc2"],
-        header_digest: "99ef35d69709e38caf836cf9ebbdf94d4474801e04157b8a72622dbdc653ec87",
-        missing_symbols: &[],
-    },
-    SupportedToolchain {
-        versions: &["4.31.0"],
-        header_digest: "486fe204404c0fdfb753b7e089c1c0d38fbdb396206030497696165e31218992",
-        missing_symbols: &[],
-    },
-    SupportedToolchain {
-        versions: &["4.32.0-rc1", "4.32.0", "4.32.2"],
-        header_digest: "22eed50aa703c4403010fabc12a7231ffa34dc979bd59ca1bfbac13c29a1dad2",
-        missing_symbols: &[],
-    },
-    // 4.33.0-rc1 ships a *new* `lean.h` digest, but the change is confined to
-    // two C11 `_Atomic(...)` qualifiers—`m_canceled` (a `uint8_t` inside the
-    // opaque `lean_task_imp`, reached only via our `*mut c_void` `imp` field)
-    // and `m_imp` (a pointer in `lean_task_object`). `_Atomic(T)` for a
-    // lock-free scalar/pointer has the same size and alignment as `T`, so a
-    // probe against both headers reports byte-identical size, alignment, and
-    // field offsets for all 10 mirrored structs. `repr.rs` is unchanged; all
-    // 88 REQUIRED_SYMBOLS resolve. Added 2026-07-19 as the new head.
-    SupportedToolchain {
-        versions: &["4.33.0-rc1", "4.33.0-rc2", "4.33.0"],
-        header_digest: "9018878554c5552ff3754865780d21825c2d0c5c4b47491b37bf6fe046adcd56",
-        missing_symbols: &[],
-    },
-    // 4.33.1 ships a *new* `lean.h` digest: it backports the TSan
-    // instrumentation that 4.34.0-rc1 introduced (`#define LEAN_TSAN` guards
-    // and the `lean_internal_*_rc` static-inline helpers) and documents the
-    // sticky-rc band in comments. No struct declaration changes, so the
-    // probe against the 4.33.0 header reports byte-identical size,
-    // alignment, and field offsets for all 10 mirrored structs. `repr.rs`
-    // is unchanged; all 88 REQUIRED_SYMBOLS resolve. Added 2026-08-15.
-    SupportedToolchain {
-        versions: &["4.33.1"],
-        header_digest: "02af0040283143b264e3a44b06b348b6973ae6037fa8f550701c83dd7a062ace",
-        missing_symbols: &[],
-    },
-    // 4.34.0-rc1 ships a *new* `lean.h` digest, but the change is confined to
-    // TSan instrumentation: `#define LEAN_TSAN` guards and three
-    // `lean_internal_*_rc` static-inline helpers that read/write `m_rc`
-    // through seq-cst atomics only when compiled under ThreadSanitizer. No
-    // struct declaration changes, so the probe against both headers reports
-    // byte-identical size, alignment, and field offsets for all 10 mirrored
-    // structs. `repr.rs` is unchanged; all 88 REQUIRED_SYMBOLS resolve.
-    // Added 2026-08-11 as the new head.
-    SupportedToolchain {
-        versions: &["4.34.0-rc1"],
-        header_digest: "19510ea01b07c55bd49066566e586179fe77f11120eeab7a29da50fa93cb1c8a",
-        missing_symbols: &[],
-    },
-    // 4.34.0-rc2 ships a *new* `lean.h` digest implementing the sticky-rc
-    // band it previously only documented: `LEAN_RC_STICKY` /
-    // `LEAN_RC_STICKY_DROP` / `LEAN_RC_INC_MAX` macros, unsigned wrap-around
-    // arithmetic in `lean_inc_ref_n`, a new cold-path helper
-    // `lean_inc_ref_huge_n`, and a new `lean_nat_size_in_bytes` export.
-    // No struct declaration changes, so the probe against the 4.34.0-rc1
-    // header reports byte-identical size, alignment, and field offsets for
-    // all 10 mirrored structs. `repr.rs` is unchanged; all 88
-    // REQUIRED_SYMBOLS resolve (the two new exports are additive and not
-    // part of the required surface). Added 2026-08-15 as the new head. The
-    // final 4.34.0 ships a byte-identical header and joined on 2026-09-24.
-    SupportedToolchain {
-        versions: &["4.34.0-rc2", "4.34.0"],
-        header_digest: "982c731a1fbacc7688006f44f9f7af9d9e3e0247d310a728827f49e7f1466c13",
-        missing_symbols: &[],
-    },
-    // 4.34.1 ships a *new* `lean.h` digest. It factors the sticky-rc test in
-    // `lean_inc_ref_n` into a `lean_is_unstuck_mt` inline (the same unsigned
-    // comparison), adds a `lean_is_never_freed` inline, and documents
-    // `LEAN_RC_STUCK_ST`, where the runtime's `lean_inc_ref_huge_n` freezes an
-    // overflowing single-threaded count. The inline refcount paths
-    // `lean-rs-sys` mirrors behave identically; layouts are byte-identical and
-    // all 88 REQUIRED_SYMBOLS resolve. Added 2026-09-25.
-    SupportedToolchain {
-        versions: &["4.34.1"],
-        header_digest: "866d80c309a9945b401e61fcf335a3b8545fb75c8b0a8b721fb1d3d3143d5d9c",
-        missing_symbols: &[],
-    },
-    // 4.35.0-rc1 ships a *new* `lean.h` digest. No struct declaration
-    // changes, so all 10 mirrored structs keep byte-identical size,
-    // alignment, and field offsets, and all 88 REQUIRED_SYMBOLS resolve. One
-    // change is semantic: `LEAN_LINEAR_MARK_MASK` (0x80) claims the top bit
-    // of `m_other` in arrays, scalar arrays, and strings as a linearity
-    // marker set by `Array.markLinear`, and `lean_sarray_elem_size` masks it
-    // out; the `lean-rs-sys` mirror masks it too. The rest is additive or
-    // off our surface: the `lean_*_mark_linear` / `propagate_mark` inlines,
-    // `lean_copy_sarray{,_nonlinear}` and `lean_copy_string{,_nonlinear}`
-    // replacing `lean_copy_byte_array` / `lean_copy_float_array`,
-    // `lean_st_ref_set` / `reset` renamed to `put` / `take`, and an exported
-    // mimalloc fast path (`lean_alloc_small_object_core`) behind the inline
-    // allocator—`lean-rs-sys` calls none of these. Added 2026-09-24.
-    SupportedToolchain {
-        versions: &["4.35.0-rc1"],
-        header_digest: "322d6bd8ab2646dfe3aa781a5f02e7d63ef7f121889b450fd55a1118b1afe3dc",
-        missing_symbols: &[],
-    },
-    // 4.35.0-rc2 ships a *new* `lean.h` digest whose only change from
-    // 4.35.0-rc1 is one additive export, `lean_nat_powmod`, which is not
-    // part of the required surface; layouts are byte-identical and all 88
-    // REQUIRED_SYMBOLS resolve. Added 2026-09-24.
-    SupportedToolchain {
-        versions: &["4.35.0-rc2"],
-        header_digest: "071e79d039717e51b1bd44bf0e1cdd950bc8fc2495a9e05f7aea481b42fa9926",
-        missing_symbols: &[],
-    },
-    // 4.35.0-rc3 ships a *new* `lean.h` digest whose only change from
-    // 4.35.0-rc2 is the refcount-helper patch 4.34.1 also carries
-    // (`lean_is_unstuck_mt`, `lean_is_never_freed`, `LEAN_RC_STUCK_ST`);
-    // mirrored inline behavior is unchanged, layouts are byte-identical, and
-    // all 88 REQUIRED_SYMBOLS resolve. Added 2026-09-25 as the new head. 4.35.0-rc4
-    // ships a byte-identical header and joined on 2026-10-12 as the new head. The
-    // final 4.35.0 ships the same header and joined on 2026-10-13 as the new head.
-    SupportedToolchain {
-        versions: &["4.35.0-rc3", "4.35.0-rc4", "4.35.0"],
-        header_digest: "eb951e1171d39b828e7ad60aed0b90759598b678bfe58cf85c65a1559c021bf9",
-        missing_symbols: &[],
-    },
     // 4.36.0 has a new header digest. Constructor limits use inclusive
     // bounds with the same valid ranges. Layouts measured on Apple Silicon
     // match 4.35.0; the audited raw symbol set excludes both removed exports.

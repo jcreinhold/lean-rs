@@ -851,11 +851,12 @@ mod tests {
         }
     }
 
+    /// Another release in the window that ships the active `lean.h`, if any.
     fn header_identical_alias() -> Option<&'static str> {
-        match crate::LEAN_VERSION {
-            "4.31.0-rc1" => Some("4.31.0-rc2"),
-            "4.31.0-rc2" => Some("4.31.0-rc1"),
-            _ => None,
-        }
+        lean_rs_abi::supported_for(crate::LEAN_VERSION)?
+            .versions
+            .iter()
+            .copied()
+            .find(|version| *version != crate::LEAN_VERSION)
     }
 }
