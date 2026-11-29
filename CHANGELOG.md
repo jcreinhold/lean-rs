@@ -9,16 +9,18 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
-Breaking: the signed integers change their C representation and lose their `LeanExportAbiRepr` variants, the raw
-Lean callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `unsafe` Lean export.
+## [0.15.0]
+
+Breaking: the signed integers change their C representation and lose their `LeanExportAbiRepr` variants, the raw Lean
+callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `unsafe` Lean export.
 
 ### Changed
 
 - `i8`, `i16`, `i32`, `i64` and `isize` cross the C boundary in the unsigned slot of the same width, as Lean's C code
   declares `Int8`, `Int16`, `Int32`, `Int64` and `ISize`. Their `LeanAbi::CRepr` is now `u8`, `u16`, `u32`, `u64` and
   `usize`, and the signed types no longer implement `LeanCReprAbi`.
-- `lean_toolchain::LeanExportAbiRepr` loses `I8`, `I16`, `I32`, `I64` and `ISize`. No Lean export has a signed C
-  slot, and no Rust type maps to these variants now, so a manifest that spells one, from `i8` to `isize`, is refused.
+- `lean_toolchain::LeanExportAbiRepr` loses `I8`, `I16`, `I32`, `I64` and `ISize`. No Lean export has a signed C slot,
+  and no Rust type maps to these variants now, so a manifest that spells one, from `i8` to `isize`, is refused.
 - In the interop shims, `call`, `loopCore` and `loop` in `LeanRsInterop.Callback.Tick` and
   `LeanRsInterop.Callback.String` are `unsafe`. They take the trampoline as a `USize`, and the C helper jumps to it, so
   a value that Rust did not supply could run any code. Safe Lean code calls a Rust callback through `Handle.call` or
@@ -35,8 +37,8 @@ Lean callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `u
   `unsafe` export does not state all its rules, so a type check cannot make a call to it safe. 0.14.0 let a checked
   binding reach an `unsafe def` export whose argument and result types have Rust counterparts.
 - Dropping a `LeanProgressCallback` refuses calls that start afterwards, which return `StaleHandle`, and waits for calls
-  still running on other threads before it frees the closure. Lean may therefore keep the handle, and the drop can
-  block until those calls return.
+  still running on other threads before it frees the closure. Lean may therefore keep the handle, and the drop can block
+  until those calls return.
 
 ### Added
 
@@ -52,9 +54,8 @@ Lean callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `u
 - A negative `i8` or `i16` crossed in the wrong C slot. Lean's C code takes and returns these types as `uint8_t` and
   `uint16_t`, but lean-rs declared them signed. An argument reached Lean sign-extended, and compiled Lean code may trust
   the caller to have zero-extended it, so an export that widened its `Int8` argument returned `0xFFFF_FFFF` for -1, on
-  Apple arm64 and on x86-64 Linux. A result came back zero-extended where rustc expected sign extension, so in
-  optimised builds on Apple arm64 a returned -1 widened to 255 and compared unequal to -1. Debug builds read results
-  right.
+  Apple arm64 and on x86-64 Linux. A result came back zero-extended where rustc expected sign extension, so in optimised
+  builds on Apple arm64 a returned -1 widened to 255 and compared unequal to -1. Debug builds read results right.
 - The callback registry's id counter no longer wraps. Once it has handed out `usize::MAX - 1` ids, registration fails
   with an internal error, so a stale id that Lean keeps never reaches a later registration, as the docs promise.
 
