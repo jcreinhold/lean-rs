@@ -364,8 +364,8 @@ impl LeanCallbackHandle<LeanProgressTick> {
     ///
     /// Returns [`LeanError::Host`] with diagnostic code
     /// [`crate::LeanDiagnosticCode::Internal`] if the registry cannot allocate
-    /// a fresh nonzero id. This requires exhausting the process-size `usize`
-    /// id space while many handles are still live.
+    /// a fresh nonzero id. Ids never repeat, so this takes `usize::MAX - 1`
+    /// registrations in one process.
     pub fn register<F>(callback: F) -> LeanResult<Self>
     where
         F: Fn(LeanProgressTick) -> LeanCallbackFlow + Send + Sync + 'static,
@@ -728,7 +728,7 @@ fn register_entry<P: LeanCallbackPayload>(entry: CallbackEntry) -> LeanResult<Le
     let mut guard = registry
         .lock()
         .map_err(|_| LeanError::internal("callback registry mutex was poisoned during registration"))?;
-    let id = allocate_id(&guard)?;
+    let id = allocate_id(&NEXT_ID)?;
     let previous = guard.insert(id.get(), Arc::clone(&entry));
     debug_assert!(previous.is_none(), "fresh callback id collided with an existing entry");
     drop(guard);
@@ -743,19 +743,21 @@ fn registry() -> &'static Mutex<HashMap<usize, Arc<CallbackEntry>>> {
     REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn allocate_id(guard: &HashMap<usize, Arc<CallbackEntry>>) -> LeanResult<NonZeroUsize> {
-    for _ in 0..1024 {
-        let raw = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let Some(id) = NonZeroUsize::new(raw) else {
-            continue;
-        };
-        if !guard.contains_key(&id.get()) {
-            return Ok(id);
+/// Take the next id from `counter`, which starts at 1.
+///
+/// The counter never wraps: once it reaches `usize::MAX`, every call fails.
+/// So no two registrations share an id, and a stale id Lean keeps never
+/// reaches a later registration.
+fn allocate_id(counter: &AtomicUsize) -> LeanResult<NonZeroUsize> {
+    let exhausted = || LeanError::internal("callback registry could not allocate a fresh nonzero handle id");
+    let mut next = counter.load(Ordering::Relaxed);
+    loop {
+        let after = next.checked_add(1).ok_or_else(exhausted)?;
+        match counter.compare_exchange_weak(next, after, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(taken) => return NonZeroUsize::new(taken).ok_or_else(exhausted),
+            Err(current) => next = current,
         }
     }
-    Err(LeanError::internal(
-        "callback registry could not allocate a fresh nonzero handle id",
-    ))
 }
 
 extern "C" fn progress_trampoline(
@@ -864,8 +866,20 @@ mod tests {
 
     use super::{
         LeanCallbackFlow, LeanCallbackHandle, LeanCallbackStatus, LeanProgressCallback, LeanProgressTick,
-        LeanStringEvent,
+        LeanStringEvent, allocate_id,
     };
+
+    #[test]
+    fn ids_run_out_instead_of_wrapping() {
+        let counter = AtomicUsize::new(usize::MAX - 1);
+        assert_eq!(
+            allocate_id(&counter).ok().map(std::num::NonZeroUsize::get),
+            Some(usize::MAX - 1)
+        );
+        assert!(allocate_id(&counter).is_err());
+        assert!(allocate_id(&counter).is_err());
+        assert_eq!(counter.load(Ordering::Relaxed), usize::MAX);
+    }
 
     #[test]
     fn stale_registration_ids_are_rejected_before_dispatch() -> crate::LeanResult<()> {

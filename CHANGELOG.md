@@ -48,6 +48,8 @@ Breaking: the signed integers change their C representation, the raw Lean callba
 - A negative `i8` or `i16` argument reached Lean sign-extended. Lean takes these types as `uint8_t` and `uint16_t`, and
   compiled Lean code may trust the caller to have zero-extended them, so an export that widened its `Int8` argument
   returned `0xFFFF_FFFF` for -1 on Apple arm64.
+- The callback registry's id counter no longer wraps. Once it has handed out `usize::MAX - 1` ids, registration fails
+  with an internal error, so a stale id that Lean keeps never reaches a later registration, as the docs promise.
 
 ## [0.14.0]
 
