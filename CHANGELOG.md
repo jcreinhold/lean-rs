@@ -9,13 +9,18 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
-Breaking: the signed integers change their C representation.
+Breaking: the signed integers change their C representation, and the raw Lean callback helpers are `unsafe`.
 
 ### Changed
 
 - `i8`, `i16`, `i32`, `i64` and `isize` cross the C boundary in the unsigned slot of the same width, as Lean's C code
   declares `Int8`, `Int16`, `Int32`, `Int64` and `ISize`. Their `LeanAbi::CRepr` is now `u8`, `u16`, `u32`, `u64` and
   `usize`, and the signed types no longer implement `LeanCReprAbi`.
+- In the interop shims, `call`, `loopCore` and `loop` in `LeanRsInterop.Callback.Tick` and
+  `LeanRsInterop.Callback.String` are `unsafe`. They take the trampoline as a `USize`, and the C helper jumps to it, so
+  a value that Rust did not supply could run any code. Safe Lean code calls a Rust callback through `Handle.call` or
+  `Handle.loop`, which stay safe because only Rust builds a `Handle`. A Lean export that passes the two `USize` values
+  on must be an `unsafe def`, as the host shims' progress exports now are.
 
 ### Added
 

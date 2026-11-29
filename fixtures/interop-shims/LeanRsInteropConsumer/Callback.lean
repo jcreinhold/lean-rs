@@ -13,12 +13,15 @@ namespace LeanRsInteropConsumer.Callback
 def add (a b : UInt64) : UInt64 :=
   a + b
 
+/-! The raw exports below take the registration id and trampoline as two `USize` values, so
+    they are `unsafe`, and only an unchecked Rust binding can call them. -/
+
 @[export lean_rs_interop_consumer_callback_loop]
-def callbackLoop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=
+unsafe def callbackLoop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=
   LeanRsInterop.Callback.Tick.loop handle trampoline total
 
 @[export lean_rs_interop_consumer_string_callback_loop]
-def stringCallbackLoop (handle trampoline : USize) (payloads : Array String) : IO UInt8 :=
+unsafe def stringCallbackLoop (handle trampoline : USize) (payloads : Array String) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline payloads
 
 def jsonlRows : Array String :=
@@ -29,8 +32,31 @@ def jsonlRows : Array String :=
   ]
 
 @[export lean_rs_interop_consumer_jsonl_stream]
-def jsonlStream (handle trampoline : USize) : IO UInt8 :=
+unsafe def jsonlStream (handle trampoline : USize) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline jsonlRows
+
+/-! Safe code reaches a trampoline only through a `Handle`, which only Rust builds. The fixture
+    build fails if safe code can call the raw helpers or build a `Handle`. -/
+
+/--
+error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.Tick.call'
+-/
+#guard_msgs in
+def rawTickCall (handle trampoline : USize) : BaseIO UInt8 :=
+  LeanRsInterop.Callback.Tick.call handle trampoline 0 1
+
+/--
+error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.String.call'
+-/
+#guard_msgs in
+def rawStringCall (handle trampoline : USize) : BaseIO UInt8 :=
+  LeanRsInterop.Callback.String.call handle trampoline ""
+
+/--
+error: Invalid `⟨...⟩` notation: Constructor for `LeanRsInterop.Callback.Tick.Handle` is marked as private
+-/
+#guard_msgs in
+def forgedTickHandle : LeanRsInterop.Callback.Tick.Handle := ⟨0, 0⟩
 
 /-! The exports below take callback `Handle`s, so checked Rust bindings can call them. -/
 

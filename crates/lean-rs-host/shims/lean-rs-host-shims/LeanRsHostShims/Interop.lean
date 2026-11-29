@@ -8,9 +8,9 @@
 namespace LeanRsFixture.Interop
 
 @[extern "lean_rs_interop_tick_callback_call"]
-opaque callbackCall (handle : USize) (trampoline : USize) (current total : UInt64) : BaseIO UInt8
+unsafe opaque callbackCall (handle : USize) (trampoline : USize) (current total : UInt64) : BaseIO UInt8
 
-partial def callbackLoopCore (handle trampoline : USize) (current total : UInt64) : IO UInt8 := do
+unsafe def callbackLoopCore (handle trampoline : USize) (current total : UInt64) : IO UInt8 := do
   if current < total then
     let status ← callbackCall handle trampoline current total
     if status == 0 then
@@ -21,7 +21,7 @@ partial def callbackLoopCore (handle trampoline : USize) (current total : UInt64
     pure 0
 
 @[export lean_rs_interop_test_callback_loop]
-def callbackLoop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=
+unsafe def callbackLoop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=
   callbackLoopCore handle trampoline 0 total
 
 end LeanRsFixture.Interop

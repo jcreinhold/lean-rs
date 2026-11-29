@@ -16,7 +16,10 @@ namespace LeanRsFixture.Elaboration
 
 open Lean
 
-private def reportProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
+/-- Report a tick to Rust, or return the nonzero status that stops the work.
+    Unsafe: `trampoline` must be the address Rust supplied with `handle`, as
+    for `LeanRsInterop.Callback.Tick.call`. -/
+private unsafe def reportProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
   let status ← LeanRsInterop.Callback.Tick.call handle trampoline (UInt64.ofNat current) (UInt64.ofNat total)
   if status == 0 then
     pure none
@@ -208,7 +211,7 @@ def hostElaborateBulk (env : Environment) (sources : Array String)
     hostElaborate env src none ns fileLabel heartbeats diagByteLimit optionsJson
 
 @[export lean_rs_host_elaborate_bulk_progress]
-def hostElaborateBulkProgress (env : Environment) (sources : Array String)
+unsafe def hostElaborateBulkProgress (env : Environment) (sources : Array String)
     (ns : String) (fileLabel : String) (heartbeats : UInt64) (diagByteLimit : USize) (optionsJson : String)
     (handle trampoline : USize) : IO (Except UInt8 (Array (Except ElabFailure Expr))) := do
   let mut out := #[]
@@ -265,7 +268,7 @@ def hostKernelCheck (env : Environment) (src : String)
     return .unavailable (singleErrorFailure (toString ex) fileLabel)
 
 @[export lean_rs_host_kernel_check_progress]
-def hostKernelCheckProgress (env : Environment) (src : String)
+unsafe def hostKernelCheckProgress (env : Environment) (src : String)
     (ns : String) (fileLabel : String) (heartbeats : UInt64) (diagByteLimit : USize) (optionsJson : String)
     (handle trampoline : USize) : IO (Except UInt8 KernelOutcome) := do
   if let some status ← reportProgress? handle trampoline 0 1 then

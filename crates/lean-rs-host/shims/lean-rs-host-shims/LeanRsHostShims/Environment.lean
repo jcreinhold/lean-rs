@@ -16,7 +16,10 @@ open Lean
 @[export lean_rs_host_runtime_version]
 def runtimeVersion : IO String := pure Lean.versionString
 
-private def reportProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
+/-- Report a tick to Rust, or return the nonzero status that stops the work.
+    Unsafe: `trampoline` must be the address Rust supplied with `handle`, as
+    for `LeanRsInterop.Callback.Tick.call`. -/
+private unsafe def reportProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
   let status ← LeanRsInterop.Callback.Tick.call handle trampoline (UInt64.ofNat current) (UInt64.ofNat total)
   if status == 0 then
     pure none
@@ -420,7 +423,7 @@ def sessionImportProfile (searchPaths : Array String) (importNames : Array Strin
     mkImportOptions profiler traceProfiler traceProfilerOutput
 
 @[export lean_rs_host_session_import_profile_progress]
-def sessionImportProfileProgress (searchPaths : Array String) (importNames : Array String)
+unsafe def sessionImportProfileProgress (searchPaths : Array String) (importNames : Array String)
     (importAll : Bool) (levelCode : UInt8) (handle trampoline : USize) : IO (Except UInt8 Environment) := do
   let some level := importLevelFromCode? levelCode |
     throw <| IO.userError s!"unsupported Lean import profile level code: {levelCode}"
@@ -432,7 +435,7 @@ def sessionImportProfileProgress (searchPaths : Array String) (importNames : Arr
   return .ok env
 
 @[export lean_rs_host_session_import_progress]
-def sessionImportProgress (searchPaths : Array String) (importNames : Array String)
+unsafe def sessionImportProgress (searchPaths : Array String) (importNames : Array String)
     (handle trampoline : USize) : IO (Except UInt8 Environment) := do
   if let some status ← reportProgress? handle trampoline 0 importNames.size then
     return .error status
@@ -504,7 +507,7 @@ def envListDeclarationsFiltered (env : Environment) (filter : DeclarationFilter)
     if keepDeclaration filter name then acc.push name else acc
 
 @[export lean_rs_host_env_list_declarations_filtered_progress]
-def envListDeclarationsFilteredProgress (env : Environment) (filter : DeclarationFilter)
+unsafe def envListDeclarationsFilteredProgress (env : Environment) (filter : DeclarationFilter)
     (handle trampoline : USize) : IO (Except UInt8 (Array Name)) := do
   let env := if filter.includePrivate != 0 then env.setExporting false else env
   let mut out := #[]
@@ -596,7 +599,7 @@ def envDeclarationTypeBulk (env : Environment) (names : Array String)
       pure out
 
 @[export lean_rs_host_env_declaration_type_bulk_progress]
-def envDeclarationTypeBulkProgress (env : Environment) (names : Array String)
+unsafe def envDeclarationTypeBulkProgress (env : Environment) (names : Array String)
     (handle trampoline : USize) : IO (Except UInt8 (Array (Option Expr))) := do
   let mut cache : Std.HashMap String (Option Expr) := {}
   let mut out := #[]
@@ -649,7 +652,7 @@ def envDeclarationKindBulk (env : Environment) (names : Array String)
       pure out
 
 @[export lean_rs_host_env_declaration_kind_bulk_progress]
-def envDeclarationKindBulkProgress (env : Environment) (names : Array String)
+unsafe def envDeclarationKindBulkProgress (env : Environment) (names : Array String)
     (handle trampoline : USize) : IO (Except UInt8 (Array String)) := do
   let mut cache : Std.HashMap String String := {}
   let mut out := #[]
@@ -693,7 +696,7 @@ def envDeclarationNameBulk (_env : Environment) (names : Array String)
       pure out
 
 @[export lean_rs_host_env_declaration_name_bulk_progress]
-def envDeclarationNameBulkProgress (_env : Environment) (names : Array String)
+unsafe def envDeclarationNameBulkProgress (_env : Environment) (names : Array String)
     (handle trampoline : USize) : IO (Except UInt8 (Array String)) := do
   let mut cache : Std.HashMap String String := {}
   let mut out := #[]
@@ -743,7 +746,7 @@ private def declarationKindOf : ConstantInfo → String
 private def searchRowKind (env : Environment) (name : Name) (info : ConstantInfo) : String :=
   if Lean.Meta.isInstanceCore env name then "instance" else declarationKindOf info
 
-private def reportBracketProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
+private unsafe def reportBracketProgress? (handle trampoline : USize) (current total : Nat) : IO (Option UInt8) := do
   if handle == 0 || trampoline == 0 then
     pure none
   else
@@ -872,7 +875,7 @@ private def bracketedResultJson (importStats : ImportStats) (declarations : Arra
   ]
 
 @[export lean_rs_host_bracketed_import_query]
-def bracketedImportQuery (searchPaths : Array String) (importNames : Array String)
+unsafe def bracketedImportQuery (searchPaths : Array String) (importNames : Array String)
     (declarationNamesArg : Array String) (handle trampoline : USize)
     : IO (Except UInt8 String) := do
   initHostSearchPath searchPaths
@@ -1284,7 +1287,7 @@ def envQueryDeclarationsBulk (env : Environment) (names : Array Name)
   names.mapM (envQueryDeclaration env)
 
 @[export lean_rs_host_env_query_declarations_bulk_progress]
-def envQueryDeclarationsBulkProgress (env : Environment) (names : Array Name)
+unsafe def envQueryDeclarationsBulkProgress (env : Environment) (names : Array Name)
     (handle trampoline : USize) : IO (Except UInt8 (Array (Option Declaration))) := do
   let mut out := #[]
   let mut idx := 0

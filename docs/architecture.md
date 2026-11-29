@@ -207,6 +207,10 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   structure, whose Lean type names the payload, so a handle for another payload is refused. Checked by
   `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_string_handle_to_lean` and
   `checked_export_refuses_a_handle_for_another_payload` in `lean-rs/tests/callback_registry.rs`.
+- **Raw callback calls are unsafe.** Safe Lean code reaches a Rust trampoline only through a `Handle`, which only Rust
+  builds. The raw `call` and `loop` helpers, and each shim that passes their two `USize` values on, are `unsafe`.
+  Checked by the `#guard_msgs` blocks in `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the
+  fixture build.
 - **No unwind into Lean.** A panic in a Rust callback or progress sink stops at the trampoline and returns a status.
   Checked by `callback_panic_is_contained_at_registry_trampoline` in `lean-rs/tests/callback_registry.rs`,
   `rust_callback_panic_is_caught_before_returning_to_lean` in `lean-rs/tests/callback_trampoline.rs` and

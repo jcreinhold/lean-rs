@@ -72,7 +72,7 @@ private unsafe def checkProjectFileQueries : IO Unit := do
   let setupFor (path : System.FilePath) : ModuleSetup := {
     name := `OutlineFile
     importArts := ({} : NameMap ImportArtifacts).insert dependency (.ofArrays #[#[path]]) }
-  let source := "import LeanRsHostShims.Interop\nprivate def hiddenCallback := LeanRsFixture.Interop.callbackLoop\n"
+  let source := "import LeanRsHostShims.Interop\nprivate unsafe def hiddenCallback := LeanRsFixture.Interop.callbackLoop\n"
   let run := fun setup text (bytes : Nat) => do
     Lean.enableInitializersExecution
     declarationOutlineWithSetup setup text ⟨65536, bytes⟩ "Example" "OutlineFile.lean" 200000 65536 "{}"
