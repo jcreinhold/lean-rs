@@ -36,27 +36,29 @@ unsafe def jsonlStream (handle trampoline : USize) : IO UInt8 :=
   LeanRsInterop.Callback.String.loop handle trampoline jsonlRows
 
 /-! Safe code reaches a trampoline only through a `Handle`, which only Rust builds. The fixture
-    build fails if safe code can call the raw helpers or build a `Handle`. -/
+    build fails if safe code can call the raw helpers or build a `Handle`. Each check is an
+    `example`, which compiles to no code. A `def` that fails keeps a `sorry` body, and a `def`
+    without arguments runs that body when the module loads. -/
 
 /--
 error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.Tick.call'
 -/
 #guard_msgs in
-def rawTickCall (handle trampoline : USize) : BaseIO UInt8 :=
+example (handle trampoline : USize) : BaseIO UInt8 :=
   LeanRsInterop.Callback.Tick.call handle trampoline 0 1
 
 /--
 error: (kernel) invalid declaration, it uses unsafe declaration 'LeanRsInterop.Callback.String.call'
 -/
 #guard_msgs in
-def rawStringCall (handle trampoline : USize) : BaseIO UInt8 :=
+example (handle trampoline : USize) : BaseIO UInt8 :=
   LeanRsInterop.Callback.String.call handle trampoline ""
 
 /--
 error: Invalid `⟨...⟩` notation: Constructor for `LeanRsInterop.Callback.Tick.Handle` is marked as private
 -/
 #guard_msgs in
-def forgedTickHandle : LeanRsInterop.Callback.Tick.Handle := ⟨0, 0⟩
+example : LeanRsInterop.Callback.Tick.Handle := ⟨0, 0⟩
 
 /-! The exports below take callback `Handle`s, so checked Rust bindings can call them. -/
 
