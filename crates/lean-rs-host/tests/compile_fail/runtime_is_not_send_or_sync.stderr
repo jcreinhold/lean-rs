@@ -546,11 +546,11 @@ note: required because it appears within the type `module::exported::CallableTar
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
@@ -579,11 +579,11 @@ note: required because it appears within the type `module::exported::CallableTar
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
@@ -725,11 +725,11 @@ note: required because it appears within the type `LeanRuntime`
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
    = note: required for `&'static LeanRuntime` to implement `Send`
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
@@ -833,11 +833,11 @@ note: required because it appears within the type `module::exported::CallableTar
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
@@ -866,11 +866,11 @@ note: required because it appears within the type `module::exported::CallableTar
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
@@ -1012,11 +1012,11 @@ note: required because it appears within the type `LeanRuntime`
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
    = note: required because it appears within the type `&'static LeanRuntime`
-note: required because it appears within the type `LeanExported<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
+note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
   --> $WORKSPACE/crates/lean-rs/src/module/exported.rs
    |
-   | pub struct LeanExported<'lean, 'lib, Args, R> {
-   |            ^^^^^^^^^^^^
+   | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
+   |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `HostShimBindings<'static, 'static>`
   --> $WORKSPACE/crates/lean-rs/src/host_bridge.rs
    |
