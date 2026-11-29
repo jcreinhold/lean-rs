@@ -47,9 +47,12 @@ Lean callback helpers are `unsafe`, and `LeanCapability::exported` refuses an `u
 
 ### Fixed
 
-- A negative `i8` or `i16` argument reached Lean sign-extended. Lean takes these types as `uint8_t` and `uint16_t`, and
-  compiled Lean code may trust the caller to have zero-extended them, so an export that widened its `Int8` argument
-  returned `0xFFFF_FFFF` for -1 on Apple arm64.
+- A negative `i8` or `i16` crossed in the wrong C slot. Lean's C code takes and returns these types as `uint8_t` and
+  `uint16_t`, but lean-rs declared them signed. An argument reached Lean sign-extended, and compiled Lean code may trust
+  the caller to have zero-extended it, so an export that widened its `Int8` argument returned `0xFFFF_FFFF` for -1, on
+  Apple arm64 and on x86-64 Linux. A result came back zero-extended where rustc expected sign extension, so in
+  optimised builds on Apple arm64 a returned -1 widened to 255 and compared unequal to -1. Debug builds read results
+  right.
 - The callback registry's id counter no longer wraps. Once it has handed out `usize::MAX - 1` ids, registration fails
   with an internal error, so a stale id that Lean keeps never reaches a later registration, as the docs promise.
 

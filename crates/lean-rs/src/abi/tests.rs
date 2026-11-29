@@ -187,6 +187,12 @@ fn signed_scalar_arguments_cross_in_the_unsigned_slot() {
     }
 }
 
+/// The bug this guards against showed only in optimised builds. Lean's C code
+/// returns `Int8` and `Int16` zero-extended, and at `opt-level=3` on Apple
+/// arm64 rustc trusted an `i8` result to be sign-extended, so -1 widened to
+/// 255. In the dev profile, where CI runs it, this test passed on the old code
+/// too, so the result fix rests on a release-build probe and on the C slot now
+/// matching Lean's declaration.
 #[test]
 fn signed_scalar_results_keep_their_sign() {
     let library = fixture_library();

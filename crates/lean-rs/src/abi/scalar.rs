@@ -1,5 +1,5 @@
-//! `IntoLean` / `TryFromLean` for `()`, `bool`, fixed-width integers,
-//! `usize`/`isize`, `char`, and `f64`.
+//! `IntoLean` / `TryFromLean` and `LeanAbi` for `()`, `bool`, fixed-width
+//! integers, `usize`/`isize`, `char`, and `f64`.
 //!
 //! Lean's polymorphic boxing rules (`lean.h:2811–2873`):
 //!
@@ -16,9 +16,10 @@
 //!   `UInt32` (always ctor-boxed because constructors carrying chars
 //!   land in the polymorphic-position layout).
 //!
-//! The unboxed direct-call form used by [`crate::module::LeanExported`]
-//! does not pass through this module; the trait surface here is for
-//! polymorphic-position values that live inside Lean objects.
+//! `IntoLean` and `TryFromLean` cover values in polymorphic positions, boxed
+//! inside Lean objects. The `LeanAbi` impls further down cover direct export
+//! calls, where a scalar crosses unboxed in the C slot that Lean's C code
+//! declares for it.
 
 // SAFETY DOC: every `unsafe { ... }` block carries a per-block `// SAFETY:`
 // comment naming the invariant; per the safety model we allow `unsafe`
