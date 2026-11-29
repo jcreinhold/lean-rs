@@ -29,7 +29,7 @@
 #   scripts/prerelease.sh --quick          # skip ABI fuzz + public-API diff
 #   scripts/prerelease.sh --no-fuzz        # skip ABI fuzz
 #   scripts/prerelease.sh --no-publicapi   # skip public-API diff
-#   scripts/prerelease.sh --lean-version 4.29.1  # override pinned version
+#   scripts/prerelease.sh --lean-version X.Y.Z   # try a bump candidate
 #   scripts/prerelease.sh --help
 
 set -euo pipefail
@@ -316,15 +316,9 @@ done
 
 # -- LEAN_SYSROOT + LD_LIBRARY_PATH ----------------------------------------
 
-LAKE_LIB_DIRS=("$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib")
-# In 4.36.0 the bundled host shims use keyed outputs loaded by manifest path.
-if [[ "$LEAN_VERSION" != "4.36.0" ]]; then
-	LAKE_LIB_DIRS+=(
-		"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-interop-shims/.lake/build/lib"
-		"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-host-shims/.lake/build/lib"
-	)
-fi
-LAKE_LIB_DIRS+=(
+# The bundled host shims use keyed outputs loaded by manifest path.
+LAKE_LIB_DIRS=(
+	"$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
 	"$REPO_ROOT/fixtures/lean/.lake/build/lib"
 	"$REPO_ROOT/fixtures/interop-shims/.lake/build/lib"
 )
@@ -452,22 +446,13 @@ for dir in "${FIXTURE_ROOTS[@]}"; do
 done
 
 log_step "Building Lake packages"
+# The required worker gate builds the two host shim packages in its private root.
 for dir in \
 	"$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims" \
-	"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-interop-shims" \
-	"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-host-shims" \
 	"$REPO_ROOT/fixtures/lean" \
 	"$REPO_ROOT/fixtures/interop-shims"; do
-	if [[ "$LEAN_VERSION" == "4.36.0" && "$dir" == "$REPO_ROOT/crates/lean-rs-host/shims/"* ]]; then
-		# The required worker gate builds these two packages in its private root.
-		continue
-	fi
 	log_step "lake build ($(basename "$dir"))"
-	if [[ "$dir" == "$REPO_ROOT/crates/lean-rs-host/shims/"* ]]; then
-		(cd "$dir" && lake -R -KleanRsGeneratedShims=true build)
-	else
-		(cd "$dir" && lake build)
-	fi
+	(cd "$dir" && lake build)
 done
 
 # Capture only checked KEY=VALUE data in memory; never eval shell output.
@@ -543,9 +528,7 @@ run_sdk_worker_tests() {
 }
 
 LEAN_RS_TEST_REMAINING_FILTER=
-if [[ "$LEAN_VERSION" == "4.36.0" ]]; then
-	run_gate "Required SDK worker tests" run_sdk_worker_tests
-fi
+run_gate "Required SDK worker tests" run_sdk_worker_tests
 
 # nextest on Linux preloads libgcc_s.so.1 — Lean's `libleanshared.so`
 # statically links its own libstdc++ + `_Unwind_*` symbols, which shadow
@@ -557,7 +540,7 @@ fi
 #
 # Keep Docker runs serial to stay within their VM memory limit.
 run_nextest() (
-	if [[ "$LEAN_VERSION" == "4.36.0" && -z "$LEAN_RS_TEST_REMAINING_FILTER" ]]; then
+	if [[ -z "$LEAN_RS_TEST_REMAINING_FILTER" ]]; then
 		log_err "Worker test setup failed; workspace tests did not start"
 		return 1
 	fi
@@ -572,11 +555,7 @@ run_nextest() (
 		# a Docker cgroup; reduce to 4.
 		env_args+=("LEAN_RS_LEAK_LOOP_ITERS=4")
 	fi
-	if [[ -n "$LEAN_RS_TEST_REMAINING_FILTER" ]]; then
-		"${env_args[@]}" python3 "$REPO_ROOT/scripts/qualify_metadata.py" workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
-	else
-		"${env_args[@]}" cargo nextest run --workspace --profile ci -j1
-	fi
+	"${env_args[@]}" python3 "$REPO_ROOT/scripts/qualify_metadata.py" workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
 )
 
 run_gate "cargo nextest run --workspace --profile ci" \

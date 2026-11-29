@@ -36,8 +36,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # Head of the supported Lean window. The publish job runs once
-  # against this version. CI dispatch owns the full compatibility sweep.
+  # The one supported Lean release. The publish job runs once against it.
   # Bumping the window: update this AND the matrix in `verify` AND
   # `crates/lean-rs-abi/src/supported.rs`. See the `bump-toolchain` skill.
   LEAN_VERSION_HEAD: "4.36.0"
@@ -49,11 +48,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Release-gate matrix: head Lean × both supported OSes (2 cells).
-        # The full SUPPORTED_TOOLCHAINS sweep runs on demand via
-        # `ci.yml`'s `workflow_dispatch` with `full_matrix: true`.
-        # Rationale: runner cost. The SUPPORTED_TOOLCHAINS table is the
-        # source of truth for the window.
+        # Release-gate matrix: the one supported Lean release × both
+        # supported OSes (2 cells), which covers the whole window. The
+        # SUPPORTED_TOOLCHAINS table is the source of truth for the window.
         os: [ubuntu-latest, macos-latest]
         lean_version: ["4.36.0"]
     steps:
@@ -110,25 +107,16 @@ jobs:
         run: |
           chmod 700 fixtures/lean fixtures/interop-shims crates/lean-rs/shims/lean-rs-interop-shims
           (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          if [ "${{ matrix.lean_version }}" != "4.36.0" ]; then
-            (cd crates/lean-rs-host/shims/lean-rs-interop-shims && lake -R -KleanRsGeneratedShims=true build)
-            (cd crates/lean-rs-host/shims/lean-rs-host-shims && lake -R -KleanRsGeneratedShims=true build)
-          fi
           (cd fixtures/lean && lake build)
           (cd fixtures/interop-shims && lake build)
           if [ "$RUNNER_OS" = "Linux" ]; then
             lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
-            if [ "${{ matrix.lean_version }}" != "4.36.0" ]; then
-              lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/crates/lean-rs-host/shims/lean-rs-interop-shims/.lake/build/lib"
-              lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/crates/lean-rs-host/shims/lean-rs-host-shims/.lake/build/lib"
-            fi
             lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/lean/.lake/build/lib"
             lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
             echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
           fi
 
       - name: Select job-owned scalar and callback fixtures
-        if: matrix.lean_version == '4.36.0'
         run: python3 scripts/select_test_fixtures.py >> "$GITHUB_ENV"
 
       - name: Install Rust nightly for ABI fuzz smoke
@@ -170,7 +158,6 @@ jobs:
           shellcheck scripts/lean-release-prefix.sh scripts/publish-workspace.sh scripts/trybuild-linked-fixture-rustc.sh
 
       - name: Required SDK worker tests
-        if: matrix.lean_version == '4.36.0'
         shell: bash
         run: |
           set -euo pipefail
@@ -191,12 +178,8 @@ jobs:
           RUST_BACKTRACE: "0"
           LD_PRELOAD: ${{ matrix.os == 'ubuntu-latest' && '/usr/lib/x86_64-linux-gnu/libgcc_s.so.1' || '' }}
         run: |
-          if [ "${{ matrix.lean_version }}" = "4.36.0" ]; then
-            test -n "${LEAN_RS_TEST_REMAINING_FILTER-}"
-            python3 scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
-          else
-            cargo nextest run --workspace --profile ci -j1
-          fi
+          test -n "${LEAN_RS_TEST_REMAINING_FILTER-}"
+          python3 scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
 
       - name: cargo test --doc
         run: cargo test --doc --workspace
@@ -321,10 +304,6 @@ jobs:
           (cd fixtures/interop-shims && lake build)
           if [ "$RUNNER_OS" = "Linux" ]; then
             lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
-            if [ "${{ env.LEAN_VERSION_HEAD }}" != "4.36.0" ]; then
-              lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/crates/lean-rs-host/shims/lean-rs-interop-shims/.lake/build/lib"
-              lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/crates/lean-rs-host/shims/lean-rs-host-shims/.lake/build/lib"
-            fi
             lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/lean/.lake/build/lib"
             lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
             echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"

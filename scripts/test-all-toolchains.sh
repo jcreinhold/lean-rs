@@ -4,8 +4,7 @@
 #
 # Usage:
 #   scripts/test-all-toolchains.sh                  # sweep every manifest version
-#   scripts/test-all-toolchains.sh 4.31.0-rc1       # sweep only the named version(s)
-#   scripts/test-all-toolchains.sh 4.31.0-rc1 4.31.0
+#   scripts/test-all-toolchains.sh 4.36.0           # sweep only the named version(s)
 #   scripts/test-all-toolchains.sh -h
 #
 # For each version (read from `crates/lean-rs-sys/digests/manifest.json`,
@@ -18,8 +17,8 @@
 #      header) and `cargo nextest run --workspace --no-fail-fast`.
 #
 # Exit code = number of versions that failed. Per-version pass/fail is printed
-# at the end. CI's matrix achieves the same coverage by sharding one cell per
-# version, which is faster because it parallelises the rebuilds.
+# at the end. Unlike CI and `scripts/prerelease.sh`, it runs neither the SDK
+# worker qualification nor the test filter that qualification selects.
 #
 # Pin safety: the pins are restored to their pre-sweep working-tree content on
 # exit — including on Ctrl-C, `kill` (SIGINT/SIGTERM/SIGHUP), and a normal
