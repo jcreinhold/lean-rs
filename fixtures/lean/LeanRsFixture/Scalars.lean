@@ -54,6 +54,23 @@ def i32Neg (x : Int32) : Int32 := -x
 @[export lean_rs_fixture_i64_neg]
 def i64Neg (x : Int64) : Int64 := -x
 
+@[export lean_rs_fixture_isize_neg]
+def isizeNeg (x : ISize) : ISize := -x
+
+/-! ## Narrow signed integers in boxed positions.
+
+In an `Array`, `Option` or `Prod`, Lean boxes `Int8` and `Int16` with `lean_box` of the
+`uint8_t` or `uint16_t` value, so a negative one is a small boxed scalar. -/
+
+@[export lean_rs_fixture_i8_array_neg]
+def i8ArrayNeg (xs : Array Int8) : Array Int8 := xs.map (- ·)
+
+@[export lean_rs_fixture_i16_option_neg]
+def i16OptionNeg (x : Option Int16) : Option Int16 := x.map (- ·)
+
+@[export lean_rs_fixture_i8_i16_pair_neg]
+def i8I16PairNeg (p : Int8 × Int16) : Int8 × Int16 := (-p.1, -p.2)
+
 /-! ## `Nat` and `Int` — boxed via `lean_object*`, but small values fit a tagged scalar. -/
 
 @[export lean_rs_fixture_nat_identity]

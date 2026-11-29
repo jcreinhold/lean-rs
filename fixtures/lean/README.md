@@ -5,7 +5,7 @@ examples. Its exported symbols use the `lean_rs_fixture_` prefix; changing a sym
 
 | Module | Coverage |
 | --- | --- |
-| `Scalars` | `UInt8`/`16`/`32`/`64`, `USize`, `Int8`/`16`/`32`/`64`, `Nat`, `Int`, `Bool`, `Unit`, `Char`, `Float` |
+| `Scalars` | `UIntN` and `IntN` for N = 8 to 64, `USize`, `ISize`, boxed `Int8`/`16`, `Nat`, `Int`, `Bool`, `Unit`, `Char`, `Float` |
 | `Strings` | `String`, `ByteArray` |
 | `Containers` | `Array String`, `Option Nat`, `Except String Nat`, and a two-field structure |
 | `Effects` | `IO` success (`Unit`, `Nat`), inner `Except` failure, and thrown `IO` errors |

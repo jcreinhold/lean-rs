@@ -282,6 +282,50 @@ fn typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot() {
     assert_eq!(i16_neg.call(-300).expect("checked call succeeds"), 300);
 }
 
+/// In an `Array`, `Option` or `Prod`, Lean boxes `Int8` and `Int16` with
+/// `lean_box` of the unsigned bits. Each export negates, so Lean must read the
+/// negative values Rust boxes, and Rust must read the ones Lean boxes.
+#[test]
+fn typed_export_lookup_boxes_negative_int8_and_int16() {
+    let capability = checked_fixture(
+        &[],
+        &[
+            ("lean_rs_fixture_i8_array_neg", "Array Int8 → Array Int8"),
+            ("lean_rs_fixture_i16_option_neg", "Option Int16 → Option Int16"),
+            ("lean_rs_fixture_i8_i16_pair_neg", "Prod Int8 Int16 → Prod Int8 Int16"),
+        ],
+    );
+    let array_neg = capability
+        .exported::<(Vec<i8>,), Vec<i8>>("lean_rs_fixture_i8_array_neg")
+        .expect("recorded type matches");
+    assert_eq!(
+        array_neg
+            .call(vec![-1, 1, i8::MIN, i8::MAX, 0])
+            .expect("checked call succeeds"),
+        [1, -1, i8::MIN, -i8::MAX, 0]
+    );
+    let option_neg = capability
+        .exported::<(Option<i16>,), Option<i16>>("lean_rs_fixture_i16_option_neg")
+        .expect("recorded type matches");
+    for (value, negated) in [
+        (Some(-300), Some(300)),
+        (Some(300), Some(-300)),
+        (Some(i16::MIN), Some(i16::MIN)),
+        (None, None),
+    ] {
+        assert_eq!(
+            option_neg.call(value).expect("checked call succeeds"),
+            negated,
+            "{value:?}"
+        );
+    }
+    let pair_neg = capability
+        .exported::<((i8, i16),), (i8, i16)>("lean_rs_fixture_i8_i16_pair_neg")
+        .expect("recorded type matches");
+    assert_eq!(pair_neg.call((-1, 1)).expect("checked call succeeds"), (1, -1));
+    assert_eq!(pair_neg.call((5, -300)).expect("checked call succeeds"), (-5, 300));
+}
+
 #[test]
 fn typed_export_lookup_refuses_a_mismatched_lean_type() {
     let capability = checked_fixture(&[], &[("lean_rs_fixture_u8_identity", "UInt8 → UInt8")]);

@@ -221,6 +221,14 @@ fn signed_scalar_results_keep_their_sign() {
         let found = unsafe { i64_neg.call(value) }.expect("call");
         assert_eq!(found, value.wrapping_neg(), "Int64 {value}");
     }
+    // SAFETY: the fixture exports `ISize → ISize` under this name.
+    let isize_neg =
+        unsafe { module.exported_unchecked::<(isize,), isize>("lean_rs_fixture_isize_neg") }.expect("lookup");
+    for value in [5, -5, isize::MIN, isize::MAX] {
+        // SAFETY: the retained fixture receives an `ISize` on its initialized runtime thread.
+        let found = unsafe { isize_neg.call(value) }.expect("call");
+        assert_eq!(found, value.wrapping_neg(), "ISize {value}");
+    }
 }
 
 #[test]

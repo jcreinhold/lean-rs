@@ -149,8 +149,8 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 - **Scalar C slots.** An unboxed scalar crosses in the C type that Lean's C code declares for it. Signed integers use
   the unsigned type of the same width, so C widens a narrow one as compiled Lean code expects. Checked by
   `signed_scalar_arguments_cross_in_the_unsigned_slot` and `signed_scalar_results_keep_their_sign` in
-  `lean-rs/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` in
-  `lean-rs/src/module/tests.rs`.
+  `lean-rs/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` and
+  `typed_export_lookup_boxes_negative_int8_and_int16` in `lean-rs/src/module/tests.rs`.
 - **Fuzzed decoding.** The `abi_decode` fuzz target decodes arbitrary bytes under AddressSanitizer without a finding.
   Checked by the "ABI fuzz smoke" step in `.github/workflows/release.yml`, on Linux.
 
