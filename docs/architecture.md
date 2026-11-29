@@ -128,11 +128,11 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 - **Compile-time rules.** No public Lean-derived handle is `Send` or `Sync`; no handle outlives its runtime and no
   session outlives its capabilities; raw decoding, binding or calling an export without a recorded Lean type, loading
   native code from anything but a build-script manifest, and trust each need `unsafe`; the C representation trait is
-  sealed, and outside code cannot forge a worker contract token or a build manifest. The typed path, from a
-  build-script manifest through `LeanCapability::exported` to `LeanExported::call`, compiles under
-  `#![forbid(unsafe_code)]`. Checked by `surface_invariants_are_enforced_by_the_type_system` in
-  `lean-rs/tests/compile_fail_surface.rs` and `lean-rs-host/tests/compile_fail_surface.rs`, with one case per file in
-  `lean-rs/tests/compile_fail/`, `lean-rs/tests/compile_pass/` and `lean-rs-host/tests/compile_fail/`.
+  sealed, and outside code cannot forge a worker contract token or a build manifest. The typed path, from a build-script
+  manifest through `LeanCapability::exported` to `LeanExported::call`, compiles under `#![forbid(unsafe_code)]`. Checked
+  by `surface_invariants_are_enforced_by_the_type_system` in `lean-rs/tests/compile_fail_surface.rs` and
+  `lean-rs-host/tests/compile_fail_surface.rs`, with one case per file in `lean-rs/tests/compile_fail/`,
+  `lean-rs/tests/compile_pass/` and `lean-rs-host/tests/compile_fail/`.
 - **Curated root.** The curated surface is reachable from the `lean_rs` crate root. Checked by
   `l1_curated_surface_is_reachable_from_crate_root` in `lean-rs/tests/curated_surface.rs`.
 
@@ -146,6 +146,11 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   panic, and taking fields keeps their ownership. Checked by `malformed_object_shape_errors_without_panicking` and
   `take_ctor_objects_preserves_field_ownership` in `lean-rs/src/abi/structure.rs`, and
   `scalar_decoders_reject_a_valid_constructor_without_scalar_storage` in `lean-rs/tests/abi_native_roundtrips.rs`.
+- **Scalar C slots.** An unboxed scalar crosses in the C type that Lean's C code declares for it. Signed integers use
+  the unsigned type of the same width, so C widens a narrow one as compiled Lean code expects. Checked by
+  `signed_scalar_arguments_cross_in_the_unsigned_slot` and `signed_scalar_results_keep_their_sign` in
+  `lean-rs/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` in
+  `lean-rs/src/module/tests.rs`.
 - **Fuzzed decoding.** The `abi_decode` fuzz target decodes arbitrary bytes under AddressSanitizer without a finding.
   Checked by the "ABI fuzz smoke" step in `.github/workflows/release.yml`, on Linux.
 

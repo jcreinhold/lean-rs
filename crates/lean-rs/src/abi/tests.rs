@@ -162,6 +162,67 @@ fn unboxed_scalar_multi_argument_calls() {
     );
 }
 
+/// Lean's C code takes `Int8` and `Int16` as `uint8_t` and `uint16_t`, and
+/// the compiled `_bits` exports trust the caller to have zero-extended them.
+/// Passed in a signed slot, -1 came back as `0xFFFF_FFFF`.
+#[test]
+fn signed_scalar_arguments_cross_in_the_unsigned_slot() {
+    let library = fixture_library();
+    let module = library
+        .initialize_module("lean_rs_fixture", "LeanRsFixture")
+        .expect("init");
+    // SAFETY: the fixture exports `Int8 → UInt32` under this name.
+    let i8_bits = unsafe { module.exported_unchecked::<(i8,), u32>("lean_rs_fixture_i8_bits") }.expect("lookup");
+    for (value, bits) in [(-1, 0xFF), (i8::MIN, 0x80), (i8::MAX, 0x7F), (0, 0)] {
+        // SAFETY: the retained fixture receives an `Int8` on its initialized runtime thread.
+        let found = unsafe { i8_bits.call(value) }.expect("call");
+        assert_eq!(found, bits, "Int8 {value}");
+    }
+    // SAFETY: the fixture exports `Int16 → UInt32` under this name.
+    let i16_bits = unsafe { module.exported_unchecked::<(i16,), u32>("lean_rs_fixture_i16_bits") }.expect("lookup");
+    for (value, bits) in [(-1, 0xFFFF), (i16::MIN, 0x8000), (i16::MAX, 0x7FFF), (0, 0)] {
+        // SAFETY: the retained fixture receives an `Int16` on its initialized runtime thread.
+        let found = unsafe { i16_bits.call(value) }.expect("call");
+        assert_eq!(found, bits, "Int16 {value}");
+    }
+}
+
+#[test]
+fn signed_scalar_results_keep_their_sign() {
+    let library = fixture_library();
+    let module = library
+        .initialize_module("lean_rs_fixture", "LeanRsFixture")
+        .expect("init");
+    // SAFETY: the fixture exports `Int8 → Int8` under this name.
+    let i8_neg = unsafe { module.exported_unchecked::<(i8,), i8>("lean_rs_fixture_i8_neg") }.expect("lookup");
+    for value in [5, -5, i8::MIN, i8::MAX] {
+        // SAFETY: the retained fixture receives an `Int8` on its initialized runtime thread.
+        let found = unsafe { i8_neg.call(value) }.expect("call");
+        assert_eq!(found, value.wrapping_neg(), "Int8 {value}");
+    }
+    // SAFETY: the fixture exports `Int16 → Int16` under this name.
+    let i16_neg = unsafe { module.exported_unchecked::<(i16,), i16>("lean_rs_fixture_i16_neg") }.expect("lookup");
+    for value in [300, -300, i16::MIN, i16::MAX] {
+        // SAFETY: the retained fixture receives an `Int16` on its initialized runtime thread.
+        let found = unsafe { i16_neg.call(value) }.expect("call");
+        assert_eq!(found, value.wrapping_neg(), "Int16 {value}");
+    }
+    // SAFETY: the fixture exports `Int32 → Int32` under this name.
+    let i32_neg = unsafe { module.exported_unchecked::<(i32,), i32>("lean_rs_fixture_i32_neg") }.expect("lookup");
+    for value in [70_000, -70_000, i32::MIN, i32::MAX] {
+        // SAFETY: the retained fixture receives an `Int32` on its initialized runtime thread.
+        let found = unsafe { i32_neg.call(value) }.expect("call");
+        assert_eq!(found, value.wrapping_neg(), "Int32 {value}");
+    }
+    // SAFETY: the fixture exports `Int64 → Int64` under this name.
+    let i64_neg = unsafe { module.exported_unchecked::<(i64,), i64>("lean_rs_fixture_i64_neg") }.expect("lookup");
+    for value in [5_000_000_000, -5_000_000_000, i64::MIN, i64::MAX] {
+        // SAFETY: the retained fixture receives an `Int64` on its initialized runtime thread.
+        let found = unsafe { i64_neg.call(value) }.expect("call");
+        assert_eq!(found, value.wrapping_neg(), "Int64 {value}");
+    }
+}
+
 #[test]
 fn float_identity_round_trip_includes_nan() {
     let library = fixture_library();

@@ -277,7 +277,7 @@ impl<'lean> TryFromLean<'lean> for f64 {
 //   * `Unit`                       → `lean_object*` (scalar `lean_box(0)`)
 //   * `Bool`                       → `uint8_t`     (unboxed)
 //   * `UInt8/16/32/64`, `USize`    → matching `uintN_t` / `size_t` (unboxed)
-//   * `Int8/16/32/64`, `ISize`     → matching `uintN_t` (unboxed, sign-extended via cast)
+//   * `Int8/16/32/64`, `ISize`     → the unsigned slot of the same width (unboxed bits)
 //   * `Char`                       → `uint32_t`     (unboxed Unicode scalar)
 //   * `Float`                      → `double`       (unboxed)
 //
@@ -336,10 +336,31 @@ macro_rules! impl_scalar_abi_passthrough {
 
 impl_scalar_abi_passthrough!(u8, u16, u32, u64, usize, f64);
 
-// Signed scalars share the unsigned bit pattern at Lake's C ABI; the
-// CRepr is the signed type itself (rustc casts to/from the same bit
-// pattern at the C boundary).
-impl_scalar_abi_passthrough!(i8, i16, i32, i64, isize);
+/// Stamp `LeanAbi` for a signed integer. Lean's C code takes and returns
+/// `IntN` and `ISize` in the unsigned slot of the same width (`uintN_t`,
+/// `size_t`), so the value crosses as its two's-complement bits.
+///
+/// The slot type matters below 32 bits. C widens a narrow argument by its
+/// declared type, and Clang on Apple arm64 and x86-64 compiles a callee
+/// that trusts a `uint8_t` argument to arrive zero-extended. A
+/// sign-extended -1 would reach it as `0xFFFF_FFFF`.
+macro_rules! impl_scalar_abi_signed {
+    ($($ty:ty as $unsigned:ty),* $(,)?) => {
+        $(
+            // SAFETY: Lean's C slot for this signed type is the unsigned type
+            // of the same width; the casts keep every bit and own no references.
+            unsafe impl<'lean> LeanAbi<'lean> for $ty {
+                type CRepr = $unsigned;
+                fn into_c(self, _runtime: &'lean LeanRuntime) -> $unsigned { self.cast_unsigned() }
+                unsafe fn from_c(c: $unsigned, _runtime: &'lean LeanRuntime) -> LeanResult<$ty> {
+                    Ok(c.cast_signed())
+                }
+            }
+        )*
+    };
+}
+
+impl_scalar_abi_signed!(i8 as u8, i16 as u16, i32 as u32, i64 as u64, isize as usize);
 
 // Char is a UInt32 at the Lake C ABI. The encode/decode pair uses the
 // `u32::CRepr` shape but validates the Unicode invariant on decode.

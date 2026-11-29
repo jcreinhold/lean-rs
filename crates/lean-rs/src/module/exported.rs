@@ -213,7 +213,7 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | Rust | Lean |
 /// | --- | --- |
 /// | `u8`, `u16`, `u32`, `u64` | `UInt8`, `UInt16`, `UInt32`, `UInt64` |
-/// | `i32`, `i64` | `Int32`, `Int64` |
+/// | `i8`, `i16`, `i32`, `i64` | `Int8`, `Int16`, `Int32`, `Int64` |
 /// | `bool`, `char`, `f64`, `()` | `Bool`, `Char`, `Float`, `Unit` |
 /// | `String`, and `&str` as an argument | `String` |
 /// | `Vec<T>` | `Array T` |
@@ -227,9 +227,7 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | `&LeanCallbackHandle<LeanStringEvent>` | `LeanRsInterop.Callback.String.Handle` |
 ///
 /// `usize`, `isize` and [`Obj`] name no Lean type, so a safe call cannot
-/// hand Lean a code address or an object of unknown type. Nor do `i8` and
-/// `i16`: Lean's C code takes `Int8` and `Int16` as `uint8_t` and
-/// `uint16_t`, and C widens a signed and an unsigned argument differently.
+/// hand Lean a code address or an object of unknown type.
 ///
 /// The check compares names, not declarations. It assumes the library
 /// gives each name above its meaning from Lean's `Init`, `Lean` and the
@@ -294,6 +292,8 @@ lean_type_constants!(
     u16 => "UInt16",
     u32 => "UInt32",
     u64 => "UInt64",
+    i8 => "Int8",
+    i16 => "Int16",
     i32 => "Int32",
     i64 => "Int64",
     bool => "Bool",
@@ -989,5 +989,6 @@ mod lean_type_tests {
             lean_signature::<(u16, u32), ((), Vec<Vec<u8>>)>(),
             "UInt16 → UInt32 → Prod Unit (Array (Array UInt8))"
         );
+        assert_eq!(lean_signature::<(i8, i16), Vec<i8>>(), "Int8 → Int16 → Array Int8");
     }
 }

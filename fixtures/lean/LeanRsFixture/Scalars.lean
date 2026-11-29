@@ -29,6 +29,31 @@ def u32Add (a b : UInt32) : UInt32 := a + b
 @[export lean_rs_fixture_u64_mul]
 def u64Mul (a b : UInt64) : UInt64 := a * b
 
+/-! ## Fixed-width signed integers (unboxed at the C boundary).
+
+Lean's C code takes and returns `IntN` in the unsigned slot `uintN_t`. -/
+
+/-- The bits of `x` as a `UInt32`. The C compiler may widen the `uint8_t` argument without
+    masking it, so `-1` returns `0xFF` only if the caller zero-extended the argument. -/
+@[export lean_rs_fixture_i8_bits]
+def i8Bits (x : Int8) : UInt32 := x.toUInt8.toUInt32
+
+/-- The bits of `x` as a `UInt32`; `-1` returns `0xFFFF`, as for `i8Bits`. -/
+@[export lean_rs_fixture_i16_bits]
+def i16Bits (x : Int16) : UInt32 := x.toUInt16.toUInt32
+
+@[export lean_rs_fixture_i8_neg]
+def i8Neg (x : Int8) : Int8 := -x
+
+@[export lean_rs_fixture_i16_neg]
+def i16Neg (x : Int16) : Int16 := -x
+
+@[export lean_rs_fixture_i32_neg]
+def i32Neg (x : Int32) : Int32 := -x
+
+@[export lean_rs_fixture_i64_neg]
+def i64Neg (x : Int64) : Int64 := -x
+
 /-! ## `Nat` and `Int` — boxed via `lean_object*`, but small values fit a tagged scalar. -/
 
 @[export lean_rs_fixture_nat_identity]

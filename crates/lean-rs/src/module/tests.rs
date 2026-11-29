@@ -263,6 +263,26 @@ fn typed_export_lookup_calls_a_matching_export_without_unsafe() {
 }
 
 #[test]
+fn typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot() {
+    let capability = checked_fixture(
+        &[],
+        &[
+            ("lean_rs_fixture_i8_bits", "Int8 → UInt32"),
+            ("lean_rs_fixture_i16_neg", "Int16 → Int16"),
+        ],
+    );
+    let i8_bits = capability
+        .exported::<(i8,), u32>("lean_rs_fixture_i8_bits")
+        .expect("recorded type matches");
+    assert_eq!(i8_bits.call(-1).expect("checked call succeeds"), 0xFF);
+    let i16_neg = capability
+        .exported::<(i16,), i16>("lean_rs_fixture_i16_neg")
+        .expect("recorded type matches");
+    assert_eq!(i16_neg.call(i16::MIN).expect("checked call succeeds"), i16::MIN);
+    assert_eq!(i16_neg.call(-300).expect("checked call succeeds"), 300);
+}
+
+#[test]
 fn typed_export_lookup_refuses_a_mismatched_lean_type() {
     let capability = checked_fixture(&[], &[("lean_rs_fixture_u8_identity", "UInt8 → UInt8")]);
     let err = capability

@@ -9,6 +9,24 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+Breaking: the signed integers change their C representation.
+
+### Changed
+
+- `i8`, `i16`, `i32`, `i64` and `isize` cross the C boundary in the unsigned slot of the same width, as Lean's C code
+  declares `Int8`, `Int16`, `Int32`, `Int64` and `ISize`. Their `LeanAbi::CRepr` is now `u8`, `u16`, `u32`, `u64` and
+  `usize`, and the signed types no longer implement `LeanCReprAbi`.
+
+### Added
+
+- `LeanType` for `i8` and `i16`, spelled `Int8` and `Int16`, so `LeanCapability::exported` accepts them.
+
+### Fixed
+
+- A negative `i8` or `i16` argument reached Lean sign-extended. Lean takes these types as `uint8_t` and `uint16_t`, and
+  compiled Lean code may trust the caller to have zero-extended them, so an export that widened its `Int8` argument
+  returned `0xFFFF_FFFF` for -1 on Apple arm64.
+
 ## [0.14.0]
 
 Breaking: the typed export call is safe, and `LeanCapability::from_build_manifest` takes a `LeanBuildManifest`. Rebuild

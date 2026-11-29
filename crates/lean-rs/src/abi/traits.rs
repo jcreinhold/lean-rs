@@ -78,11 +78,6 @@ impl_c_repr_abi! {
     u32 => U32,
     u64 => U64,
     usize => USize,
-    i8 => I8,
-    i16 => I16,
-    i32 => I32,
-    i64 => I64,
-    isize => ISize,
     f64 => F64,
 }
 

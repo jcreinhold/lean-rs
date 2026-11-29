@@ -164,15 +164,15 @@ pub type char::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for f64
 pub type f64::CRepr = f64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i16
-pub type i16::CRepr = i16
+pub type i16::CRepr = u16
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i32
-pub type i32::CRepr = i32
+pub type i32::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i64
-pub type i64::CRepr = i64
+pub type i64::CRepr = u64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i8
-pub type i8::CRepr = i8
+pub type i8::CRepr = u8
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for isize
-pub type isize::CRepr = isize
+pub type isize::CRepr = usize
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanDeclaration<'lean>
 pub type lean_rs::LeanDeclaration<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanExpr<'lean>
@@ -289,16 +289,6 @@ impl lean_rs::abi::traits::LeanCReprAbi for *mut lean_rs_sys::types::lean_object
 pub const *mut lean_rs_sys::types::lean_object::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for f64
 pub const f64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i16
-pub const i16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i32
-pub const i32::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i64
-pub const i64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i8
-pub const i8::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for isize
-pub const isize::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u16
 pub const u16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u32
@@ -1920,15 +1910,15 @@ pub type char::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for f64
 pub type f64::CRepr = f64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i16
-pub type i16::CRepr = i16
+pub type i16::CRepr = u16
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i32
-pub type i32::CRepr = i32
+pub type i32::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i64
-pub type i64::CRepr = i64
+pub type i64::CRepr = u64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i8
-pub type i8::CRepr = i8
+pub type i8::CRepr = u8
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for isize
-pub type isize::CRepr = isize
+pub type isize::CRepr = usize
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanDeclaration<'lean>
 pub type lean_rs::LeanDeclaration<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanExpr<'lean>
@@ -1989,16 +1979,6 @@ impl lean_rs::abi::traits::LeanCReprAbi for *mut lean_rs_sys::types::lean_object
 pub const *mut lean_rs_sys::types::lean_object::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for f64
 pub const f64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i16
-pub const i16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i32
-pub const i32::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i64
-pub const i64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i8
-pub const i8::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for isize
-pub const isize::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u16
 pub const u16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u32
@@ -2016,8 +1996,10 @@ impl lean_rs::LeanType for alloc::string::String
 impl lean_rs::LeanType for bool
 impl lean_rs::LeanType for char
 impl lean_rs::LeanType for f64
+impl lean_rs::LeanType for i16
 impl lean_rs::LeanType for i32
 impl lean_rs::LeanType for i64
+impl lean_rs::LeanType for i8
 impl lean_rs::LeanType for lean_rs::LeanDeclaration<'_>
 impl lean_rs::LeanType for lean_rs::LeanExpr<'_>
 impl lean_rs::LeanType for lean_rs::LeanLevel<'_>
@@ -2797,15 +2779,15 @@ pub type char::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for f64
 pub type f64::CRepr = f64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i16
-pub type i16::CRepr = i16
+pub type i16::CRepr = u16
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i32
-pub type i32::CRepr = i32
+pub type i32::CRepr = u32
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i64
-pub type i64::CRepr = i64
+pub type i64::CRepr = u64
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for i8
-pub type i8::CRepr = i8
+pub type i8::CRepr = u8
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for isize
-pub type isize::CRepr = isize
+pub type isize::CRepr = usize
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanDeclaration<'lean>
 pub type lean_rs::LeanDeclaration<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs::abi::traits::LeanAbi<'lean> for lean_rs::LeanExpr<'lean>
@@ -2866,16 +2848,6 @@ impl lean_rs::abi::traits::LeanCReprAbi for *mut lean_rs_sys::types::lean_object
 pub const *mut lean_rs_sys::types::lean_object::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for f64
 pub const f64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i16
-pub const i16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i32
-pub const i32::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i64
-pub const i64::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for i8
-pub const i8::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
-impl lean_rs::abi::traits::LeanCReprAbi for isize
-pub const isize::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u16
 pub const u16::EXPORT_ABI_REPR: lean_toolchain::loader::LeanExportAbiRepr
 impl lean_rs::abi::traits::LeanCReprAbi for u32
@@ -2896,8 +2868,10 @@ impl lean_rs::LeanType for alloc::string::String
 impl lean_rs::LeanType for bool
 impl lean_rs::LeanType for char
 impl lean_rs::LeanType for f64
+impl lean_rs::LeanType for i16
 impl lean_rs::LeanType for i32
 impl lean_rs::LeanType for i64
+impl lean_rs::LeanType for i8
 impl lean_rs::LeanType for lean_rs::LeanDeclaration<'_>
 impl lean_rs::LeanType for lean_rs::LeanExpr<'_>
 impl lean_rs::LeanType for lean_rs::LeanLevel<'_>
