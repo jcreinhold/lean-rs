@@ -13,8 +13,16 @@ namespace LeanRsInteropConsumer.Callback
 def add (a b : UInt64) : UInt64 :=
   a + b
 
+/-- `add` as an `unsafe` export. Rust has types for its arguments and result, so only the
+    `unsafe` keeps a checked Rust binding from reaching it: the type reader records no type for
+    an `unsafe` export. -/
+@[export lean_rs_interop_consumer_unsafe_add]
+unsafe def unsafeAdd (a b : UInt64) : UInt64 :=
+  a + b
+
 /-! The raw exports below take the registration id and trampoline as two `USize` values, so
-    they are `unsafe`, and only an unchecked Rust binding can call them. -/
+    they are `unsafe`. The type reader records no type for them, so only an unchecked Rust
+    binding can call them. -/
 
 @[export lean_rs_interop_consumer_callback_loop]
 unsafe def callbackLoop (handle trampoline : USize) (total : UInt64) : IO UInt8 :=

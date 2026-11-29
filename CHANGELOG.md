@@ -9,7 +9,8 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
-Breaking: the signed integers change their C representation, and the raw Lean callback helpers are `unsafe`.
+Breaking: the signed integers change their C representation, the raw Lean callback helpers are `unsafe`, and
+`LeanCapability::exported` refuses an `unsafe` Lean export.
 
 ### Changed
 
@@ -25,6 +26,10 @@ Breaking: the signed integers change their C representation, and the raw Lean ca
 - The shims' `Tick.Handle` and `String.Handle` carry a private proof of an opaque `Genuine`, so Lean code can no longer
   build one with the `constructor` tactic or a structure that extends it, which 0.14.0 allowed. Lean erases the proof,
   so the C layout stays two `USize` scalars and Rust code needs no change.
+- The type reader that `CargoLeanCapability` runs records no type for an `unsafe` Lean export, so
+  `LeanCapability::exported` refuses one with `MissingLeanType`, and only `exported_unchecked` binds it. The type of an
+  `unsafe` export does not state all its rules, so a type check cannot make a call to it safe. 0.14.0 let a checked
+  binding reach an `unsafe def` export whose argument and result types have Rust counterparts.
 - Dropping a `LeanProgressCallback` refuses calls that start afterwards, which return `StaleHandle`, and waits for calls
   still running on other threads before it frees the closure. Lean may therefore keep the handle, and the drop can
   block until those calls return.

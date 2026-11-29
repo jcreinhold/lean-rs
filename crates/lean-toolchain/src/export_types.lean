@@ -6,6 +6,9 @@ after Lake builds a capability. It imports the root module, keeps the modules wh
 lies under the library's build directory, which drops dependency packages, and prints one JSON
 array of `{symbol, declaration, lean_type}` rows.
 
+An `unsafe` export gets no row. Its type does not state all the rules a caller must keep, so
+a type check cannot make a call to it safe: Rust reaches it only through an unchecked binding.
+
 A type renders as constants, applications and non-dependent arrows, for example
 `Array (Prod String UInt64) → IO Unit`. Any other form renders as `?(<expr>)`, which no Rust
 type names, so a binding to it fails its type check.
@@ -58,6 +61,7 @@ def main (args : List String) : IO UInt32 := do
     for name in data.constNames do
       let some symbol := getExportNameFor? env name | continue
       let some info := env.find? name | continue
+      if info.isUnsafe then continue
       rows := rows.push <| Json.mkObj [
         ("symbol", toJson symbol.toString),
         ("declaration", toJson name.toString),

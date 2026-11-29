@@ -131,7 +131,7 @@ pub struct LeanCapability<'lean> {
     package: String,
     module: String,
     export_signatures: HashMap<String, LeanExportSignature>,
-    /// Lean type of each `@[export]` symbol, as the build's reader spelled it.
+    /// Lean type of each safe `@[export]` symbol, as the build's reader spelled it.
     export_types: HashMap<String, String>,
 }
 
@@ -461,8 +461,9 @@ impl<'lean> LeanCapability<'lean> {
     /// Look up an export whose recorded Lean type is the one `Args` and `R`
     /// name.
     ///
-    /// The build records each `@[export]` declaration's Lean type in the
-    /// capability manifest. This lookup spells the Lean type of `Args` and
+    /// The build records the Lean type of each `@[export]` declaration in the
+    /// capability manifest, except an `unsafe` one, whose type does not state
+    /// all its rules. This lookup spells the Lean type of `Args` and
     /// `R` through [`LeanType`] and returns a handle only when the two
     /// spellings are equal: `(u64, Vec<String>)` to `LeanIo<()>` binds to
     /// `UInt64 → Array String → IO Unit`. The handle's `call` is safe.
@@ -474,7 +475,7 @@ impl<'lean> LeanCapability<'lean> {
     /// # Errors
     ///
     /// Returns [`LeanCheckedExportError::MissingLeanType`] when the manifest
-    /// records no Lean type for `name`,
+    /// records no Lean type for `name`, as for an `unsafe` export,
     /// [`LeanCheckedExportError::LeanTypeMismatch`] when the recorded type
     /// differs, [`LeanCheckedExportError::SymbolKindMismatch`] when the type
     /// implies a function but the library holds a global or the reverse, and

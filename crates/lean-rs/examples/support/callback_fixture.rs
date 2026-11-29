@@ -100,7 +100,8 @@ impl CallbackImages {
         })
     }
     /// The capability manifest a lean-rs build script would write for the
-    /// consumer, with the Lean type of each export the callers bind.
+    /// consumer, with the Lean type of each export the callers bind. Like the
+    /// type reader, it records no type for an `unsafe` export.
     fn manifest(&self) -> Result<Vec<u8>, serde_json::Error> {
         fn export_type(symbol: &str, declaration: &str, lean_type: &str) -> serde_json::Value {
             serde_json::json!({"symbol": symbol, "declaration": declaration, "lean_type": lean_type})

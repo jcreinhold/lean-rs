@@ -158,11 +158,14 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 - **Typed exports.** `LeanCapability::exported` binds an export only when the Lean type the build recorded is the one
   the Rust signature names and the symbol is the kind that type implies, a function or a global; otherwise the error
-  names both. The build reads each type from Lean after Lake builds the library. Checked by
+  names both. The build reads each type from Lean after Lake builds the library. It records no type for an `unsafe`
+  export, whose type does not state all its rules, so only an unchecked binding reaches one. Checked by
   `typed_export_lookup_calls_a_matching_export_without_unsafe`, `typed_export_lookup_refuses_a_mismatched_lean_type`,
   `typed_export_lookup_requires_a_recorded_lean_type` and `typed_export_lookup_refuses_a_kind_the_type_does_not_imply`
-  in `lean-rs/src/module/tests.rs`, `signatures_match_the_reader_spelling` in `lean-rs/src/module/exported.rs`, and
-  `a_build_writes_the_manifest_for_the_library_lake_names` in `lean-toolchain/src/build_helpers.rs`.
+  in `lean-rs/src/module/tests.rs`, `signatures_match_the_reader_spelling` in `lean-rs/src/module/exported.rs`,
+  `checked_export_refuses_an_unsafe_lean_export` in `lean-rs/tests/callback_registry.rs`,
+  `a_build_writes_the_manifest_for_the_library_lake_names` in `lean-toolchain/src/build_helpers.rs`, and
+  `the_reader_skips_unsafe_exports` in `lean-toolchain/src/export_types.rs`.
 - **Build manifests.** `LeanCapability::from_build_manifest` loads a manifest only when it records this process's Lean
   header digest and the SHA-256 the build saw for every dylib it names, and keeps those libraries loaded for the
   process. Checked by the `build_manifest_check_*` tests in `lean-rs/src/module/tests.rs` and

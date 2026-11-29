@@ -84,7 +84,71 @@ pub(crate) fn rows_from_json(value: &serde_json::Value) -> Result<Vec<LeanExport
 
 #[cfg(test)]
 mod tests {
-    use super::rows_from_json;
+    use super::{READER, rows_from_json};
+
+    /// Runs the reader as Lake runs it, on a module the discovered `lean`
+    /// compiles. The reader keeps the safe export and skips the `unsafe` one,
+    /// whose type does not state all its rules.
+    #[test]
+    fn the_reader_skips_unsafe_exports() -> Result<(), String> {
+        use std::io::Write as _;
+        use std::process::{Command, Stdio};
+
+        let options = crate::DiscoverOptions {
+            allow_lake_env: false,
+            ..crate::DiscoverOptions::default()
+        };
+        let lean = crate::discover_toolchain(&options)
+            .map_err(|error| error.to_string())?
+            .lean_binary
+            .ok_or("the Lean prefix has no bin/lean")?;
+        let dir = crate::test_dir::temp_dir("export-types-reader")?;
+        let source = "@[export probe_safe_add] def safeAdd (a b : UInt64) : UInt64 := a + b\n\
+                      @[export probe_unsafe_add] unsafe def unsafeAdd (a b : UInt64) : UInt64 := a + b\n";
+        std::fs::write(dir.path().join("Probe.lean"), source).map_err(|error| error.to_string())?;
+        let compiled = Command::new(&lean)
+            .args(["-o", "Probe.olean", "Probe.lean"])
+            .current_dir(dir.path())
+            .env_remove("LEAN_PATH")
+            .output()
+            .map_err(|error| error.to_string())?;
+        if !compiled.status.success() {
+            return Err(format!(
+                "lean did not compile the probe: {}",
+                String::from_utf8_lossy(&compiled.stderr)
+            ));
+        }
+        let mut reader = Command::new(&lean)
+            .args(["--stdin", "--run", "-", "Probe"])
+            .arg(dir.path())
+            .env("LEAN_PATH", dir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| error.to_string())?;
+        reader
+            .stdin
+            .take()
+            .ok_or("the reader has no stdin")?
+            .write_all(READER.as_bytes())
+            .map_err(|error| error.to_string())?;
+        let output = reader.wait_with_output().map_err(|error| error.to_string())?;
+        if !output.status.success() {
+            return Err(format!(
+                "the reader failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        let value = serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
+        let rows = rows_from_json(&value)?;
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|row| (row.symbol(), row.declaration.as_str(), row.lean_type()))
+            .collect();
+        assert_eq!(rows, [("probe_safe_add", "safeAdd", "UInt64 → UInt64 → UInt64")]);
+        Ok(())
+    }
 
     #[test]
     fn rows_round_trip_through_json() -> Result<(), String> {

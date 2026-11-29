@@ -376,3 +376,27 @@ fn checked_export_refuses_a_handle_for_another_payload() {
     assert_eq!(expected, "LeanRsInterop.Callback.String.Handle → UInt64 → IO UInt8");
     assert_eq!(recorded, "LeanRsInterop.Callback.Tick.Handle → UInt64 → IO UInt8");
 }
+
+#[test]
+fn checked_export_refuses_an_unsafe_lean_export() {
+    let capability = callback_fixture::capability().expect("admitted callback fixture pair");
+    // Rust has types for `unsafeAdd`'s arguments and result, but the type
+    // reader records no type for an `unsafe` export, so the checked lookup
+    // finds none.
+    let err = capability
+        .exported::<(u64, u64), u64>("lean_rs_interop_consumer_unsafe_add")
+        .expect_err("a checked binding cannot reach an unsafe export");
+    assert!(
+        matches!(
+            &err,
+            LeanCheckedExportError::MissingLeanType { symbol } if symbol == "lean_rs_interop_consumer_unsafe_add"
+        ),
+        "expected a missing Lean type, got {err:?}"
+    );
+    let module = capability.module().expect("consumer root module initializes");
+    // SAFETY: `unsafeAdd` adds two `UInt64` values and has no other rule.
+    let add = unsafe { module.exported_unchecked::<(u64, u64), u64>("lean_rs_interop_consumer_unsafe_add") }
+        .expect("the unsafe export resolves");
+    // SAFETY: as above.
+    assert_eq!(unsafe { add.call(2, 3) }.expect("unsafe add returns"), 5);
+}

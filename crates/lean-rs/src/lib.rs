@@ -27,7 +27,7 @@
 //! ```
 //!
 //! None of these calls needs `unsafe`. The build script records the Lean
-//! type of each `@[export]` declaration in the manifest, and
+//! type of each safe `@[export]` declaration in the manifest, and
 //! [`LeanCapability::exported`] returns a handle only when that type is the
 //! one the Rust signature names, here `UInt64 → UInt64 → UInt64`; otherwise
 //! it returns an error naming both types. [`LeanType`] lists which Rust type

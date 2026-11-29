@@ -323,12 +323,15 @@ impl GateCall<'_> {
         // borrow checker keeps the closure's borrows live. A leaked owner
         // never closes its gate, but then no safe code can reach its id. Lean
         // code built without `unsafe`, `sorry` or added axioms cannot build a
-        // `Handle`, since it has no proof of the shim's opaque `Genuine`. The
-        // only `Handle` Rust builds for a scoped registration comes from a
-        // `LeanProgressScope`, whose owner `scope` always drops, and
-        // `abi_parts` reaches Lean only through an `unsafe` unchecked call,
-        // whose caller must not leak the owner. The closure is `Sync`, so any
-        // thread may call it through a shared reference.
+        // `Handle`, since it has no proof of the shim's opaque `Genuine`, and
+        // cannot call a trampoline with the plain numbers `abi_parts` gives.
+        // The only `Handle` Rust builds for a scoped registration comes from a
+        // `LeanProgressScope`, whose owner `scope` always drops. `unsafe` Lean
+        // code could use those numbers, but Rust reaches it only through an
+        // `unsafe` unchecked call, since the type reader records no type for an
+        // `unsafe` export, and that call's caller must not leak the owner. The
+        // closure is `Sync`, so any thread may call it through a shared
+        // reference.
         let context = unsafe { self.context.0.as_ref() };
         (context.callback)(event)
     }
