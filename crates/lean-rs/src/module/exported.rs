@@ -794,6 +794,11 @@ macro_rules! impl_arity {
             /// expected by this particular export. Callback addresses must come
             /// from a live registration for the exact callback protocol, remain
             /// valid for the invocation, and obey its reentrancy/thread rules.
+            /// If Lean may keep a callback id past this call, a
+            /// [`LeanProgressCallback`](crate::LeanProgressCallback) the id came
+            /// from must be dropped, not leaked, before its closure's borrows
+            /// end: its drop refuses later calls, but a leaked registration
+            /// stays callable.
             /// The runtime thread must be attached and all needed libraries
             /// must remain loaded. The binding's full native return contract
             /// must hold. Matching C slots does not establish these facts.
