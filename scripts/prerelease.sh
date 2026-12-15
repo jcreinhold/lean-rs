@@ -39,7 +39,7 @@ set -euo pipefail
 # The default mirrors `.github/workflows/release.yml::env.LEAN_VERSION_HEAD`.
 # Bumping the supported window requires editing both in lockstep; see
 # the `bump-toolchain` skill.
-DEFAULT_LEAN_VERSION="4.36.0"
+DEFAULT_LEAN_VERSION="4.37.0"
 
 LEAN_VERSION="$DEFAULT_LEAN_VERSION"
 RUN_FUZZ=1

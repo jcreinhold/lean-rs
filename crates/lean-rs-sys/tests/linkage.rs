@@ -127,7 +127,6 @@ fn all_required_symbols_resolve_at_link_time() {
         ),
         (lean_rs_sys::string::lean_string_lt as *const (), "lean_string_lt"),
         (lean_rs_sys::string::lean_string_hash as *const (), "lean_string_hash"),
-        (lean_rs_sys::string::lean_utf8_strlen as *const (), "lean_utf8_strlen"),
         (
             lean_rs_sys::string::lean_utf8_n_strlen as *const (),
             "lean_utf8_n_strlen",

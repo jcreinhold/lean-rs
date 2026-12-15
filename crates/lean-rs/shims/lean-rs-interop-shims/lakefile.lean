@@ -8,8 +8,8 @@ abbrev leanRsLeanOptions : Array LeanOption := #[
 ]
 
 def leanRsBuildDir : FilePath :=
-  if Lean.versionString == "4.36.0" && (get_config? leanRsGeneratedShims) == some "true" then
-    ".lake" / "lean-rs-generated" / "lean-4.36.0"
+  if Lean.versionString == "4.37.0" && (get_config? leanRsGeneratedShims) == some "true" then
+    ".lake" / "lean-rs-generated" / "lean-4.37.0"
   else
     defaultBuildDir
 

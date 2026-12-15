@@ -40,26 +40,14 @@ impl SupportedToolchain {
 ///
 /// Ordered by the first `versions` entry. To change the window, follow
 /// the repository's `bump-toolchain` skill.
-// Since 2026-11-29 the window is one release, **4.36.0**. The SDK worker
-// qualification (`scripts/qualify_metadata.py`), the keyed shim outputs, and
-// the shipped template's worker work only there, so the build refuses the
-// 4.31.0-rc1 to 4.35.0 headers that v0.14.0 listed. 4.30.0 also has no
-// `Plugin` type, which the host shims pass to `Lean.importModules`. Listing
-// more than one release again needs every release keyed and per-release
-// qualifier pins first.
-//
-// Earlier drops: 4.27.0–4.29.1 (2026-07-28), whose `libleanshared` does not
-// export the private `collectAndGet` symbol that the host shims reference
-// through `Lean.collectAxioms`; 4.26.0 (2026-07-19), where the shims failed
-// to build; and ≤ 4.25.x, whose refcount divergence crashes inside
-// `lean_dec_ref_cold`.
+// The worker qualifier pins the tools for one release. Only that release
+// gets keyed shim outputs, which the shipped template's worker requires.
 pub const SUPPORTED_TOOLCHAINS: &[SupportedToolchain] = &[
-    // 4.36.0 has a new header digest. Constructor limits use inclusive
-    // bounds with the same valid ranges. Layouts measured on Apple Silicon
-    // match 4.35.0; the audited raw symbol set excludes both removed exports.
+    // Compared with 4.36.0, 4.37.0 removes lean_utf8_strlen. The mirrored
+    // layouts and inline reference-count operations are unchanged.
     SupportedToolchain {
-        versions: &["4.36.0"],
-        header_digest: "dbccdab3a0036f41494f22762adce633875e34cf8f6f7cfa2186175b0e964aa4",
+        versions: &["4.37.0"],
+        header_digest: "f996ee1ef856c03e969ecf9563c4012c565e322df61f3636d3e58bdb1ae18cd5",
         missing_symbols: &[],
     },
 ];

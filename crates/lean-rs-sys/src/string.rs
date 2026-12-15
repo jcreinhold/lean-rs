@@ -8,7 +8,6 @@ use crate::repr::LeanStringObjectRepr;
 use crate::types::{b_lean_obj_arg, lean_obj_arg, lean_obj_res, lean_object};
 
 unsafe extern "C" {
-    pub fn lean_utf8_strlen(s: *const c_char) -> usize;
     pub fn lean_utf8_n_strlen(s: *const c_char, n: usize) -> usize;
 
     pub fn lean_mk_string(s: *const c_char) -> lean_obj_res;

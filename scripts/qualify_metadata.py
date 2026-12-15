@@ -1,4 +1,4 @@
-"""Qualify the ordinary Lean 4.36 worker fixtures and run workspace tests on their shims."""
+"""Qualify the ordinary Lean 4.37 worker fixtures and run workspace tests on their shims."""
 
 import argparse
 import fcntl
@@ -391,11 +391,11 @@ ORDINARY_GRANT_EVENTS = frozenset(
     event for *_, event in ORDINARY_AUDITED_TESTS if event != IMPORT_GRANT
 )
 MAX_FIXTURE_WORKER_BYTES = 256 * 1024**2
-GENERATED_OUTPUT_KEY = "lean-4.36.0"
+GENERATED_OUTPUT_KEY = "lean-4.37.0"
 DARWIN_ARM64_PINS = {
-    "lean": "a4c5d3dfc1672faf014e59bd17724035259ff0d22a4ffbdf5a75e142f564817e",
-    "lake": "a0e516de0ba03a26cb90c80f06666022ef9de3f0943f8b26e9b902d229b43ebe",
-    "runtime": "9fa4e429820684b59ff37740ca77744a2cd6de70e6e963ef0904760c6921aed5",
+    "lean": "c7da4c1b7adf0834e19aff92bf06da80172405a93f54964b4abbe820366a96de",
+    "lake": "a623e36bff59ad0b3df78fbce7bb282176e91fd0d6df6de75b8dd4b83caf9d3c",
+    "runtime": "fe84f7064a3cf448799831862331113c0b14e19dfd2411315a81159dd8cace0d",
     "runtime_name": "libleanshared.dylib",
     "nextest_runner_variable": "CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER",
     "nextest_runner": "/usr/bin/env -u DYLD_FALLBACK_LIBRARY_PATH -u DYLD_LIBRARY_PATH",
@@ -405,9 +405,9 @@ LINUX_X86_64_NEXTEST_RUNNER = {
     "nextest_runner": "/usr/bin/env -u LD_LIBRARY_PATH",
 }
 LINUX_X86_64_PINS = {
-    "lean": "db7f559d05795e7af52e42bc966c90240a39dcb9712161c54c97afa546e20c00",
-    "lake": "42678ccbc2605e2f892540dc7236e009fdd1224e823d104dfd72725d2f1a52d2",
-    "runtime": "e2c403b411497bbc325d0a26bf57ba0132271750bf6d84e32cd61a9db4777252",
+    "lean": "d42bdbe506509e88ecadfef183c0df6f55ddb4dd0c7a9933cb224000c0688490",
+    "lake": "2242a9c340f63af2aab8b8475030e2fcffaa3f24a46ce6851747a797e9e6b429",
+    "runtime": "e1ebdb237caa48af345e587f0856109a61e817d2bac4c34cc5e07b54de35d59e",
     "runtime_name": "libleanshared.so",
     **LINUX_X86_64_NEXTEST_RUNNER,
 }
@@ -851,7 +851,7 @@ def prepare_shim_package(release, reference=None):
     manifest = Path(subprocess.check_output([TARGET / "debug/prepare", root, "--shim-package"],
                                             cwd=APP, env=env, text=True).strip())
     # The SDK writes the shim manifest beside the library Lake built.
-    directory = host / "shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.36.0/lib"
+    directory = host / "shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib"
     require(manifest.parent == root / directory and manifest.resolve(strict=True) == manifest,
             "prepare built a different host package")
     actual = json.loads(manifest.read_bytes())
@@ -1007,7 +1007,7 @@ def workspace_tests(expression):
 def shim_descriptor(shim_manifest):
     bundle = shim_package_root() / "crates/lean-rs-host/shims"
     host, interop = bundle / "lean-rs-host-shims", bundle / "lean-rs-interop-shims"
-    output = Path(".lake/lean-rs-generated/lean-4.36.0")
+    output = Path(".lake/lean-rs-generated/lean-4.37.0")
     manifest = shim_manifest.resolve(strict=True)
     require(
         manifest == shim_manifest

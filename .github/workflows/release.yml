@@ -39,7 +39,7 @@ env:
   # The one supported Lean release. The publish job runs once against it.
   # Bumping the window: update this AND the matrix in `verify` AND
   # `crates/lean-rs-abi/src/supported.rs`. See the `bump-toolchain` skill.
-  LEAN_VERSION_HEAD: "4.36.0"
+  LEAN_VERSION_HEAD: "4.37.0"
 
 jobs:
   verify:
@@ -52,7 +52,7 @@ jobs:
         # supported OSes (2 cells), which covers the whole window. The
         # SUPPORTED_TOOLCHAINS table is the source of truth for the window.
         os: [ubuntu-latest, macos-latest]
-        lean_version: ["4.36.0"]
+        lean_version: ["4.37.0"]
     steps:
       - uses: actions/checkout@v6
 

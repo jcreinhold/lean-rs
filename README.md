@@ -19,10 +19,10 @@ The parent process depends on `lean-rs-worker-parent`, which does not link Lean:
 
 ```toml
 [dependencies]
-lean-rs-worker-parent = "0.15"
+lean-rs-worker-parent = "0.16"
 ```
 
-The worker is a separate binary that links Lean. Its crate depends on `lean-rs-worker-child = "0.15"`, and its `main` is
+The worker is a separate binary that links Lean. Its crate depends on `lean-rs-worker-child = "0.16"`, and its `main` is
 one call:
 
 ```rust
@@ -74,22 +74,18 @@ All published crates share one version.
 
 | Setting | Supported |
 | --- | --- |
-| Lean | 4.36.0 |
+| Lean | 4.37.0 |
 | Rust | Stable, 1.94 or later |
 | Platforms | `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin` |
 
 A Lean release not in the list is unsupported even if it builds. The build checks the active `lean.h` against
-[`SUPPORTED_TOOLCHAINS`](crates/lean-rs-abi/src/supported.rs), which lists one header, and 4.36.0 exports all 91 symbols
+[`SUPPORTED_TOOLCHAINS`](crates/lean-rs-abi/src/supported.rs), which lists one header, and 4.37.0 exports all 90 symbols
 lean-rs requires.
 
-Since 0.15.0 the window is one release. Three parts of lean-rs work only on 4.36.0: the SDK worker qualification, which
-pins the Lean binaries that the worker tests run on; the keyed shim outputs, which build the host shims into a
-directory named for the release; and the worker in the shipped-crate template. So the build refuses the 4.31.0-rc1 to
-4.35.0 headers that 0.14.0 listed. 4.30.0 also lacks the `Plugin` type that the host shims pass to `importModules`.
-Releases 4.27.0 to 4.29.1 do not export the `collectAndGet` symbol that the shims reach through `Lean.collectAxioms`;
-4.26 fails to build the shims; 4.25 and earlier crash in `lean_dec_ref_cold`.
+The window holds one release. The SDK worker tests pin its binaries, the shims build into a directory named for
+that release, and the shipped template's worker requires those shims.
 
-Pushes, pull requests and release builds test 4.36.0, the whole window, on `ubuntu-latest` and `macos-latest`.
+Pushes, pull requests and release builds test 4.37.0, the whole window, on `ubuntu-latest` and `macos-latest`.
 
 ## License
 

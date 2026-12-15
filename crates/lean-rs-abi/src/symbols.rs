@@ -41,7 +41,6 @@ pub const REQUIRED_SYMBOLS: &[&str] = &[
     "lean_string_eq_cold",
     "lean_string_lt",
     "lean_string_hash",
-    "lean_utf8_strlen",
     "lean_utf8_n_strlen",
     // Nat bignum dispatch
     "lean_nat_big_div_exact",

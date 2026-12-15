@@ -121,7 +121,7 @@ fn runtime_image_names() -> (&'static str, &'static str, &'static str) {
 
 pub const MODULE: &str = "LeanRsInteropConsumer.Callback";
 
-pub const GENERATED_OUTPUT_KEY: &str = "lean-4.36.0";
+pub const GENERATED_OUTPUT_KEY: &str = "lean-4.37.0";
 type R<T> = io::Result<T>;
 fn err(s: impl Into<String>) -> io::Error {
     io::Error::other(s.into())

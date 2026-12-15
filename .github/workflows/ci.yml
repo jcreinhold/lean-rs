@@ -72,7 +72,7 @@ jobs:
         os: [ubuntu-latest, macos-latest]
         lean_version: >-
           ${{ fromJSON(inputs.full_matrix &&
-            '["4.36.0"]' || '["4.36.0"]') }}
+            '["4.37.0"]' || '["4.37.0"]') }}
     steps:
       - uses: actions/checkout@v6
 
@@ -97,7 +97,7 @@ jobs:
           tool: cargo-nextest,cargo-public-api@0.52.0
 
       - name: Set up workflow linters
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: |
           if ! command -v shellcheck >/dev/null; then
             sudo apt-get update
@@ -159,13 +159,13 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       - name: Lint workflows and their shell scripts
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: |
           actionlint
           shellcheck scripts/lean-release-prefix.sh scripts/publish-workspace.sh scripts/trybuild-linked-fixture-rustc.sh
 
       - name: Ask Lake, never read its files
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         # Lake decides what to build, where outputs live and whether they are current, so no file here reads
         # Lake's files or builds their paths. The search skips Markdown, Lean sources (lakefiles set Lake's own
         # layout), committed lake-manifest.json files, .gitignore files and comment lines. Every other exception
@@ -270,11 +270,11 @@ jobs:
       # leaves the tree dirty and makes `cargo package` (no `--allow-dirty`)
       # fail; the head cell's repin is a no-op, so its tree stays clean.
       - name: Package tarball docs.rs simulation
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: python3 scripts/check_package_docsrs.py
 
       - name: Install Rust nightly (for cargo-public-api)
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         # Pinned date: the public-API diff renders nightly rustdoc, and the
         # auto-derived `StructuralPartialEq` bound on generic types changes
         # across nightlies. The baselines below are generated with this exact
@@ -284,7 +284,7 @@ jobs:
         run: rustup toolchain install nightly-2026-06-18 --profile minimal
 
       - name: Public-API diff vs committed baselines
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.36.0'
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: |
           set -euo pipefail
           fail=0

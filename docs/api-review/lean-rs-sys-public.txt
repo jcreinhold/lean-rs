@@ -214,7 +214,6 @@ pub unsafe c fn lean_rs_sys::string::lean_string_utf8_next(lean_rs_sys::types::b
 pub unsafe c fn lean_rs_sys::string::lean_string_utf8_prev(lean_rs_sys::types::b_lean_obj_arg, lean_rs_sys::types::b_lean_obj_arg) -> lean_rs_sys::types::lean_obj_res
 pub unsafe c fn lean_rs_sys::string::lean_string_utf8_set(lean_rs_sys::types::lean_obj_arg, lean_rs_sys::types::b_lean_obj_arg, u32) -> lean_rs_sys::types::lean_obj_res
 pub unsafe c fn lean_rs_sys::string::lean_utf8_n_strlen(*const core::ffi::primitives::c_char, usize) -> usize
-pub unsafe c fn lean_rs_sys::string::lean_utf8_strlen(*const core::ffi::primitives::c_char) -> usize
 pub mod lean_rs_sys::supported
 pub use lean_rs_sys::supported::<<lean_rs_abi::supported::*>>
 pub mod lean_rs_sys::types

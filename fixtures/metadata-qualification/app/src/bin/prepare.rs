@@ -327,7 +327,7 @@ fn prepare_broken_import(
             "lean-good"
         });
         fs::DirBuilder::new().mode(0o700).create(&project)?;
-        fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+        fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
         fs::write(
             project.join("lakefile.lean"),
             if broken_shared {
@@ -399,7 +399,7 @@ fn prepare_broken_import(
         project.join("lakefile.lean"),
         format!("import Lake\nopen Lake DSL\npackage {package}\nlean_lib Demo\n"),
     )?;
-    fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+    fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
     fs::write(project.join("Demo.lean"), umbrella)?;
     // Keep the real build outcome and stream Lean's diagnostic without a log.
     let build = |target: &str| {
@@ -462,7 +462,7 @@ fn build_transitive_fixture(project: &Path, sysroot: &Path) -> Result<(), Box<dy
     let dep = project.join(".lake/packages/dep");
     fs::create_dir_all(dep.join("Dep"))?;
     for root in [project, &dep] {
-        fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.36.0\n")?;
+        fs::write(root.join("lean-toolchain"), "leanprover/lean4:v4.37.0\n")?;
     }
     fs::write(
         dep.join("lakefile.lean"),

@@ -2,8 +2,8 @@ import Lake
 open System Lake DSL
 
 def workerBuildDir : FilePath :=
-  if Lean.versionString == "4.36.0" then
-    ".lake" / "lean-rs-generated" / "lean-4.36.0"
+  if Lean.versionString == "4.37.0" then
+    ".lake" / "lean-rs-generated" / "lean-4.37.0"
   else
     defaultBuildDir
 

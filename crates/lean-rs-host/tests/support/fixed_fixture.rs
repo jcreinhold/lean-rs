@@ -154,7 +154,7 @@ fn ordinary_fixture() -> Option<&'static OrdinaryFixture> {
             let workspace = package.join("crates/lean-rs-host/shims");
             let host = workspace.join("lean-rs-host-shims");
             let interop = workspace.join("lean-rs-interop-shims");
-            let generated = ".lake/lean-rs-generated/lean-4.36.0";
+            let generated = ".lake/lean-rs-generated/lean-4.37.0";
             let host_build = host.join(generated);
             let interop_build = interop.join(generated);
             assert_eq!(

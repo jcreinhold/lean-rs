@@ -67,7 +67,7 @@ class MetadataQualificationTest(unittest.TestCase):
     def test_reads_only_the_installed_repository_pin(self):
         sdk = self.target / "sdk"
         sdk.mkdir(exist_ok=True)
-        (sdk / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n")
+        (sdk / "lean-toolchain").write_text("leanprover/lean4:v4.37.0\n")
         elan = self.target / "elan"
         release = elan / "toolchains/selected-release"
         release.mkdir(parents=True)
@@ -94,8 +94,8 @@ class MetadataQualificationTest(unittest.TestCase):
             self.assertEqual(
                 [call.args[0] for call in resolve.call_args_list],
                 [
-                    ["elan", "run", "leanprover/lean4:v4.36.0", "elan", "which", "lean"],
-                    [sdk / "scripts/lean-release-prefix.sh", "4.36.0"],
+                    ["elan", "run", "leanprover/lean4:v4.37.0", "elan", "which", "lean"],
+                    [sdk / "scripts/lean-release-prefix.sh", "4.37.0"],
                 ],
             )
             with (
@@ -186,7 +186,7 @@ class MetadataQualificationTest(unittest.TestCase):
 
     def mock_private_package(self):
         root = qualification.shim_package_root()
-        manifest = root / "crates/lean-rs-host/shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.36.0/lib/host.json"
+        manifest = root / "crates/lean-rs-host/shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib/host.json"
 
         def prepare(_release):
             root.mkdir(mode=0o700)
@@ -1127,15 +1127,15 @@ class MetadataQualificationTest(unittest.TestCase):
         pins = qualification.verified_platform("Linux", "x86_64")
         self.assertEqual(
             pins["lean"],
-            "db7f559d05795e7af52e42bc966c90240a39dcb9712161c54c97afa546e20c00",
+            "d42bdbe506509e88ecadfef183c0df6f55ddb4dd0c7a9933cb224000c0688490",
         )
         self.assertEqual(
             pins["lake"],
-            "42678ccbc2605e2f892540dc7236e009fdd1224e823d104dfd72725d2f1a52d2",
+            "2242a9c340f63af2aab8b8475030e2fcffaa3f24a46ce6851747a797e9e6b429",
         )
         self.assertEqual(
             pins["runtime"],
-            "e2c403b411497bbc325d0a26bf57ba0132271750bf6d84e32cd61a9db4777252",
+            "e1ebdb237caa48af345e587f0856109a61e817d2bac4c34cc5e07b54de35d59e",
         )
         self.assertEqual(pins["runtime_name"], "libleanshared.so")
         self.assertEqual(pins["nextest_runner"], "/usr/bin/env -u LD_LIBRARY_PATH")

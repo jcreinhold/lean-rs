@@ -50,8 +50,8 @@ const GENERATED_SHIMS_OPTION: &str = "leanRsGeneratedShims";
 
 /// The versioned output directory the lean-rs shim packages use with one exact Lean sysroot.
 ///
-/// Under Lean 4.36.0 the shim packages build into a directory named
-/// `lean-4.36.0`, the key [`CargoLeanCapability::generated_output_key`]
+/// Under Lean 4.37.0 the shim packages build into a directory named
+/// `lean-4.37.0`, the key [`CargoLeanCapability::generated_output_key`]
 /// takes. Under earlier releases they use Lake's default, and this returns
 /// `None`. It checks the exact version and the installed header's digest,
 /// and runs neither Lean nor Lake.
@@ -82,7 +82,7 @@ pub fn generated_output_key_for_sysroot(sysroot: &Path) -> Result<Option<&'stati
             supported_window: supported_window(),
         });
     }
-    Ok((info.version == "4.36.0").then_some("lean-4.36.0"))
+    Ok((info.version == "4.37.0").then_some("lean-4.37.0"))
 }
 
 /// Current JSON schema version for `CargoLeanCapability` artifact manifests.
@@ -249,7 +249,7 @@ impl CargoLeanCapability {
         self
     }
 
-    /// Mark the library as lean-rs shim output for one versioned directory, such as `lean-4.36.0`.
+    /// Mark the library as lean-rs shim output for one versioned directory, such as `lean-4.37.0`.
     ///
     /// The key is one lowercase ASCII path component; see
     /// [`generated_output_key_for_sysroot`]. With a key, each Lake command
@@ -1283,7 +1283,7 @@ mod tests {
             .ancestors()
             .nth(3)
             .ok_or("the build-selected header has no sysroot")?;
-        let expected = (crate::LEAN_VERSION == "4.36.0").then_some("lean-4.36.0");
+        let expected = (crate::LEAN_VERSION == "4.37.0").then_some("lean-4.37.0");
         assert_eq!(generated_output_key_for_sysroot(sysroot).map_err(text)?, expected);
         Ok(())
     }
@@ -1591,7 +1591,7 @@ mod tests {
     fn a_keyed_build_has_lake_read_its_lakefiles_again_once() -> TestResult {
         let (_dir, root, _) = fake_project("keyed")?;
         let default = root.join("out/lib/libdemo_KeyedCapability.dylib");
-        let keyed = root.join("out/lean-4.36.0/lib/libdemo_KeyedCapability.dylib");
+        let keyed = root.join("out/lean-4.37.0/lib/libdemo_KeyedCapability.dylib");
         for path in [&default, &keyed] {
             write(path, "")?;
         }
@@ -1612,7 +1612,7 @@ mod tests {
         });
         let capability = CargoLeanCapability::new(&root, "KeyedCapability")
             .package("demo")
-            .generated_output_key("lean-4.36.0");
+            .generated_output_key("lean-4.37.0");
         assert_eq!(capability.probe_ready_with(&mut lake).map_err(text)?, None);
         let built = capability
             .clone()
@@ -1632,7 +1632,7 @@ mod tests {
                 "-R -KleanRsGeneratedShims=true query LeanRsInterop:shared",
                 &format!(
                     "-KleanRsGeneratedShims=true env lean --stdin --run - KeyedCapability {}",
-                    root.join("out/lean-4.36.0/lib").display()
+                    root.join("out/lean-4.37.0/lib").display()
                 ),
                 "-KleanRsGeneratedShims=true --no-build query KeyedCapability:shared",
                 "-KleanRsGeneratedShims=true --no-build query LeanRsInterop:shared",
@@ -1646,7 +1646,7 @@ mod tests {
         let (_dir, root, _) = fake_project("aliased")?;
         let real = root.join("elsewhere/libdemo_AliasedCapability.dylib");
         write(&real, "")?;
-        let slot = root.join("out/lean-4.36.0/lib");
+        let slot = root.join("out/lean-4.37.0/lib");
         fs::create_dir_all(&slot).map_err(text)?;
         let symlink = slot.join("libsymlink.dylib");
         std::os::unix::fs::symlink(&real, &symlink).map_err(text)?;
@@ -1656,7 +1656,7 @@ mod tests {
             let mut lake = lake_knowing(vec![("AliasedCapability", library.clone())], false);
             let result = CargoLeanCapability::new(&root, "AliasedCapability")
                 .package("demo")
-                .generated_output_key("lean-4.36.0")
+                .generated_output_key("lean-4.37.0")
                 .build_with_runner(&mut lake, CargoMetadata::Suppress);
             assert!(
                 matches!(result, Err(LinkDiagnostics::LakeOutputUnresolved { .. })),

@@ -7,7 +7,17 @@ inside `pub(crate)` modules are not part of the public API and are excluded from
 The README's [version matrix](README.md#version-matrix) lists the Lean releases, Rust version and platforms that the
 current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes how to cut a release.
 
-## [Unreleased]
+## [0.16.0]
+
+### Changed
+
+- lean-rs now requires Lean 4.37.0. It drops 4.36.0 because the worker tests pin one release's binaries and the
+  shipped worker needs the matching versioned shims.
+
+### Removed
+
+- Lean 4.37.0 no longer exports `lean_utf8_strlen`, so `lean-rs-sys` drops the binding. Use `lean_utf8_n_strlen`
+  with the UTF-8 byte count, excluding the trailing NUL.
 
 ### Fixed
 

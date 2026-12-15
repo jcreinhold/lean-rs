@@ -247,7 +247,7 @@ def main():
     dep = bundle / "lean-rs-interop-shims"
     host = bundle / "lean-rs-host-shims"
     key = rec["generated_output_key"]
-    assert key == "lean-4.36.0"
+    assert key == "lean-4.37.0"
     out = lambda p: p / ".lake/lean-rs-generated" / key / "lib"
     image = lambda p, name: out(p) / native_name(name)
     di = image(dep, "lean__rs__interop__shims_LeanRsInterop")
@@ -360,10 +360,10 @@ def main():
         assert (
             (scalar and manifest == "consumer" and v["build_toolchain"] is None)
             or v["build_toolchain"]["sysroot"] == str(release)
-        ) and v["toolchain_fingerprint"]["lean_version"] == "4.36.0"
+        ) and v["toolchain_fingerprint"]["lean_version"] == "4.37.0"
         assert (
             v["toolchain_fingerprint"]["header_sha256"]
-            == "dbccdab3a0036f41494f22762adce633875e34cf8f6f7cfa2186175b0e964aa4"
+            == "f996ee1ef856c03e969ecf9563c4012c565e322df61f3636d3e58bdb1ae18cd5"
         )
     project_symbols = ["initialize_" + stem]
     if interop:
@@ -436,7 +436,7 @@ def main():
             / "lakefile.lean": "import Lake\nopen Lake DSL\npackage dep\nlean_lib Dep\n",
             user_dep / "Dep/Hello.lean": "def Dep.hello : Nat := 41\n",
             **{
-                root / "lean-toolchain": "leanprover/lean4:v4.36.0\n"
+                root / "lean-toolchain": "leanprover/lean4:v4.37.0\n"
                 for root in (project, user_dep)
             },
         }
@@ -462,7 +462,7 @@ def main():
         for name, value in {
             "lakefile.lean": lakefile,
             "Good.lean": "def goodValue : Nat := 41\n",
-            "lean-toolchain": "leanprover/lean4:v4.36.0\n",
+            "lean-toolchain": "leanprover/lean4:v4.37.0\n",
         }.items():
             assert (project / name).read_text() == value
             pin_content(project / name)
@@ -521,7 +521,7 @@ def main():
         pin(f)
     assert (
         filepins[str(release / "include/lean/lean.h")][2]
-        == "dbccdab3a0036f41494f22762adce633875e34cf8f6f7cfa2186175b0e964aa4"
+        == "f996ee1ef856c03e969ecf9563c4012c565e322df61f3636d3e58bdb1ae18cd5"
     )
     for r in [
         project_oleans,
