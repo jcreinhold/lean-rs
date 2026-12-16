@@ -42,6 +42,7 @@ esac
 order=(
 	lean-rs-abi
 	lean-rs-sys
+	lean-rs-host-contract
 	lean-toolchain
 	lean-rs
 	lean-rs-host

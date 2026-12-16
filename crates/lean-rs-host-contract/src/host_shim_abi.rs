@@ -1,9 +1,9 @@
 //! Source-owned host shim ABI metadata, with no Lean runtime linkage or I/O.
 //!
-//! One declaration table drives both real typed host bindings and this closed
+//! The host builder and the worker use this table and its closed
 //! ABI-only projection. All-row parity tests in lean-rs-host check it against
 //! LeanArgs/DecodeCallResult, independently of these marker implementations.
-use crate::LeanExportSignature;
+use lean_rs_abi::signature::LeanExportSignature;
 use sha2::{Digest as _, Sha256};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -217,7 +217,7 @@ pub fn expected_checked_bindings() -> BTreeMap<String, String> {
 
 mod projected {
     use super::{BTreeMap, LeanExportSignature};
-    use crate::{
+    use lean_rs_abi::signature::{
         LeanExportAbiRepr as Repr, LeanExportArgAbi, LeanExportOwnership as Ownership,
         LeanExportResultConvention as Convention, LeanExportReturnAbi,
     };

@@ -24,6 +24,7 @@ rust-version.workspace = true
 version.workspace = true
 
 [dependencies]
+lean-rs-host-contract = { workspace = true }
 lean-rs = { workspace = true }
 lean-rs-host = { workspace = true }
 lean-rs-worker-protocol = { workspace = true }

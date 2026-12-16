@@ -12,6 +12,8 @@
 #![forbid(unsafe_code)]
 
 pub mod consts;
+#[cfg(feature = "signatures")]
+pub mod signature;
 pub mod supported;
 
 mod symbols;

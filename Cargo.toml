@@ -13,6 +13,7 @@ version = "0.16.0"
 [workspace.dependencies]
 lean-rs = { path = "crates/lean-rs", version = "0.16.0" }
 lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.16.0" }
+lean-rs-host-contract = { path = "crates/lean-rs-host-contract", version = "0.16.0" }
 lean-rs-host = { path = "crates/lean-rs-host", version = "0.16.0" }
 lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.16.0" }
 lean-rs-worker-parent = { path = "crates/lean-rs-worker-parent", version = "0.16.0" }

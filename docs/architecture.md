@@ -30,19 +30,24 @@ supported Lean releases are in the [version matrix](../README.md#version-matrix)
 
 | Crate | Owns | Never holds |
 | --- | --- | --- |
-| `lean-rs-abi` | The supported window, the required symbols, `lean.h` layout constants | A build script, an `extern`, a link directive, a probe of an installed toolchain |
+| `lean-rs-abi` | The supported window, the required symbols, `lean.h` layouts and static signature types | A build script, an `extern`, a link directive, a probe of an installed toolchain |
 | `lean-toolchain` | Finding a toolchain and its identity; asking Lake and reading its answers; artifact manifests, with each export's Lean type; link diagnostics; process groups; source packages | Lake's files or output layout; locks between processes, except one per source-package cache entry |
 | `lean-rs-sys` | Raw `lean_*` declarations, inline mirrors of `lean.h`, the header check and link directives | Safe wrappers; public layout fields |
 | `lean-rs` | Runtime and thread handles, object ownership, ABI conversion, typed handles for names, levels, expressions and declarations, loading and initializers, checked exports, callbacks, errors, the bridge to the host shims | Lean semantics; what a caller's exports mean |
+| `lean-rs-host-contract` | Fixed shim signatures, receipt fingerprints, shim directory selection and limits | A Lean link or discovery |
 | `lean-rs-host` | Imports, sessions, elaboration, kernel checks, declaration and module queries, bounded `MetaM`, and the Lean shim packages behind them | `unsafe` code, which the crate forbids; scheduling; process policy |
 | `lean-rs-worker-protocol` | Framed parent and child messages, their owned types and the environment names both sides read | A Lean link |
 | `lean-rs-worker-parent` | Spawning children, deadlines, restarts, cleanup, worker sessions and parent-side diagnostics | A Lean link; how many workers a caller runs or when it retries |
 | `lean-rs-worker-child` | The Lean-linked child: its serial request loop, session pool, module cache and exit on parent death | Restart decisions, which the parent makes |
 
-Dependencies run one way. `lean-toolchain` and `lean-rs-sys` build on `lean-rs-abi`; `lean-rs` on `lean-rs-sys` and
-`lean-toolchain`; `lean-rs-host` on `lean-rs`; the protocol on `lean-toolchain`; the parent on the protocol; the child
-on the host and the protocol. Only `lean-rs-sys` and the crates that build on it link `libleanshared`, so the protocol
-and the parent build and run without Lean. The `profiling` member and the fuzz package are not published.
+The direct graph contains `lean-rs`, `lean-rs-sys`, `lean-toolchain` and `lean-rs-abi`. Only the raw bindings declare
+the Lean link. The optional `signatures` feature on `lean-rs-abi` provides the same manifest vocabulary to the toolchain
+and the host contract without a cycle. The host, protocol and child use the contract directly. The protocol and parent
+remain link-free.
+
+The default `host-compat` feature on `lean-toolchain` preserves the 0.16 imports for the shim table, request limits and
+output directory selector. The host explicitly requires callback support. Other build scripts can skip its discovery
+with `interop(false)`. Checked by `interop_selection_controls_both_build_and_probe`.
 
 Put new code in the lowest crate that owns its inputs. When one Lake command answers the question, ask Lake. A crate
 never names a caller.
@@ -241,7 +246,7 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `lean-rs-host/tests/interop_shims_parity.rs`.
 - **The shims own their contract.** The required host-shim bindings are complete and generated from the shim sources,
   and the bundled manifest carries them. Checked by `required_contract_is_complete_and_source_owned` in
-  `lean-toolchain/src/host_shim_abi.rs`, and `generated_signature_table_matches_packaged_shim_exports` and
+  `lean-rs-host-contract/src/host_shim_abi.rs`, and `generated_signature_table_matches_packaged_shim_exports` and
   `bundled_shim_manifest_contains_generated_signatures` in `lean-rs-host/src/host/shim_bindings.rs`.
 
 ### Errors

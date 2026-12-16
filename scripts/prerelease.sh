@@ -618,7 +618,7 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 		fi
 
 		local fail=0
-		for crate in lean-rs-sys lean-toolchain lean-rs lean-rs-host \
+		for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs lean-rs-host \
 			lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
 			local baseline="$REPO_ROOT/docs/api-review/${crate}-public.txt"
 			if [[ ! -f "$baseline" ]]; then

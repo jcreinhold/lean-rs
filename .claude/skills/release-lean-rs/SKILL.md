@@ -5,7 +5,7 @@ description: Prepare or cut a lean-rs release, covering the version, CHANGELOG, 
 
 # Release lean-rs
 
-`.github/workflows/release.yml` publishes all eight crates when a `v<semver>` tag is pushed. It tests the supported Lean
+`.github/workflows/release.yml` publishes all nine crates when a `v<semver>` tag is pushed. It tests the supported Lean
 release on Ubuntu and macOS, diffs the public API, packages and publishes the crates in dependency order, and creates a
 GitHub Release from the matching `## [<version>]` section of `CHANGELOG.md`. The window holds one release, so this tests
 all of it; if the window grows again, a release that claims it also needs a CI run started with `full_matrix: true`.
@@ -32,7 +32,7 @@ gate results, and get explicit human confirmation before you push a release tag.
 4. Set `[workspace.package].version` and the workspace dependency versions in `Cargo.toml` to `X.Y.Z`. A minor bump also
    changes the `"0.Y"` dependency lines in `README.md` and the crate READMEs.
 5. Regenerate the public-API files an intended change moved, as `AGENTS.md` describes. `release.yml` diffs the same
-   seven files.
+   eight files.
 6. Merge after the required checks pass.
 
 The `CARGO_REGISTRY_TOKEN` Actions secret holds a scoped crates.io publish token. Keep credential setup out of release
@@ -68,7 +68,7 @@ candidate, not on each SDK change.
 ## Dry run
 
 Start the Release workflow by hand with `dry_run: true`, the default. It runs the checks, the API diff and
-`scripts/publish-workspace.sh --dry-run`, which builds all eight tarballs against a temporary registry; sibling crates
+`scripts/publish-workspace.sh --dry-run`, which builds all nine tarballs against a temporary registry; sibling crates
 need not be published, but outside dependencies must resolve. It uploads nothing and creates no GitHub Release. A run
 started by hand can never upload, so a live release needs the tag.
 

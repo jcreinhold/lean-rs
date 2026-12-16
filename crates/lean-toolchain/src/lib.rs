@@ -26,9 +26,10 @@ mod diagnostics;
 mod discover;
 mod export_types;
 mod fingerprint;
-pub mod host_shim_abi;
+// Keep the 0.16 paths for applications that have not migrated their imports.
+#[cfg(feature = "host-compat")]
+pub use lean_rs_host_contract::{host_shim_abi, host_shim_exports};
 mod lake;
-mod limits;
 mod loader;
 pub mod manifest_validation;
 #[cfg(unix)]
@@ -37,9 +38,11 @@ mod source_package;
 #[cfg(test)]
 mod test_dir;
 
+#[cfg(feature = "host-compat")]
+pub use build_helpers::generated_output_key_for_sysroot;
 pub use build_helpers::{
-    BuiltLeanCapability, CAPABILITY_MANIFEST_SCHEMA_VERSION, CargoLeanCapability, emit_lean_link_directives_checked,
-    generated_output_key_for_sysroot,
+    BuiltLeanCapability, CAPABILITY_MANIFEST_SCHEMA_VERSION, CargoLeanCapability, checked_sysroot_version,
+    emit_lean_link_directives_checked,
 };
 pub use built_capability::{BuiltCapabilityArtifact, LeanBuiltCapability, LeanBuiltCapabilityError};
 pub use diagnostics::LinkDiagnostics;
@@ -49,15 +52,19 @@ pub use fingerprint::{
     LEAN_HEADER_DIGEST, LEAN_HEADER_PATH, LEAN_RESOLVED_VERSION, LEAN_VERSION, ToolchainFingerprint,
 };
 pub use lake::LakeWorkspace;
+pub use lean_rs_abi::signature::{
+    LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
+    LeanExportSignature, LeanExportSymbolKind,
+};
 pub use lean_rs_abi::{SUPPORTED_TOOLCHAINS, SupportedToolchain, supported_by_digest, supported_for};
-pub use limits::{
+#[cfg(feature = "host-compat")]
+pub use lean_rs_host_contract::{
     LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT, LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX, LEAN_HEARTBEAT_LIMIT_DEFAULT,
     LEAN_HEARTBEAT_LIMIT_MAX,
 };
 pub use loader::{
-    LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
-    LeanExportSignature, LeanExportSymbolKind, LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode,
-    LeanLoaderReport, LeanLoaderSeverity, LeanModuleInitializer,
+    LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity,
+    LeanModuleInitializer,
 };
 pub use manifest_validation::CapabilityManifest;
 pub use source_package::{

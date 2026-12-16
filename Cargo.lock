@@ -379,6 +379,9 @@ dependencies = [
 [[package]]
 name = "lean-rs-abi"
 version = "0.16.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "lean-rs-host"
@@ -386,6 +389,7 @@ version = "0.16.0"
 dependencies = [
  "criterion",
  "lean-rs",
+ "lean-rs-host-contract",
  "lean-toolchain",
  "serde",
  "serde_json",
@@ -393,6 +397,15 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "trybuild",
+]
+
+[[package]]
+name = "lean-rs-host-contract"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-abi",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -420,6 +433,7 @@ version = "0.16.0"
 dependencies = [
  "lean-rs",
  "lean-rs-host",
+ "lean-rs-host-contract",
  "lean-rs-worker-parent",
  "lean-rs-worker-protocol",
  "lean-toolchain",
@@ -447,6 +461,7 @@ dependencies = [
 name = "lean-rs-worker-protocol"
 version = "0.16.0"
 dependencies = [
+ "lean-rs-host-contract",
  "lean-toolchain",
  "serde",
  "serde_json",
@@ -457,6 +472,7 @@ name = "lean-toolchain"
 version = "0.16.0"
 dependencies = [
  "lean-rs-abi",
+ "lean-rs-host-contract",
  "libc",
  "rustix",
  "serde",

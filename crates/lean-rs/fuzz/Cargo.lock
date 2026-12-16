@@ -158,6 +158,9 @@ dependencies = [
 [[package]]
 name = "lean-rs-abi"
 version = "0.16.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "lean-rs-fuzz"
@@ -167,6 +170,15 @@ dependencies = [
  "lean-rs",
  "lean-rs-sys",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "lean-rs-host-contract"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-abi",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -183,6 +195,7 @@ name = "lean-toolchain"
 version = "0.16.0"
 dependencies = [
  "lean-rs-abi",
+ "lean-rs-host-contract",
  "libc",
  "rustix",
  "serde",

@@ -16,6 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 CRATES = [
     "lean-rs-abi",
     "lean-rs-sys",
+    "lean-rs-host-contract",
     "lean-toolchain",
     "lean-rs",
     "lean-rs-host",
@@ -97,6 +98,7 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
             "README.md",
             "src/lib.rs",
             "src/consts.rs",
+            "src/signature.rs",
             "src/supported.rs",
         ],
         "lean-rs-sys": [
@@ -106,6 +108,12 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
             "src/lib.rs",
             "src/supported.rs",
             "tests/linkage.rs",
+        ],
+        "lean-rs-host-contract": [
+            "Cargo.toml",
+            "README.md",
+            "src/lib.rs",
+            "src/host_shim_abi.rs",
         ],
         "lean-toolchain": [
             "Cargo.toml",

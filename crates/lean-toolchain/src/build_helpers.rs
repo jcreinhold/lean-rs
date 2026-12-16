@@ -37,7 +37,7 @@ use crate::discover::{DiscoverOptions, ToolchainInfo, discover_toolchain};
 use crate::export_types::{self, LeanExportType};
 use crate::fingerprint::ToolchainFingerprint;
 use crate::lake::{LakeRunner, LakeWorkspace, RealLakeRunner};
-use crate::loader::{LeanExportSignature, LeanLibraryDependency};
+use crate::{LeanExportSignature, LeanLibraryDependency};
 
 /// The `lean_lib` of the `lean-rs-interop-shims` package, which capabilities may import.
 const INTEROP_LIBRARY: &str = "LeanRsInterop";
@@ -48,17 +48,23 @@ const INTEROP_PACKAGE: &str = "lean_rs_interop_shims";
 /// The lakefile option the lean-rs shim packages read to choose a versioned build directory.
 const GENERATED_SHIMS_OPTION: &str = "leanRsGeneratedShims";
 
-/// The versioned output directory the lean-rs shim packages use with one exact Lean sysroot.
+/// Select the host shim directory for callers using the 0.16 build API.
 ///
-/// Under Lean 4.37.0 the shim packages build into a directory named
-/// `lean-4.37.0`, the key [`CargoLeanCapability::generated_output_key`]
-/// takes. Under earlier releases they use Lake's default, and this returns
-/// `None`. It checks the exact version and the installed header's digest,
-/// and runs neither Lean nor Lake.
+/// # Errors
+/// Returns the same diagnostics as [`checked_sysroot_version`].
+#[cfg(feature = "host-compat")]
+pub fn generated_output_key_for_sysroot(sysroot: &Path) -> Result<Option<&'static str>, LinkDiagnostics> {
+    Ok(lean_rs_host_contract::shim_output_key(&checked_sysroot_version(
+        sysroot,
+    )?))
+}
+
+/// Read a sysroot's exact Lean version and check its installed header digest.
+/// Does not run Lean or Lake or fall back to another sysroot.
 ///
 /// # Errors
 /// Returns discovery, header-read or unsupported-toolchain diagnostics.
-pub fn generated_output_key_for_sysroot(sysroot: &Path) -> Result<Option<&'static str>, LinkDiagnostics> {
+pub fn checked_sysroot_version(sysroot: &Path) -> Result<String, LinkDiagnostics> {
     let info = discover_toolchain(&DiscoverOptions {
         explicit_sysroot: Some(sysroot.to_owned()),
         allow_lean_sysroot_env: false,
@@ -82,7 +88,7 @@ pub fn generated_output_key_for_sysroot(sysroot: &Path) -> Result<Option<&'stati
             supported_window: supported_window(),
         });
     }
-    Ok((info.version == "4.37.0").then_some("lean-4.37.0"))
+    Ok(info.version)
 }
 
 /// Current JSON schema version for `CargoLeanCapability` artifact manifests.
@@ -163,6 +169,7 @@ pub struct CargoLeanCapability {
     lean_sysroot: Option<PathBuf>,
     lean_num_threads: Option<u32>,
     generated_output_key: Option<String>,
+    interop: Option<bool>,
     export_signatures: Vec<LeanExportSignature>,
     dependencies: Vec<LeanLibraryDependency>,
 }
@@ -181,6 +188,7 @@ impl CargoLeanCapability {
             lean_sysroot: None,
             lean_num_threads: None,
             generated_output_key: None,
+            interop: None,
             export_signatures: Vec::new(),
             dependencies: Vec::new(),
         }
@@ -251,8 +259,7 @@ impl CargoLeanCapability {
 
     /// Mark the library as lean-rs shim output for one versioned directory, such as `lean-4.37.0`.
     ///
-    /// The key is one lowercase ASCII path component; see
-    /// [`generated_output_key_for_sysroot`]. With a key, each Lake command
+    /// The key is one lowercase ASCII path component. With a key, each Lake command
     /// gets `-KleanRsGeneratedShims=true`, which the lean-rs shim lakefiles
     /// read to choose their build directory, and every library Lake reports
     /// must lie below a directory named by the key. Lake reuses a cached
@@ -278,14 +285,24 @@ impl CargoLeanCapability {
         self
     }
 
+    /// Require the callback library (`true`) or skip its Lake query entirely (`false`).
+    ///
+    /// Leaving this unset preserves automatic detection for existing build scripts.
+    /// The interop library itself never depends on itself.
+    #[must_use]
+    pub fn interop(mut self, required: bool) -> Self {
+        self.interop = Some(required);
+        self
+    }
+
     /// Add a dependent Lean dylib that must be loaded before this capability.
     ///
     /// Use this when the capability imports another shipped Lake package whose
     /// shared library was built separately. The dependency is recorded in the
     /// same artifact manifest consumed by `lean-rs` and the worker parent, so
     /// callers do not need to edit manifest JSON after the build. The manifest
-    /// lists these after the workspace's `LeanRsInterop` library, which it
-    /// records itself whenever Lake knows one.
+    /// lists these after the workspace's `LeanRsInterop` library, when
+    /// enabled by [`Self::interop`] or discovered automatically.
     #[must_use]
     pub fn dependency(mut self, dependency: LeanLibraryDependency) -> Self {
         self.dependencies.push(dependency);
@@ -296,8 +313,7 @@ impl CargoLeanCapability {
     /// and emit `cargo:rustc-env` directives for the manifest and library.
     ///
     /// Lake runs `query <target>:shared`, then `query LeanRsInterop:shared`
-    /// unless the target is that library; a workspace without it records no
-    /// interop dependency. Afterwards this prints `cargo:rerun-if-changed`
+    /// unless disabled or building that library itself. Afterwards this prints `cargo:rerun-if-changed`
     /// for each regular file at the top of the project root and each `.lean`
     /// file below it, skipping directories whose names start with `.`.
     ///
@@ -496,10 +512,15 @@ impl CargoLeanCapability {
         workspace: &LakeWorkspace,
     ) -> Result<LakeAnswers, LinkDiagnostics> {
         let library = workspace.shared_library_with(runner, &self.target_name)?;
-        let interop = if self.target_name == INTEROP_LIBRARY {
+        let interop = if self.target_name == INTEROP_LIBRARY || self.interop == Some(false) {
             None
         } else {
-            optional_library(workspace.shared_library_with(runner, INTEROP_LIBRARY))?
+            let answer = workspace.shared_library_with(runner, INTEROP_LIBRARY);
+            if self.interop == Some(true) {
+                Some(answer?)
+            } else {
+                optional_library(answer)?
+            }
         };
         Ok(LakeAnswers { library, interop })
     }
@@ -513,10 +534,16 @@ impl CargoLeanCapability {
         let Some(library) = workspace.built_shared_library_with(runner, &self.target_name)? else {
             return Ok(None);
         };
-        let interop = if self.target_name == INTEROP_LIBRARY {
+        let interop = if self.target_name == INTEROP_LIBRARY || self.interop == Some(false) {
             None
         } else {
-            match optional_library(workspace.built_shared_library_with(runner, INTEROP_LIBRARY))? {
+            let answer = workspace.built_shared_library_with(runner, INTEROP_LIBRARY);
+            let dependency = if self.interop == Some(true) {
+                Some(answer?)
+            } else {
+                optional_library(answer)?
+            };
+            match dependency {
                 Some(Some(interop)) => Some(interop),
                 Some(None) => return Ok(None),
                 None => None,
@@ -1189,7 +1216,7 @@ mod tests {
 
     use super::{
         CAPABILITY_MANIFEST_SCHEMA_VERSION, CargoLeanCapability, CargoMetadata, INTEROP_LIBRARY, capability_env_var,
-        capability_manifest_env_var, capability_manifest_name, collect_sources, generated_output_key_for_sysroot,
+        capability_manifest_env_var, capability_manifest_name, collect_sources,
     };
     use crate::lake::tests::{FakeLake, answer, fake_project};
     use crate::test_dir::{TempDir, temp_dir};
@@ -1278,6 +1305,7 @@ mod tests {
         lake.calls.iter().map(|call| call.args.join(" ")).collect()
     }
 
+    #[cfg(feature = "host-compat")]
     #[test]
     fn the_build_selected_sysroot_gives_its_versioned_directory() -> TestResult {
         let sysroot = Path::new(crate::LEAN_HEADER_PATH)
@@ -1285,7 +1313,10 @@ mod tests {
             .nth(3)
             .ok_or("the build-selected header has no sysroot")?;
         let expected = (crate::LEAN_VERSION == "4.37.0").then_some("lean-4.37.0");
-        assert_eq!(generated_output_key_for_sysroot(sysroot).map_err(text)?, expected);
+        assert_eq!(
+            super::generated_output_key_for_sysroot(sysroot).map_err(text)?,
+            expected
+        );
         Ok(())
     }
 
@@ -1342,6 +1373,25 @@ mod tests {
     }
 
     #[test]
+    fn interop_selection_controls_both_build_and_probe() -> TestResult {
+        let (_dir, root, _) = fake_project("explicit")?;
+        let library = root.join("out/lib/libdemo_Demo.dylib");
+        write(&library, "")?;
+        let mut lake = lake_knowing(vec![("Demo", library)], false);
+        let plain = CargoLeanCapability::new(&root, "Demo").package("demo").interop(false);
+        let built = plain
+            .clone()
+            .build_with_runner(&mut lake, CargoMetadata::Suppress)
+            .map_err(text)?;
+        assert_eq!(plain.probe_ready_with(&mut lake).map_err(text)?, Some(built));
+        assert!(call_lines(&lake).iter().all(|line| !line.contains(INTEROP_LIBRARY)));
+        let required = plain.interop(true);
+        assert!(required.probe_ready_with(&mut lake).is_err());
+        assert!(required.build_with_runner(&mut lake, CargoMetadata::Suppress).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn the_interop_library_comes_first_among_dependencies() -> TestResult {
         let (_dir, root, _) = fake_project("interop")?;
         let library = root.join("out/lib/libdemo_InteropUser.dylib");
@@ -1355,6 +1405,7 @@ mod tests {
             false,
         );
         let built = CargoLeanCapability::new(&root, "InteropUser")
+            .interop(true)
             .package("demo")
             .dependency(
                 LeanLibraryDependency::path(&support)

@@ -15,7 +15,7 @@
 use lean_rs::error::LEAN_ERROR_MESSAGE_LIMIT;
 
 use lean_rs::error::bound_message;
-pub use lean_toolchain::{
+pub use lean_rs_host_contract::{
     LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT, LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX, LEAN_HEARTBEAT_LIMIT_DEFAULT,
     LEAN_HEARTBEAT_LIMIT_MAX,
 };

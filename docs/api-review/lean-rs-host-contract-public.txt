@@ -1,0 +1,9 @@
+pub mod lean_rs_host_contract
+pub mod lean_rs_host_contract::host_shim_abi
+pub fn lean_rs_host_contract::host_shim_abi::checked_binding_fingerprint(&serde_json::value::Value) -> alloc::string::String
+pub fn lean_rs_host_contract::host_shim_abi::expected_checked_bindings() -> alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub const lean_rs_host_contract::LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT: usize
+pub const lean_rs_host_contract::LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX: usize
+pub const lean_rs_host_contract::LEAN_HEARTBEAT_LIMIT_DEFAULT: u64
+pub const lean_rs_host_contract::LEAN_HEARTBEAT_LIMIT_MAX: u64
+pub fn lean_rs_host_contract::shim_output_key(&str) -> core::option::Option<&'static str>

@@ -526,7 +526,7 @@ fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
                                 .map(|(name, signature)| {
                                     (
                                         name,
-                                        lean_toolchain::host_shim_abi::checked_binding_fingerprint(&signature),
+                                        lean_rs_host_contract::host_shim_abi::checked_binding_fingerprint(&signature),
                                     )
                                 })
                                 .collect();

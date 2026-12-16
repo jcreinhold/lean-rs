@@ -2,7 +2,7 @@
 use lean_rs::module::LeanExportSignature;
 
 pub(crate) fn host_shim_export_signatures() -> Vec<LeanExportSignature> {
-    lean_toolchain::host_shim_abi::compiled_host_binding_signatures()
+    lean_rs_host_contract::host_shim_abi::compiled_host_binding_signatures()
         .into_values()
         .collect()
 }

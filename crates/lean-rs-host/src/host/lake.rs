@@ -60,7 +60,8 @@ pub(crate) struct ShimOutputSelection {
 impl ShimOutputSelection {
     pub(crate) fn resolve() -> LeanResult<Self> {
         let sysroot = selected_sysroot()?;
-        let generated_output_key = lean_toolchain::generated_output_key_for_sysroot(&sysroot)
+        let generated_output_key = lean_toolchain::checked_sysroot_version(&sysroot)
+            .map(|version| lean_rs_host_contract::shim_output_key(&version))
             .map_err(|error| host_module_init(error.to_string()))?;
         Ok(Self {
             sysroot,
@@ -207,6 +208,7 @@ fn bundled_capability_builder(
     let mut builder = CargoLeanCapability::new(project_root, SHIM_LIB_NAME)
         .package(SHIM_PACKAGE_NAME)
         .module(SHIM_LIB_NAME)
+        .interop(true)
         .lean_sysroot(&selection.sysroot);
     for signature in export_signatures {
         builder = builder.export_signature(signature);

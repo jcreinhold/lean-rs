@@ -124,7 +124,7 @@ neither nextest nor the Linux CI jobs.
 
 ## Public API
 
-`docs/api-review/<crate>-public.txt` holds the `cargo public-api` output for seven crates; `lean-rs-abi` has none. CI
+`docs/api-review/<crate>-public.txt` holds the `cargo public-api` output for eight crates; `lean-rs-abi` has none. CI
 fails when a crate's API differs from its file. An intended change updates the file in the same commit; never regenerate
 one to hide a change you did not intend. Use the pinned pair below, which `ci.yml`, `release.yml` and
 `scripts/prerelease.sh` also use; when a pin moves, change all three and regenerate every file.
@@ -133,7 +133,7 @@ one to hide a change you did not intend. Use the pinned pair below, which `ci.ym
 cargo install cargo-public-api@0.52.0 --locked
 rustup toolchain install nightly-2026-06-18 --profile minimal
 mkdir -p target/tmp
-for crate in lean-rs-sys lean-toolchain lean-rs lean-rs-host \
+for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs lean-rs-host \
              lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
   cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > target/tmp/public.txt &&
     mv target/tmp/public.txt "docs/api-review/$crate-public.txt" || break

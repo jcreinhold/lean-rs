@@ -1,10 +1,9 @@
-//! Elaboration and diagnostic policy defaults shared across the host stack and
-//! the worker wire protocol.
-//!
-//! These constants live in `lean-toolchain` so the worker-protocol crate (which
-//! sits below `lean-rs`/`lean-rs-host` in the dep graph) can reference the same
-//! defaults the host stack uses, without a backward dep on `lean-rs-host` or a
-//! mirror that drifts.
+//! The fixed prover shim ABI and limits shared by host and worker clients.
+//! No native linking, discovery or application policy.
+
+#![forbid(unsafe_code)]
+
+pub mod host_shim_abi;
 
 /// Default heartbeat ceiling—matches Lean's own `maxHeartbeats` default
 /// at 4.29.1 (`Lean.Core.maxHeartbeats`).
@@ -21,3 +20,10 @@ pub const LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT: usize = 64 * 1024;
 
 /// Upper bound on the diagnostic byte budget (1 MiB).
 pub const LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX: usize = 1024 * 1024;
+
+/// Lake output directory for the bundled shims on a validated Lean version.
+/// Versions without a dedicated directory use Lake's default.
+#[must_use]
+pub fn shim_output_key(version: &str) -> Option<&'static str> {
+    (version == "4.37.0").then_some("lean-4.37.0")
+}

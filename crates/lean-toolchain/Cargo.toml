@@ -22,8 +22,13 @@ repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+[features]
+default = ["host-compat"]
+host-compat = ["dep:lean-rs-host-contract"]
+
 [dependencies]
-lean-rs-abi = { workspace = true }
+lean-rs-abi = { workspace = true, features = ["signatures"] }
+lean-rs-host-contract = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

@@ -13,6 +13,12 @@ repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
 
+[features]
+signatures = ["dep:serde_json"]
+
+[dependencies]
+serde_json = { workspace = true, optional = true }
+
 [lints]
 workspace = true
 

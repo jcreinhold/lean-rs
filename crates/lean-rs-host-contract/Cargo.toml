@@ -1,0 +1,29 @@
+[package]
+authors.workspace = true
+categories = ["api-bindings"]
+description = "Link-free Lean prover shim signatures, fingerprints and request limits."
+documentation = "https://docs.rs/lean-rs-host-contract"
+edition.workspace = true
+include = ["Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "README.md", "src/**/*.rs"]
+keywords = ["bindings", "lean", "lean4"]
+license.workspace = true
+name = "lean-rs-host-contract"
+readme = "README.md"
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[dependencies]
+lean-rs-abi = { workspace = true, features = ["signatures"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[lints]
+workspace = true
+
+[lib]
+doctest = false
+
+[package.metadata.docs.rs]
+default-target = "x86_64-unknown-linux-gnu"
+targets = []

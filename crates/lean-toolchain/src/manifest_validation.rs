@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::export_types::{self, LeanExportType};
-use crate::loader::{
+use crate::{
     LeanExportAbiRepr, LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi,
     LeanExportSignature, LeanExportSymbolKind, LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode,
     LeanLoaderReport,
@@ -463,7 +463,7 @@ fn exports_from_manifest(value: &serde_json::Value, path: &Path) -> Result<Vec<L
 
 fn parse_export_kind(value: &serde_json::Value, path: &Path) -> Result<LeanExportSymbolKind, LeanLoaderCheck> {
     let kind = required_string(value, "kind", path)?;
-    LeanExportSymbolKind::from_str(&kind).ok_or_else(|| {
+    LeanExportSymbolKind::from_manifest_name(&kind).ok_or_else(|| {
         LeanLoaderCheck::error(
             LeanLoaderDiagnosticCode::MalformedManifest,
             kind,
@@ -528,7 +528,7 @@ fn export_return_from_manifest(value: &serde_json::Value, path: &Path) -> Result
 
 fn parse_export_repr(value: &serde_json::Value, path: &Path) -> Result<LeanExportAbiRepr, LeanLoaderCheck> {
     let repr = required_string(value, "repr", path)?;
-    LeanExportAbiRepr::from_str(&repr).ok_or_else(|| {
+    LeanExportAbiRepr::from_manifest_name(&repr).ok_or_else(|| {
         LeanLoaderCheck::error(
             LeanLoaderDiagnosticCode::MalformedManifest,
             repr,
@@ -540,7 +540,7 @@ fn parse_export_repr(value: &serde_json::Value, path: &Path) -> Result<LeanExpor
 
 fn parse_export_ownership(value: &serde_json::Value, path: &Path) -> Result<LeanExportOwnership, LeanLoaderCheck> {
     let ownership = required_string(value, "ownership", path)?;
-    LeanExportOwnership::from_str(&ownership).ok_or_else(|| {
+    LeanExportOwnership::from_manifest_name(&ownership).ok_or_else(|| {
         LeanLoaderCheck::error(
             LeanLoaderDiagnosticCode::MalformedManifest,
             ownership,
@@ -555,7 +555,7 @@ fn parse_export_result_convention(
     path: &Path,
 ) -> Result<LeanExportResultConvention, LeanLoaderCheck> {
     let convention = required_string(value, "convention", path)?;
-    LeanExportResultConvention::from_str(&convention).ok_or_else(|| {
+    LeanExportResultConvention::from_manifest_name(&convention).ok_or_else(|| {
         LeanLoaderCheck::error(
             LeanLoaderDiagnosticCode::MalformedManifest,
             convention,

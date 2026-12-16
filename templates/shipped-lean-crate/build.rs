@@ -37,12 +37,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ] {
         println!("cargo:rerun-if-changed={}", lean_root.join(input).display());
     }
-    let shim_output_key = lean_toolchain::generated_output_key_for_sysroot(&sysroot)?;
+    let shim_output_key = lean_rs_host_contract::shim_output_key(&lean_toolchain::checked_sysroot_version(&sysroot)?);
     let lake = |root: &std::path::Path| lean_toolchain::LakeWorkspace::new(root).lean_sysroot(&sysroot);
     let demo = lean_toolchain::CargoLeanCapability::new(&lean_root, "ShipLeanDemo")
         .lean_sysroot(&sysroot)
         .package("ship_lean_demo")
         .module("ShipLeanDemo")
+        .interop(false)
         .export_signature(LeanExportSignature::function(
             "ship_lean_demo_add",
             vec![
@@ -113,11 +114,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut host_builder = lean_toolchain::CargoLeanCapability::new(&shim, "LeanRsHostShims")
         .package("lean_rs_host_shims")
         .module("LeanRsHostShims")
+        .interop(true)
         .lean_sysroot(&sysroot);
     if let Some(key) = shim_output_key {
         host_builder = host_builder.generated_output_key(key);
     }
-    for sig in lean_toolchain::host_shim_abi::compiled_host_binding_signatures().into_values() {
+    for sig in lean_rs_host_contract::host_shim_abi::compiled_host_binding_signatures().into_values() {
         host_builder = host_builder.export_signature(sig);
     }
     let built = host_builder.build_quiet()?;
