@@ -76,9 +76,13 @@ class MetadataQualificationTest(unittest.TestCase):
             patch.dict(os.environ, {"ELAN_HOME": str(elan)}, clear=True),
             patch.object(qualification, "check_file") as check,
             patch.object(
-                subprocess, "check_output", side_effect=[
-                    str(release / "bin/lean"), str(release),
-                    str(release / "bin/lean"), str(release / "bin/lean"),
+                subprocess,
+                "check_output",
+                side_effect=[
+                    str(release / "bin/lean"),
+                    str(release),
+                    str(release / "bin/lean"),
+                    str(release / "bin/lean"),
                 ],
             ) as resolve,
         ):
@@ -94,7 +98,14 @@ class MetadataQualificationTest(unittest.TestCase):
             self.assertEqual(
                 [call.args[0] for call in resolve.call_args_list],
                 [
-                    ["elan", "run", "leanprover/lean4:v4.37.0", "elan", "which", "lean"],
+                    [
+                        "elan",
+                        "run",
+                        "leanprover/lean4:v4.37.0",
+                        "elan",
+                        "which",
+                        "lean",
+                    ],
                     [sdk / "scripts/lean-release-prefix.sh", "4.37.0"],
                 ],
             )
@@ -112,12 +123,19 @@ class MetadataQualificationTest(unittest.TestCase):
         rust = self.target / "rustup/bin"
         plugin = self.target / "install-action/bin"
         unrelated = self.target / "unrelated"
-        for directory, name in ((rust, "cargo"), (plugin, "cargo-nextest"), (unrelated, "cargo-public-api")):
+        for directory, name in (
+            (rust, "cargo"),
+            (plugin, "cargo-nextest"),
+            (unrelated, "cargo-public-api"),
+        ):
             directory.mkdir(parents=True)
             binary = directory / name
             binary.write_text("#!/bin/sh\nexit 0\n")
             binary.chmod(0o755)
-        homes = {"CARGO_HOME": str(self.target / "cargo-home"), "RUSTUP_HOME": str(self.target / "rustup-home")}
+        homes = {
+            "CARGO_HOME": str(self.target / "cargo-home"),
+            "RUSTUP_HOME": str(self.target / "rustup-home"),
+        }
         inherited = {
             **homes,
             "PATH": os.pathsep.join(map(str, (unrelated, rust, plugin))),
@@ -128,10 +146,15 @@ class MetadataQualificationTest(unittest.TestCase):
         with patch.dict(os.environ, inherited, clear=True):
             env = qualification.build_environment(self.target / "lean", self.target)
         self.assertEqual(shutil.which("cargo", path=env["PATH"]), str(rust / "cargo"))
-        self.assertEqual(shutil.which("cargo-nextest", path=env["PATH"]), str(plugin / "cargo-nextest"))
+        self.assertEqual(
+            shutil.which("cargo-nextest", path=env["PATH"]),
+            str(plugin / "cargo-nextest"),
+        )
         self.assertNotIn(str(unrelated), env["PATH"].split(os.pathsep))
         self.assertEqual({key: env[key] for key in homes}, homes)
-        self.assertTrue({"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "RUSTC_WRAPPER"}.isdisjoint(env))
+        self.assertTrue(
+            {"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "RUSTC_WRAPPER"}.isdisjoint(env)
+        )
 
     def test_platform_profiles_select_only_the_reviewed_nextest_loader_cleanup(self):
         cases = [
@@ -186,7 +209,10 @@ class MetadataQualificationTest(unittest.TestCase):
 
     def mock_private_package(self):
         root = qualification.shim_package_root()
-        manifest = root / "crates/lean-rs-host/shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib/host.json"
+        manifest = (
+            root
+            / "crates/lean-rs-host/shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib/host.json"
+        )
 
         def prepare(_release):
             root.mkdir(mode=0o700)
@@ -194,7 +220,9 @@ class MetadataQualificationTest(unittest.TestCase):
             manifest.write_text("{}")
             return root.stat(), manifest, []
 
-        self.enterContext(patch.object(qualification, "prepare_shim_package", side_effect=prepare))
+        self.enterContext(
+            patch.object(qualification, "prepare_shim_package", side_effect=prepare)
+        )
         return manifest
 
     def test_broken_import_runs_exact_case_then_cleans(self):
@@ -219,7 +247,12 @@ class MetadataQualificationTest(unittest.TestCase):
             )
 
         self.assertEqual(len(seen), 3)
-        self.assertEqual(json.loads(seen[0][2]["LEAN_RS_PREPARED_HOST_ARTIFACTS"])["shim_manifest_path"], str(manifest))
+        self.assertEqual(
+            json.loads(seen[0][2]["LEAN_RS_PREPARED_HOST_ARTIFACTS"])[
+                "shim_manifest_path"
+            ],
+            str(manifest),
+        )
         self.assertFalse(qualification.shim_package_root().exists())
         for command, _, env, check in seen:
             self.assertEqual(
@@ -862,25 +895,48 @@ class MetadataQualificationTest(unittest.TestCase):
         manifest.write_text("{}")
         original_images = [("original", 1, 2, "original-digest")]
         isolated_images = [("isolated", 1, 3, "isolated-digest")]
-        pinned = ({"shim_manifest_path": str(manifest), "shim_manifest_json": "{}"}, original_images)
+        pinned = (
+            {"shim_manifest_path": str(manifest), "shim_manifest_json": "{}"},
+            original_images,
+        )
         with (
-            patch.object(qualification, "prepare_shim_package", return_value=(assets.stat(), manifest, isolated_images)),
+            patch.object(
+                qualification,
+                "prepare_shim_package",
+                return_value=(assets.stat(), manifest, isolated_images),
+            ),
             patch.object(qualification, "run_interop_group") as run,
         ):
             qualification.qualify_interop(
-                release, qualification.DARWIN_ARM64_PINS, manifest, None, pinned_selection=pinned,
+                release,
+                qualification.DARWIN_ARM64_PINS,
+                manifest,
+                None,
+                pinned_selection=pinned,
             )
         run.assert_called_once()
         self.assertEqual(run.call_args.args[3], cases)
-        self.assertEqual(run.call_args.kwargs["image_pins"], original_images + isolated_images)
+        self.assertEqual(
+            run.call_args.kwargs["image_pins"], original_images + isolated_images
+        )
         self.assertFalse(assets.exists())
         assets.mkdir()
         with (
-            patch.object(qualification, "prepare_shim_package", return_value=(assets.stat(), manifest, [])),
-            patch.object(qualification, "run_interop_group", side_effect=ValueError("cohort did not close")) as run,
+            patch.object(
+                qualification,
+                "prepare_shim_package",
+                return_value=(assets.stat(), manifest, []),
+            ),
+            patch.object(
+                qualification,
+                "run_interop_group",
+                side_effect=ValueError("cohort did not close"),
+            ) as run,
             self.assertRaisesRegex(ValueError, "cohort did not close"),
         ):
-            qualification.qualify_interop(release, qualification.DARWIN_ARM64_PINS, manifest, cases[:1])
+            qualification.qualify_interop(
+                release, qualification.DARWIN_ARM64_PINS, manifest, cases[:1]
+            )
         run.assert_called_once()
         self.assertTrue(assets.is_dir())
 
@@ -895,18 +951,34 @@ class MetadataQualificationTest(unittest.TestCase):
             image = root / name
             image.write_text(name)
             identity = image.stat()
-            pins.append([str(image), identity.st_dev, identity.st_ino, qualification.digest(image)])
+            pins.append(
+                [
+                    str(image),
+                    identity.st_dev,
+                    identity.st_ino,
+                    qualification.digest(image),
+                ]
+            )
         descriptor = {
-            "shim_manifest_path": str(manifest), "shim_manifest_json": "{}",
+            "shim_manifest_path": str(manifest),
+            "shim_manifest_json": "{}",
             "shim_search_paths": [],
         }
         with (
-            patch.object(qualification, "prepare_shim_package", return_value=(owner, manifest, pins)),
+            patch.object(
+                qualification,
+                "prepare_shim_package",
+                return_value=(owner, manifest, pins),
+            ),
             patch.object(qualification, "run_interop_group", return_value=descriptor),
         ):
             selection = qualification.qualify_interop(
-                self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE],
-                prepared_package=(owner, manifest, pins), retain_for_workspace=True,
+                self.target,
+                {},
+                manifest,
+                [qualification.HOST_HANDLE_IMPORT_CASE],
+                prepared_package=(owner, manifest, pins),
+                retain_for_workspace=True,
             )
         self.assertTrue(root.is_dir())
         env = {"LEAN_RS_TEST_ORDINARY_HOST_SHIMS": selection}
@@ -916,10 +988,17 @@ class MetadataQualificationTest(unittest.TestCase):
             patch.object(qualification, "prepare_workspace_template") as prepare,
             patch("subprocess.run") as run,
         ):
-            bad = {**json.loads(selection), "package_identity": [owner.st_dev, owner.st_ino + 1]}
-            with patch.dict(os.environ, {"LEAN_RS_TEST_ORDINARY_HOST_SHIMS": json.dumps(bad)}):
-                with self.assertRaisesRegex(ValueError, "ownership changed"):
-                    qualification.workspace_tests("all()")
+            bad = {
+                **json.loads(selection),
+                "package_identity": [owner.st_dev, owner.st_ino + 1],
+            }
+            with (
+                patch.dict(
+                    os.environ, {"LEAN_RS_TEST_ORDINARY_HOST_SHIMS": json.dumps(bad)}
+                ),
+                self.assertRaisesRegex(ValueError, "ownership changed"),
+            ):
+                qualification.workspace_tests("all()")
             run.assert_not_called()
             # A previously entered workspace run has not confirmed closure.
             marker = root / "workspace-running"
@@ -933,9 +1012,19 @@ class MetadataQualificationTest(unittest.TestCase):
             qualification.workspace_tests("all()")
             prepare.assert_called_once_with(root)
             run.assert_called_once_with(
-                ["cargo", "nextest", "run", "--workspace", "--profile", "ci", "-E", "all()"],
+                [
+                    "cargo",
+                    "nextest",
+                    "run",
+                    "--workspace",
+                    "--profile",
+                    "ci",
+                    "-E",
+                    "all()",
+                ],
                 cwd=self.sdk,
                 env={**os.environ, "LEAN_RS_TEST_PRIVATE_SHIPPED_TEMPLATE": "1"},
+                check=False,
             )
         self.assertFalse(root.exists())
 
@@ -950,25 +1039,42 @@ class MetadataQualificationTest(unittest.TestCase):
             image = root / name
             image.write_text(name)
             info = image.stat()
-            pins.append([str(image), info.st_dev, info.st_ino, qualification.digest(image)])
-        receipt = {"package_identity": [owner.st_dev, owner.st_ino], "manifest": str(manifest),
-                   "manifest_sha256": qualification.digest(manifest), "images": pins}
+            pins.append(
+                [str(image), info.st_dev, info.st_ino, qualification.digest(image)]
+            )
+        receipt = {
+            "package_identity": [owner.st_dev, owner.st_ino],
+            "manifest": str(manifest),
+            "manifest_sha256": qualification.digest(manifest),
+            "images": pins,
+        }
         note = root / "interop-ready.json"
         note.write_text(json.dumps(receipt))
-        with patch.object(qualification, "prepare_shim_package") as build, patch.object(
-            qualification, "run_interop_group", side_effect=ValueError("worker closure unknown")
-        ) as run:
+        with (
+            patch.object(qualification, "prepare_shim_package") as build,
+            patch.object(
+                qualification,
+                "run_interop_group",
+                side_effect=ValueError("worker closure unknown"),
+            ) as run,
+        ):
             manifest.write_text("changed")
             with self.assertRaisesRegex(ValueError, "manifest changed"):
-                qualification.qualify_interop(self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE])
+                qualification.qualify_interop(
+                    self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE]
+                )
             run.assert_not_called()
             self.assertTrue(note.exists())
             manifest.write_text("{}")
             with self.assertRaisesRegex(ValueError, "closure unknown"):
-                qualification.qualify_interop(self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE])
+                qualification.qualify_interop(
+                    self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE]
+                )
             self.assertFalse(note.exists())
             with self.assertRaises(FileNotFoundError):
-                qualification.qualify_interop(self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE])
+                qualification.qualify_interop(
+                    self.target, {}, manifest, [qualification.HOST_HANDLE_IMPORT_CASE]
+                )
             run.assert_called_once()
             build.assert_not_called()
         self.assertTrue(root.is_dir())
@@ -1139,7 +1245,9 @@ class MetadataQualificationTest(unittest.TestCase):
         )
         self.assertEqual(pins["runtime_name"], "libleanshared.so")
         self.assertEqual(pins["nextest_runner"], "/usr/bin/env -u LD_LIBRARY_PATH")
-        with self.assertRaisesRegex(ValueError, "unsupported metadata qualification platform"):
+        with self.assertRaisesRegex(
+            ValueError, "unsupported metadata qualification platform"
+        ):
             qualification.verified_platform("Linux", "aarch64")
         self.launch.assert_not_called()
 
@@ -1220,7 +1328,10 @@ class MetadataQualificationTest(unittest.TestCase):
         ):
             qualification.main()
         self.assertEqual(stopped.exception.code, 1)
-        self.assertIn("unsupported metadata qualification platform: Linux aarch64", error.getvalue())
+        self.assertIn(
+            "unsupported metadata qualification platform: Linux aarch64",
+            error.getvalue(),
+        )
         state_lock.assert_not_called()
         self.launch.assert_not_called()
 

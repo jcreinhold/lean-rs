@@ -4,7 +4,6 @@ import unittest
 
 from scripts.check_ci_default_lean import check_default
 
-
 WORKFLOW = """\
 jobs:
   check:

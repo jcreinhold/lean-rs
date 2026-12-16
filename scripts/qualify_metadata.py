@@ -17,7 +17,7 @@ from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 
 SDK = Path(__file__).resolve().parents[1]
-APP =SDK / "fixtures/metadata-qualification/app"
+APP = SDK / "fixtures/metadata-qualification/app"
 TARGET = SDK / "target"
 STATE_LOCK = TARGET / "metadata-qualification/.ordinary.lock"
 BROKEN_IMPORT_TEST = "a_host_handle_built_with_a_broken_import_still_fails_at_open"
@@ -239,7 +239,11 @@ ORDINARY_BATCH_TESTS = (
         "a_pooled_sibling_in_another_mode_never_answers_from_the_wrong_environment",
         ((1, 3),),
     ),
-    ("supervisor", "parent_death::busy_worker_exits_when_its_parent_is_killed", ((1, 1),)),
+    (
+        "supervisor",
+        "parent_death::busy_worker_exits_when_its_parent_is_killed",
+        ((1, 1),),
+    ),
 )
 ORDINARY_REUSE_BATCH_TESTS = (
     (
@@ -490,7 +494,9 @@ def installed_lean_release(profile=None):
     require(version and version != pin, "expected a named Lean release")
     # Check the selected binaries before asking the Lean executable for its prefix.
     binary = Path(
-        subprocess.check_output(["elan", "run", pin, "elan", "which", "lean"], text=True).rstrip("\n")
+        subprocess.check_output(
+            ["elan", "run", pin, "elan", "which", "lean"], text=True
+        ).rstrip("\n")
     )
     release = binary.parent.parent.resolve(strict=True)
     require(binary == release / "bin/lean", "unexpected Elan-selected Lean binary")
@@ -512,7 +518,10 @@ def installed_lean_release(profile=None):
     prefix = subprocess.check_output(
         [SDK / "scripts/lean-release-prefix.sh", version], text=True
     ).rstrip("\n")
-    require(Path(prefix) == release, "reported Lean prefix differs from the verified release")
+    require(
+        Path(prefix) == release,
+        "reported Lean prefix differs from the verified release",
+    )
     return release
 
 
@@ -653,7 +662,11 @@ def build_environment(release, scratch):
     return {
         "HOME": str(Path.home()),
         "PATH": os.pathsep.join(dict.fromkeys(map(str, path))),
-        **{name: os.environ[name] for name in ("CARGO_HOME", "RUSTUP_HOME") if name in os.environ},
+        **{
+            name: os.environ[name]
+            for name in ("CARGO_HOME", "RUSTUP_HOME")
+            if name in os.environ
+        },
         "LEAN_SYSROOT": str(prefix),
         "LEAN_NUM_THREADS": "1",
         "CARGO_BUILD_JOBS": "1",
@@ -803,13 +816,18 @@ def shim_package_root():
 
 def shim_cargo_patch():
     host = Path("crates/lean-rs-host")
-    return f'patch.{json.dumps((SDK / host).as_uri())}.lean-rs-host.path={json.dumps(str(shim_package_root() / host))}'
+    return f"patch.{json.dumps((SDK / host).as_uri())}.lean-rs-host.path={json.dumps(str(shim_package_root() / host))}"
 
 
 def prepare_shim_package(release, reference=None):
     root = shim_package_root()
-    require(not os.path.lexists(root.parent / "interop"), "previous interop run has not closed")
-    require(root.parent.resolve(strict=True) == root.parent, "aliased shim package parent")
+    require(
+        not os.path.lexists(root.parent / "interop"),
+        "previous interop run has not closed",
+    )
+    require(
+        root.parent.resolve(strict=True) == root.parent, "aliased shim package parent"
+    )
     root.mkdir(mode=0o700)
     owner = root.stat()
     host = Path("crates/lean-rs-host")
@@ -819,16 +837,28 @@ def prepare_shim_package(release, reference=None):
         package = tomllib.load(stream)
     for kind, directory in (("example", "examples"), ("bench", "benches")):
         for target in package.get(kind, []):
-            paths.append(str(host / target.get("path", f"{directory}/{target['name']}.rs")))
-    paths += ["fixtures/interop-worker", "fixtures/interop-shims/LeanRsInteropConsumer.lean",
-              "fixtures/interop-shims/LeanRsInteropConsumer"]
+            paths.append(
+                str(host / target.get("path", f"{directory}/{target['name']}.rs"))
+            )
+    paths += [
+        "fixtures/interop-worker",
+        "fixtures/interop-shims/LeanRsInteropConsumer.lean",
+        "fixtures/interop-shims/LeanRsInteropConsumer",
+    ]
     files = subprocess.check_output(["git", "-C", SDK, "ls-files", "-z", "--", *paths])
     for raw in files.rstrip(b"\0").split(b"\0"):
         rel = Path(os.fsdecode(raw))
         src, dst = SDK / rel, root / rel
-        require(src.resolve(strict=True) == src and src.is_file(), f"invalid shim package input: {src}")
+        require(
+            src.resolve(strict=True) == src and src.is_file(),
+            f"invalid shim package input: {src}",
+        )
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if rel.is_relative_to(host) and rel != host / "Cargo.toml" and not rel.is_relative_to(host / "shims"):
+        if (
+            rel.is_relative_to(host)
+            and rel != host / "Cargo.toml"
+            and not rel.is_relative_to(host / "shims")
+        ):
             # Cargo needs the same Rust sources with a fixture-owned CARGO_MANIFEST_DIR.
             dst.symlink_to(src)
         else:
@@ -838,38 +868,86 @@ def prepare_shim_package(release, reference=None):
     scratch.mkdir(mode=0o700)
     env = build_environment(release, scratch)
     config = ["--config", shim_cargo_patch()]
-    cargo = ["cargo", "metadata", "--format-version", "1", "--locked", "--offline", *config]
+    cargo = [
+        "cargo",
+        "metadata",
+        "--format-version",
+        "1",
+        "--locked",
+        "--offline",
+        *config,
+    ]
     graph = json.loads(subprocess.check_output(cargo, cwd=APP, env=env))
-    require(Path(graph["target_directory"]) == TARGET, "fixture app must reuse the workspace Cargo target")
+    require(
+        Path(graph["target_directory"]) == TARGET,
+        "fixture app must reuse the workspace Cargo target",
+    )
     selected = [p for p in graph["packages"] if p["name"] == "lean-rs-host"]
     require(
-        len(selected) == 1 and Path(selected[0]["manifest_path"]) == root / host / "Cargo.toml",
+        len(selected) == 1
+        and Path(selected[0]["manifest_path"]) == root / host / "Cargo.toml",
         "fixture worker did not select the isolated host package",
     )
-    subprocess.run(["cargo", "build", "--locked", "--offline", "-j1", *config, "--bin", "prepare"],
-                   cwd=APP, env=env, check=True, stdout=sys.stderr)
-    manifest = Path(subprocess.check_output([TARGET / "debug/prepare", root, "--shim-package"],
-                                            cwd=APP, env=env, text=True).strip())
+    subprocess.run(
+        ["cargo", "build", "--locked", "--offline", "-j1", *config, "--bin", "prepare"],
+        cwd=APP,
+        env=env,
+        check=True,
+        stdout=sys.stderr,
+    )
+    manifest = Path(
+        subprocess.check_output(
+            [TARGET / "debug/prepare", root, "--shim-package"],
+            cwd=APP,
+            env=env,
+            text=True,
+        ).strip()
+    )
     # The SDK writes the shim manifest beside the library Lake built.
-    directory = host / "shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib"
-    require(manifest.parent == root / directory and manifest.resolve(strict=True) == manifest,
-            "prepare built a different host package")
+    directory = (
+        host / "shims/lean-rs-host-shims/.lake/lean-rs-generated/lean-4.37.0/lib"
+    )
+    require(
+        manifest.parent == root / directory
+        and manifest.resolve(strict=True) == manifest,
+        "prepare built a different host package",
+    )
     actual = json.loads(manifest.read_bytes())
     if reference is not None:
-        require(reference.parent == SDK / directory and reference.resolve(strict=True) == reference,
-                "select the canonical SDK host manifest")
+        require(
+            reference.parent == SDK / directory
+            and reference.resolve(strict=True) == reference,
+            "select the canonical SDK host manifest",
+        )
+
         # Standalone comparison against an explicitly selected SDK manifest.
         def original(path):
             return str(SDK / Path(path).relative_to(root))
-        contract = {**actual, "primary_dylib": original(actual["primary_dylib"]),
-                    "search_dirs": [original(d) for d in actual["search_dirs"]],
-                    "dependencies": [{**d, "dylib_path": original(d["dylib_path"])} for d in actual["dependencies"]]}
-        require(contract == json.loads(reference.read_bytes()), "isolated host manifest differs from the selected SDK contract")
+
+        contract = {
+            **actual,
+            "primary_dylib": original(actual["primary_dylib"]),
+            "search_dirs": [original(d) for d in actual["search_dirs"]],
+            "dependencies": [
+                {**d, "dylib_path": original(d["dylib_path"])}
+                for d in actual["dependencies"]
+            ],
+        }
+        require(
+            contract == json.loads(reference.read_bytes()),
+            "isolated host manifest differs from the selected SDK contract",
+        )
     pins = []
-    for path in (actual["primary_dylib"], *(d["dylib_path"] for d in actual["dependencies"])):
+    for path in (
+        actual["primary_dylib"],
+        *(d["dylib_path"] for d in actual["dependencies"]),
+    ):
         image = Path(path)
-        require(image.is_relative_to(root / host / "shims") and image.resolve(strict=True) == image,
-                "isolated shim image outside the private package")
+        require(
+            image.is_relative_to(root / host / "shims")
+            and image.resolve(strict=True) == image,
+            "isolated shim image outside the private package",
+        )
         identity = image.stat()
         pins.append((path, identity.st_dev, identity.st_ino, digest(image)))
     return owner, manifest, pins
@@ -887,35 +965,53 @@ def qualify_interop(
     retain_for_workspace=False,
 ):
     if pinned_selection is not None:
-        require(pinned_selection[0]["shim_manifest_path"] == str(shim_manifest)
-                and pinned_selection[0]["shim_manifest_json"] == shim_manifest.read_text(),
-                "prepared host manifest changed before the interop tests")
+        require(
+            pinned_selection[0]["shim_manifest_path"] == str(shim_manifest)
+            and pinned_selection[0]["shim_manifest_json"] == shim_manifest.read_text(),
+            "prepared host manifest changed before the interop tests",
+        )
     if prepared_package is None and shim_manifest.is_relative_to(shim_package_root()):
         # A separate successful broken-import command handed this generation to us.
         root = shim_package_root()
-        require(not os.path.lexists(root / "workspace-running"), "workspace closure is unknown")
+        require(
+            not os.path.lexists(root / "workspace-running"),
+            "workspace closure is unknown",
+        )
         note = root / "interop-ready.json"
         receipt = json.loads(note.read_bytes())
         owner = checked_package_owner(root, receipt)
         require(Path(receipt["manifest"]) == shim_manifest, "interop handoff changed")
         prepared_package = owner, shim_manifest, receipt["images"]
         note.unlink()  # A failed cohort must not be resumed.
-    owner, manifest, isolated_pins = prepared_package or prepare_shim_package(release, shim_manifest)
+    owner, manifest, isolated_pins = prepared_package or prepare_shim_package(
+        release, shim_manifest
+    )
     image_pins = isolated_pins
     if pinned_selection is not None:
         image_pins = [*pinned_selection[1], *isolated_pins]
     selected = cases or [name for _, name in INTEROP_TESTS]
-    descriptor = run_interop_group(release, profile, manifest, selected, image_pins=image_pins,
-                                  bookended_release=bookended_release)
+    descriptor = run_interop_group(
+        release,
+        profile,
+        manifest,
+        selected,
+        image_pins=image_pins,
+        bookended_release=bookended_release,
+    )
     if retain_for_workspace:
-        return json.dumps({
-            "prefix": str(release),
-            "manifest": descriptor["shim_manifest_path"],
-            "manifest_sha256": hashlib.sha256(descriptor["shim_manifest_json"].encode()).hexdigest(),
-            "search_paths": descriptor["shim_search_paths"],
-            "images": isolated_pins,
-            "package_identity": [owner.st_dev, owner.st_ino],
-        }, separators=(",", ":"))
+        return json.dumps(
+            {
+                "prefix": str(release),
+                "manifest": descriptor["shim_manifest_path"],
+                "manifest_sha256": hashlib.sha256(
+                    descriptor["shim_manifest_json"].encode()
+                ).hexdigest(),
+                "search_paths": descriptor["shim_search_paths"],
+                "images": isolated_pins,
+                "package_identity": [owner.st_dev, owner.st_ino],
+            },
+            separators=(",", ":"),
+        )
     # A failed cohort retains its package and audit until worker closure can be established.
     remove_owned_state(shim_package_root(), owner)
 
@@ -935,15 +1031,25 @@ def verify_provider(image_pins):
 def checked_package_owner(root, selection):
     require(root.resolve(strict=True) == root, "aliased workspace shim package")
     owner = root.stat()
-    require(owner.st_uid == os.geteuid() and stat.S_IMODE(owner.st_mode) == 0o700
-            and [owner.st_dev, owner.st_ino] == selection["package_identity"],
-            "workspace shim package ownership changed")
+    require(
+        owner.st_uid == os.geteuid()
+        and stat.S_IMODE(owner.st_mode) == 0o700
+        and [owner.st_dev, owner.st_ino] == selection["package_identity"],
+        "workspace shim package ownership changed",
+    )
     require(not os.path.lexists(root.parent / "interop"), "interop run has not closed")
     manifest = Path(selection["manifest"])
-    require(manifest.is_relative_to(root) and manifest.resolve(strict=True) == manifest
-            and digest(manifest) == selection["manifest_sha256"], "workspace shim manifest changed")
-    require(len(selection["images"]) == 2 and all(Path(pin[0]).is_relative_to(root) for pin in selection["images"]),
-            "workspace shim images must belong to the retained package")
+    require(
+        manifest.is_relative_to(root)
+        and manifest.resolve(strict=True) == manifest
+        and digest(manifest) == selection["manifest_sha256"],
+        "workspace shim manifest changed",
+    )
+    require(
+        len(selection["images"]) == 2
+        and all(Path(pin[0]).is_relative_to(root) for pin in selection["images"]),
+        "workspace shim images must belong to the retained package",
+    )
     verify_provider(selection["images"])
     return owner
 
@@ -953,35 +1059,66 @@ def prepare_workspace_template(root):
     # its own cargo metadata must resolve the same private host dependency.
     relative = Path("templates/shipped-lean-crate")
     template = root / relative
-    files = subprocess.check_output(["git", "-C", SDK, "ls-files", "-z", "--", relative])
+    files = subprocess.check_output(
+        ["git", "-C", SDK, "ls-files", "-z", "--", relative]
+    )
     for raw in files.rstrip(b"\0").split(b"\0"):
         rel = Path(os.fsdecode(raw))
         src, dst = SDK / rel, root / rel
-        require(src.resolve(strict=True) == src and src.is_file(), f"invalid template input: {src}")
+        require(
+            src.resolve(strict=True) == src and src.is_file(),
+            f"invalid template input: {src}",
+        )
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
     # Preserve the manifest's relative dependencies when moving the template.
     manifest = template / "Cargo.toml"
     source = manifest.read_text()
     data = tomllib.loads(source)
-    for section in ("dependencies", "build-dependencies"):
+    for section in ("dependencies", "build-dependencies", "dev-dependencies"):
         for dependency in data[section].values():
             if isinstance(dependency, dict) and "path" in dependency:
                 path = dependency["path"]
                 actual = (SDK / relative / path).resolve(strict=True)
-                require(actual.parent == SDK / "crates", "unexpected shipped template dependency")
-                source = source.replace(f'path = "{path}"', f'path = {json.dumps(str(actual))}')
+                require(
+                    actual.parent == SDK / "crates",
+                    "unexpected shipped template dependency",
+                )
+                source = source.replace(
+                    f'path = "{path}"', f"path = {json.dumps(str(actual))}"
+                )
     manifest.write_text(source)
     config = template / ".cargo/config.toml"
     config.parent.mkdir()
     config.write_text(shim_cargo_patch() + "\n")
     # The workspace runner builds this template for its native target. Resolving
     # other targets here would require their crates even in an offline native run.
-    host = subprocess.check_output(["rustc", "--print", "host-tuple"], cwd=template, text=True).strip()
-    graph = json.loads(subprocess.check_output(
-        ["cargo", "metadata", "--offline", "--format-version", "1", "--filter-platform", host], cwd=template))
-    hosts = [Path(p["manifest_path"]) for p in graph["packages"] if p["name"] == "lean-rs-host"]
-    require(hosts == [root / "crates/lean-rs-host/Cargo.toml"], "shipped template selected another host package")
+    host = subprocess.check_output(
+        ["rustc", "--print", "host-tuple"], cwd=template, text=True
+    ).strip()
+    graph = json.loads(
+        subprocess.check_output(
+            [
+                "cargo",
+                "metadata",
+                "--offline",
+                "--format-version",
+                "1",
+                "--filter-platform",
+                host,
+            ],
+            cwd=template,
+        )
+    )
+    hosts = [
+        Path(p["manifest_path"])
+        for p in graph["packages"]
+        if p["name"] == "lean-rs-host"
+    ]
+    require(
+        hosts == [root / "crates/lean-rs-host/Cargo.toml"],
+        "shipped template selected another host package",
+    )
 
 
 def workspace_tests(expression):
@@ -994,8 +1131,19 @@ def workspace_tests(expression):
         (root / "workspace-running").mkdir(mode=0o700)
         prepare_workspace_template(root)
         result = subprocess.run(
-            ["cargo", "nextest", "run", "--workspace", "--profile", "ci", "-E", expression],
-            cwd=SDK, env={**os.environ, "LEAN_RS_TEST_PRIVATE_SHIPPED_TEMPLATE": "1"},
+            [
+                "cargo",
+                "nextest",
+                "run",
+                "--workspace",
+                "--profile",
+                "ci",
+                "-E",
+                expression,
+            ],
+            cwd=SDK,
+            env={**os.environ, "LEAN_RS_TEST_PRIVATE_SHIPPED_TEMPLATE": "1"},
+            check=False,
         )
         if result.returncode:
             # Keep the package when the test run cannot certify closure.
@@ -1010,8 +1158,7 @@ def shim_descriptor(shim_manifest):
     output = Path(".lake/lean-rs-generated/lean-4.37.0")
     manifest = shim_manifest.resolve(strict=True)
     require(
-        manifest == shim_manifest
-        and manifest.parent == host / output / "lib",
+        manifest == shim_manifest and manifest.parent == host / output / "lib",
         "select the canonical prepared host manifest",
     )
     with manifest.open("rb") as stream:
@@ -1044,9 +1191,7 @@ def run_interop_group(
         "interop project requires an exclusively owned checkout",
     )
     bundle = shim_package_root() / "crates/lean-rs-host/shims"
-    host, interop = (
-        bundle / name for name in ("lean-rs-host-shims", "lean-rs-interop-shims")
-    )
+    interop = bundle / "lean-rs-interop-shims"
     descriptor = shim_descriptor(shim_manifest)
     parent = TARGET / "metadata-qualification"
     require(parent == parent.resolve(strict=True), "aliased fixture directory")
@@ -1078,7 +1223,14 @@ def run_interop_group(
     verify_provider(image_pins)
     lake = release / "bin/lake"
     run(
-        [lake, "--no-cache", "--no-build", "-KleanRsGeneratedShims=true", "build", "LeanRsInterop:shared"],
+        [
+            lake,
+            "--no-cache",
+            "--no-build",
+            "-KleanRsGeneratedShims=true",
+            "build",
+            "LeanRsInterop:shared",
+        ],
         interop,
     )
     run(
@@ -1094,7 +1246,15 @@ def run_interop_group(
         project,
     )
     verify_provider(image_pins)
-    cargo = ["cargo", "build", "--locked", "--offline", "-j1", "--config", shim_cargo_patch()]
+    cargo = [
+        "cargo",
+        "build",
+        "--locked",
+        "--offline",
+        "-j1",
+        "--config",
+        shim_cargo_patch(),
+    ]
     run([TARGET / "debug/prepare", state, "--interop"], APP)
     record = state / "deployment.json"
     env.update(
@@ -1159,7 +1319,10 @@ def ordinary_host_shim_selection(release, selected):
         require(Path(image).is_relative_to(SDK), f"invalid {name} selection")
         image_pins.append([image, *selected["files"][image]])
     package = shim_package_root()
-    require(Path(selected["shim_manifest"]).is_relative_to(package), "expected fixture-owned host manifest")
+    require(
+        Path(selected["shim_manifest"]).is_relative_to(package),
+        "expected fixture-owned host manifest",
+    )
     owner = package.stat()
     return json.dumps(
         {
@@ -1465,7 +1628,10 @@ def qualify_host_builder_cases(parent, release, profile, run, env, cargo, descri
         scratch = state / "tmp"
         scratch.mkdir(mode=0o700)
         env.clear()
-        env.update(build_environment(release, scratch), LEAN_RS_PREPARED_HOST_ARTIFACTS=descriptor)
+        env.update(
+            build_environment(release, scratch),
+            LEAN_RS_PREPARED_HOST_ARTIFACTS=descriptor,
+        )
         launch_host_builder(
             case, mode, project, state, release, profile, run, env, cargo
         )
@@ -1665,12 +1831,16 @@ def qualify_broken_import(
         require(
             not os.path.lexists(typed), f"typed fixture state already exists: {typed}"
         )
-    require(not run_interop or run_typed, "interop tests require the typed fixture first")
+    require(
+        not run_interop or run_typed, "interop tests require the typed fixture first"
+    )
     check_tracked_fixture_sources()
     space(TARGET)
     state = parent / "broken-import"
     if os.path.lexists(shim_package_root()):
-        raise FileExistsError(f"previous qualification still owns {shim_package_root()}")
+        raise FileExistsError(
+            f"previous qualification still owns {shim_package_root()}"
+        )
     state.mkdir(mode=0o700)  # Refuse a previous or uncertain invocation.
     owner = state.stat()
     scratch = state / "tmp"
@@ -1691,7 +1861,15 @@ def qualify_broken_import(
     package_owner, manifest, pins = package
     verify_provider(pins)
     env["LEAN_RS_PREPARED_HOST_ARTIFACTS"] = json.dumps(shim_descriptor(manifest))
-    cargo = ["cargo", "build", "--locked", "--offline", "-j1", "--config", shim_cargo_patch()]
+    cargo = [
+        "cargo",
+        "build",
+        "--locked",
+        "--offline",
+        "-j1",
+        "--config",
+        shim_cargo_patch(),
+    ]
     record = launch_host_builder(
         BROKEN_IMPORT_TEST,
         "--broken-import",
@@ -1716,7 +1894,10 @@ def qualify_broken_import(
             "broken-import selection changed after verification",
         )
         selected = json.loads(data)
-        require(Path(selected["shim_manifest"]) == manifest, "broken-import opened a different shim generation")
+        require(
+            Path(selected["shim_manifest"]) == manifest,
+            "broken-import opened a different shim generation",
+        )
         host_selection, image_pins = ordinary_host_shim_selection(release, selected)
         typed_descriptor = json.dumps(
             {
@@ -1817,12 +1998,18 @@ def main():
     broken.add_argument(
         "--run-typed", action="store_true", help="also run the fixed typed SDK tests"
     )
-    broken.add_argument("--workspace-shims", action="store_true",
-                        help="keep the checked shim package for workspace-tests")
-    workspace = commands.add_parser("workspace-tests", help="run workspace Nextest with the retained shim package")
+    broken.add_argument(
+        "--workspace-shims",
+        action="store_true",
+        help="keep the checked shim package for workspace-tests",
+    )
+    workspace = commands.add_parser(
+        "workspace-tests", help="run workspace Nextest with the retained shim package"
+    )
     workspace.add_argument("expression", help="Nextest filter from the named qualifier")
     interop = commands.add_parser(
-        "interop", help="run the interop consumer tests with the given host shim manifest"
+        "interop",
+        help="run the interop consumer tests with the given host shim manifest",
     )
     interop.add_argument("shim_manifest", type=Path)
     interop.add_argument(

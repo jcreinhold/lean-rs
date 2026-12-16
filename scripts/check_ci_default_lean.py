@@ -8,7 +8,9 @@ from pathlib import Path
 
 def named_block(lines: list[str], indent: int, name: str) -> tuple[str, list[str]]:
     header = re.compile(rf"^{' ' * indent}{name}:(?: +(.*))?$")
-    matches = [(i, match) for i, line in enumerate(lines) if (match := header.fullmatch(line))]
+    matches = [
+        (i, match) for i, line in enumerate(lines) if (match := header.fullmatch(line))
+    ]
     if len(matches) != 1:
         raise ValueError(f"expected exactly one {name!r} key at indentation {indent}")
 

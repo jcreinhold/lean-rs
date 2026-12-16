@@ -26,7 +26,7 @@ impl MetadataApp {
     fn deployment(&self) -> LeanResult<&Arc<Held>> {
         self.0
             .get_or_init(|| {
-                let record = Record::selected();
+                let record = Record::selected().map_err(|error| error.to_string())?;
                 if option_env!("LEAN_RS_METADATA_ORDINARY_TYPED") == Some("1")
                     && (record.broken_import || !record.typed_session)
                 {
@@ -472,7 +472,7 @@ impl WorkerAuthority for MetadataApp {
                 interop_cases::Exports::Doctor | interop_cases::Exports::MalformedMetadataAndDoctor => {
                     "authorize-fixed-doctor"
                 }
-                interop_cases::Exports::NoExports => "admit-fixed-no-exports",
+                interop_cases::Exports::Empty => "admit-fixed-no-exports",
             };
             let mut contracts = Vec::new();
             for signature in exports.signatures() {
@@ -481,7 +481,7 @@ impl WorkerAuthority for MetadataApp {
                 }
                 contracts.push((signature.symbol().to_owned(), WorkerExportContract::StringIoString));
             }
-            // With NoExports this records image admission only; the attested table is empty.
+            // With Empty this records image admission only; the attested table is empty.
             audit(&format!("{event}-{requested}"));
             contracts
         } else {

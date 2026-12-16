@@ -206,9 +206,9 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   data, and a callback can stop a Lean loop. Checked by `registered_callback_runs_through_typed_lean_export`,
   `scoped_progress_callback_can_borrow_stack_context` and `callback_can_stop_lean_loop_cleanly` in
   `lean-rs/tests/callback_registry.rs`.
-- **Callback handles in safe calls.** A checked export takes `&LeanCallbackHandle` or `LeanProgressScope` as the
-  interop shim's `Handle` structure, whose Lean type names the payload, so a handle for another payload is refused.
-  Checked by `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_scoped_callback_to_lean`,
+- **Callback handles in safe calls.** A checked export takes `&LeanCallbackHandle` or `LeanProgressScope` as the interop
+  shim's `Handle` structure, whose Lean type names the payload, so a handle for another payload is refused. Checked by
+  `checked_export_passes_a_tick_handle_to_lean`, `checked_export_passes_a_scoped_callback_to_lean`,
   `checked_export_passes_a_string_handle_to_lean` and `checked_export_refuses_a_handle_for_another_payload` in
   `lean-rs/tests/callback_registry.rs`.
 - **Scoped callbacks end with their owner.** Dropping a `LeanProgressCallback` refuses calls that start afterwards with
@@ -225,8 +225,8 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   and Lean erases. `@[implemented_by]` and `@[extern]` let compiled code differ from what the kernel checked, so a
   library that skips the kernel check or uses one of these is responsible for its compiled code: that code must not
   build a `Handle`, change one's fields, or call the raw helpers with numbers Rust did not supply. The raw `call` and
-  `loop` helpers, and each shim that passes their two `USize` values on, are `unsafe`. Checked by the `#guard_msgs`
-  and `fail_if_success` blocks in `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the fixture
+  `loop` helpers, and each shim that passes their two `USize` values on, are `unsafe`. Checked by the `#guard_msgs` and
+  `fail_if_success` blocks in `fixtures/interop-shims/LeanRsInteropConsumer/Callback.lean`, which fail the fixture
   build.
 - **No unwind into Lean.** A panic in a Rust callback or progress sink stops at the trampoline and returns a status.
   Checked by `callback_panic_is_contained_at_registry_trampoline` in `lean-rs/tests/callback_registry.rs`,

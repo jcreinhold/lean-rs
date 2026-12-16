@@ -9,17 +9,23 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Changed
+
+- Build scripts now report the selected Lean prefix and docs.rs mode in verbose output. Missing toolchain and platform
+  warnings remain visible in normal builds.
+- Removed unused dependencies from the worker parent and the SDK's test suite.
+
 ## [0.16.0]
 
 ### Changed
 
-- lean-rs now requires Lean 4.37.0. It drops 4.36.0 because the worker tests pin one release's binaries and the
-  shipped worker needs the matching versioned shims.
+- lean-rs now requires Lean 4.37.0. It drops 4.36.0 because the worker tests pin one release's binaries and the shipped
+  worker needs the matching versioned shims.
 
 ### Removed
 
-- Lean 4.37.0 no longer exports `lean_utf8_strlen`, so `lean-rs-sys` drops the binding. Use `lean_utf8_n_strlen`
-  with the UTF-8 byte count, excluding the trailing NUL.
+- Lean 4.37.0 no longer exports `lean_utf8_strlen`, so `lean-rs-sys` drops the binding. Use `lean_utf8_n_strlen` with
+  the UTF-8 byte count, excluding the trailing NUL.
 
 ### Fixed
 

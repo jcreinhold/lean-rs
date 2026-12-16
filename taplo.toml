@@ -4,6 +4,7 @@ include = [
   ".cargo/**/*.toml",
   ".config/**/*.toml",
   "crates/**/*.toml",
+  "fixtures/metadata-qualification/app/Cargo.toml",
   "profiling/**/*.toml",
   "templates/**/*.toml",
 ]

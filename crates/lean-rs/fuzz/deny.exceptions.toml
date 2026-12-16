@@ -1,0 +1,3 @@
+# Only the standalone fuzz harness builds LLVM's bundled libFuzzer runtime.
+# Its Rust wrapper is MIT OR Apache-2.0 and the runtime is NCSA.
+exceptions = [{ allow = ["NCSA"], crate = "libfuzzer-sys@=0.4.12" }]

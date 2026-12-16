@@ -67,10 +67,6 @@ dhat = "0.3"
 # under `benches/`. Cold paths (runtime init, library open, module init)
 # run once per process, so they live in `examples/cold_probe.rs` instead.
 criterion = { workspace = true }
-# Examples under `examples/` install a `tracing_subscriber::fmt`
-# sink so `RUST_LOG=lean_rs=info cargo run --example <name>` surfaces
-# the spans the crate emits. The library itself does not depend on it.
-tracing-subscriber = { workspace = true, features = ["env-filter", "fmt"] }
 # Drives the `tests/compile_fail/*.rs` negative cases from
 # `tests/compile_fail_surface.rs`; gated behind `RUN_TRYBUILD=1` so the
 # OS/rustc-sensitive `.stderr` snapshots run only in the pinned CI job.
@@ -92,8 +88,11 @@ workspace = true
 [lib]
 doctest = false
 
-# `tests/compile_fail/*.rs` are driven by trybuild from
-# `tests/compile_fail_surface.rs` via string-based `t.compile_fail(...)` calls,
-# which cargo-shear cannot see statically.
+# trybuild loads these files by name in tests/compile_fail_surface.rs.
+# Keep the two positive cases explicit so Shear catches any new orphan.
 [package.metadata.cargo-shear]
-ignored-paths = ["tests/compile_fail/*.rs"]
+ignored-paths = [
+  "tests/compile_fail/*.rs",
+  "tests/compile_pass/abi_native_container_contracts.rs",
+  "tests/compile_pass/typed_export_path.rs",
+]

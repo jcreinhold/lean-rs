@@ -33,7 +33,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo xtest
 cargo test --doc --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-uv run --no-project python scripts/check_rust_line_width.py HEAD
+uv run python -B scripts/check_rust_line_width.py HEAD
 ```
 
 - `cargo xtest` runs `cargo nextest run --workspace`; `cargo xtest-ci` adds the `ci` profile, which retries a failed
@@ -82,8 +82,8 @@ shim package from tracked Lake inputs under `target/metadata-qualification/shim-
 toolchain, and hands it to the tests. On the newest supported release, `scripts/prerelease.sh` and CI run:
 
 ```sh
-uv run --no-project python scripts/qualify_metadata.py broken-import --emit-host-selection --run-typed --workspace-shims
-uv run --no-project python scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
+uv run python -B scripts/qualify_metadata.py broken-import --emit-host-selection --run-typed --workspace-shims
+uv run python -B scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
 ```
 
 The first command runs the broken-import control and the typed tests and prints `LEAN_RS_TEST_ORDINARY_HOST_SHIMS` and
@@ -93,8 +93,8 @@ the workspace under nextest on the same shims.
 For a metadata, doctor or host-handle change, run the control, then the affected interop cases:
 
 ```sh
-uv run --no-project python scripts/qualify_metadata.py broken-import --emit-host-selection
-uv run --no-project python scripts/qualify_metadata.py interop "$SHIM_MANIFEST" \
+uv run python -B scripts/qualify_metadata.py broken-import --emit-host-selection
+uv run python -B scripts/qualify_metadata.py interop "$SHIM_MANIFEST" \
   --case runtime_and_capability_metadata_are_separate \
   --case session_import_profile_reaches_child_import
 ```

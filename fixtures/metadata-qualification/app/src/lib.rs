@@ -187,23 +187,18 @@ fn matches_file_digest(file: &mut fs::File, expected: &str, buffer: &mut [u8]) -
 }
 
 impl Record {
-    pub fn selected() -> Self {
-        let path = Path::new(
-            option_env!("LEAN_RS_METADATA_DEPLOYMENT_RECORD")
-                .expect("worker built without a selected deployment record"),
-        );
-        let bytes = fs::read(path).expect("read build-selected fixture record");
+    pub fn selected() -> R<Self> {
+        let path = option_env!("LEAN_RS_METADATA_DEPLOYMENT_RECORD")
+            .ok_or_else(|| err("worker built without a selected deployment record"))?;
+        let expected = option_env!("LEAN_RS_METADATA_DEPLOYMENT_SHA256")
+            .ok_or_else(|| err("worker built without a selected deployment digest"))?;
+        let bytes = fs::read(path)?;
         let actual = Sha256::digest(&bytes)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>();
-        assert_eq!(
-            actual,
-            option_env!("LEAN_RS_METADATA_DEPLOYMENT_SHA256")
-                .expect("worker built without a selected deployment digest"),
-            "build-selected fixture record changed"
-        );
-        serde_json::from_slice(&bytes).expect("parse build-selected fixture record")
+        require(actual == expected, "build-selected fixture record changed")?;
+        Ok(serde_json::from_slice(&bytes)?)
     }
     pub fn descriptor(&self) -> lean_rs_worker_protocol::types::LeanWorkerPreparedHostArtifacts {
         serde_json::from_value(serde_json::json!({
@@ -392,25 +387,30 @@ impl Record {
 }
 
 pub fn audit(event: &str) {
+    // A fixture run without a complete event log cannot certify the worker.
+    write_event(event).expect("record required fixture audit event");
+}
+
+fn write_event(event: &str) -> R<()> {
     const MAX_EVENT_BYTES: usize = 2 * 1024;
     const MAX_AUDIT_BYTES: u64 = 16 * 1024;
-    let path = Path::new(
-        option_env!("LEAN_RS_METADATA_AUDIT_PATH").expect("worker built without a selected bounded audit path"),
-    );
+    let path = option_env!("LEAN_RS_METADATA_AUDIT_PATH")
+        .ok_or_else(|| err("worker built without a selected bounded audit path"))?;
     let line = format!("{} {event}\n", std::process::id());
-    assert!(
+    require(
         line.len() <= MAX_EVENT_BYTES,
-        "fixture audit event exceeds its byte limit"
-    );
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
-    f.try_lock().expect("fixture audit file has another writer");
-    assert!(
-        f.metadata().unwrap().len() + u64::try_from(line.len()).unwrap() <= MAX_AUDIT_BYTES,
-        "fixture audit exceeds its byte limit"
-    );
-    f.write_all(line.as_bytes()).unwrap();
-    f.unlock().unwrap();
+        "fixture audit event exceeds its byte limit",
+    )?;
+    let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+    f.try_lock()?;
+    require(
+        f.metadata()?.len() <= MAX_AUDIT_BYTES - line.len() as u64,
+        "fixture audit exceeds its byte limit",
+    )?;
+    f.write_all(line.as_bytes())?;
+    f.unlock()
 }
+
 /// The selected deployment record, kept with every library loaded from it.
 ///
 /// The qualifier builds the deployment before any worker starts and runs no

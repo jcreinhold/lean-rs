@@ -18,7 +18,7 @@ for entry in json.load(sys.stdin)["toolchains"]["installed"]:
 else:
     print(f"Lean toolchain is not installed: {pin}", file=sys.stderr)
     sys.exit(3)
-' "$pin" <<< "$inventory")
+' "$pin" <<<"$inventory")
 if [[ "$installed" != /* || ! -x "$installed/bin/lean" ]]; then
 	printf 'Invalid installed Lean executable for %s: %s/bin/lean\n' "$pin" "$installed" >&2
 	exit 1

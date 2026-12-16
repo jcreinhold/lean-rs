@@ -46,10 +46,7 @@ fn main() {
     }
 
     let prefix = discover_lean_prefix();
-    println!(
-        "cargo:warning=lean-rs-sys: using Lean toolchain prefix {}",
-        prefix.display()
-    );
+    println!("lean-rs-sys: using Lean toolchain prefix {}", prefix.display());
 
     let header_path = prefix.join("include").join("lean").join("lean.h");
     let actual_digest = sha256_file(&header_path);
@@ -109,7 +106,7 @@ fn emit_docs_rs_metadata() {
         .copied()
         .unwrap_or_else(|| panic!("lean-rs-sys: latest supported toolchain entry has no versions"));
 
-    println!("cargo:warning=lean-rs-sys: DOCS_RS=1; emitting documentation metadata without probing Lean");
+    println!("lean-rs-sys: DOCS_RS=1; emitting documentation metadata without probing Lean");
     println!("cargo:rustc-env=LEAN_VERSION={resolved_version}");
     println!("cargo:rustc-env=LEAN_RESOLVED_VERSION={resolved_version}");
     println!("cargo:rustc-env=LEAN_HEADER_PATH=<docs.rs synthetic lean.h>");

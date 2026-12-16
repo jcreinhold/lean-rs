@@ -30,7 +30,7 @@ fn with_direct_shims(
     use std::sync::Arc;
 
     let held = Arc::new(Held {
-        record: Record::selected(),
+        record: Record::selected()?,
     });
     let r = &held.record;
     assert!(!r.interop);

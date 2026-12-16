@@ -11,7 +11,7 @@ pub(crate) enum Exports {
     Metadata,
     Doctor,
     MalformedMetadataAndDoctor,
-    NoExports,
+    Empty,
 }
 
 impl Exports {
@@ -23,13 +23,13 @@ impl Exports {
                 metadata_signature("lean_rs_interop_consumer_worker_metadata_malformed"),
                 doctor_signature("lean_rs_interop_consumer_worker_doctor_malformed"),
             ],
-            Self::NoExports => Vec::new(),
+            Self::Empty => Vec::new(),
         }
     }
 }
 
 pub(crate) const CASES: &[(&[&str], Exports)] = &[
-    (&["session_import_profile_reaches_child_import"], Exports::NoExports),
+    (&["session_import_profile_reaches_child_import"], Exports::Empty),
     (&["runtime_and_capability_metadata_are_separate"], Exports::Metadata),
     (&["doctor_reports_pass_warning_and_error_diagnostics"], Exports::Doctor),
     (
@@ -38,6 +38,6 @@ pub(crate) const CASES: &[(&[&str], Exports)] = &[
     ),
     (
         &["missing_metadata_and_doctor_exports_are_typed_worker_errors"],
-        Exports::NoExports,
+        Exports::Empty,
     ),
 ];

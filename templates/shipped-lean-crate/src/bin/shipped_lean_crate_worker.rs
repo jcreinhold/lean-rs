@@ -28,7 +28,9 @@ impl WorkerAuthority for Demo {
     fn manifest_read(&self, path: &Path) -> LeanResult<WorkerManifestRead> {
         let manifest = Path::new(MANIFEST);
         if path != manifest {
-            return Err(lean_rs::error::host_internal("outside the build-selected ShipLeanDemo deployment: manifest selection"));
+            return Err(lean_rs::error::host_internal(
+                "outside the build-selected ShipLeanDemo deployment: manifest selection",
+            ));
         }
         let root = manifest.parent().ok_or_else(denied)?;
         Ok(WorkerManifestRead::new(root.into(), path.into(), ()))
@@ -48,7 +50,9 @@ impl WorkerAuthority for Demo {
             || std::fs::read(image).map_err(ioerr)?
                 != include_bytes!(env!("LEAN_RS_CAPABILITY_SHIP_LEAN_DEMO_DYLIB")).as_slice()
         {
-            return Err(lean_rs::error::host_internal("outside the build-selected ShipLeanDemo deployment: worker image or manifest"));
+            return Err(lean_rs::error::host_internal(
+                "outside the build-selected ShipLeanDemo deployment: worker image or manifest",
+            ));
         }
         // SAFETY: the captured manifest and image equal this package's build-selected bytes.
         // The application runs no build of this package while its worker runs. The deployed
@@ -70,14 +74,21 @@ impl WorkerAuthority for Demo {
         p: &LeanPreparedHostArtifacts,
     ) -> LeanResult<LoadedHostArtifacts<'static>> {
         if p.manifest_path() != self.0.shim_manifest {
-            return Err(lean_rs::error::host_internal(format!("prepared shim manifest path differs: {} versus {}", p.manifest_path().display(), self.0.shim_manifest.display())));
+            return Err(lean_rs::error::host_internal(format!(
+                "prepared shim manifest path differs: {} versus {}",
+                p.manifest_path().display(),
+                self.0.shim_manifest.display()
+            )));
         }
         if p.shim_search_paths() != self.0.shim_paths {
             return Err(lean_rs::error::host_internal("prepared shim search paths differ"));
         }
         if std::fs::read(p.manifest_path()).map_err(ioerr)? != p.manifest_json().as_bytes()
-            || self.0.inventory().map_err(ioerr)? != self.0.files {
-            return Err(lean_rs::error::host_internal("prepared shim or deployment bytes differ"));
+            || self.0.inventory().map_err(ioerr)? != self.0.files
+        {
+            return Err(lean_rs::error::host_internal(
+                "prepared shim or deployment bytes differ",
+            ));
         }
         // SAFETY: the bundled host and interop images and manifest match the SDK build
         // recorded by this application, which runs no build of them while its worker runs.
@@ -114,7 +125,9 @@ impl WorkerAuthority for Demo {
                 .as_ref()
                 != Some(&self.0.sysroot)
         {
-            return Err(lean_rs::error::host_internal("outside the build-selected ShipLeanDemo deployment: import graph or runtime"));
+            return Err(lean_rs::error::host_internal(
+                "outside the build-selected ShipLeanDemo deployment: import graph or runtime",
+            ));
         }
         // SAFETY: host() checks the packaged module bytes, canonical search order and
         // absence of Init shadows. ShipLeanDemo imports only

@@ -82,8 +82,8 @@ A Lean release not in the list is unsupported even if it builds. The build check
 [`SUPPORTED_TOOLCHAINS`](crates/lean-rs-abi/src/supported.rs), which lists one header, and 4.37.0 exports all 90 symbols
 lean-rs requires.
 
-The window holds one release. The SDK worker tests pin its binaries, the shims build into a directory named for
-that release, and the shipped template's worker requires those shims.
+The window holds one release. The SDK worker tests pin its binaries, the shims build into a directory named for that
+release, and the shipped template's worker requires those shims.
 
 Pushes, pull requests and release builds test 4.37.0, the whole window, on `ubuntu-latest` and `macos-latest`.
 

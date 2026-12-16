@@ -24,6 +24,7 @@ CRATES = [
     "lean-rs-worker-child",
 ]
 
+
 def crate_manifest(crate: str) -> pathlib.Path:
     return ROOT / "crates" / crate / "Cargo.toml"
 
@@ -309,8 +310,12 @@ def main() -> None:
     package_log = package_workspace(args.allow_dirty)
     if "warning:" in package_log:
         fail("cargo package emitted an unexpected warning")
-    metadata = run(["cargo", "metadata", "--no-deps", "--format-version", "1"], capture=True)
-    package_dir = pathlib.Path(json.loads(metadata.stdout)["target_directory"]) / "package"
+    metadata = run(
+        ["cargo", "metadata", "--no-deps", "--format-version", "1"], capture=True
+    )
+    package_dir = (
+        pathlib.Path(json.loads(metadata.stdout)["target_directory"]) / "package"
+    )
     package_contents(version, package_dir)
     template_package_contents()
     release_docs_exist()

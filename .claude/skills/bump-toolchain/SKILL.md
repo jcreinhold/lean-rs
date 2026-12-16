@@ -88,8 +88,8 @@ symbol-check result, and the releases and platforms actually tested.
 
 ## Drop the old release
 
-A bump drops the old release. Dropping working support is breaking and bumps the minor version while the crates are
-0.x; correcting a claim that never held is a patch release. Record in `CHANGELOG.md` why the old release left.
+A bump drops the old release. Dropping working support is breaking and bumps the minor version while the crates are 0.x;
+correcting a claim that never held is a patch release. Record in `CHANGELOG.md` why the old release left.
 
 ## Failures
 

@@ -537,11 +537,12 @@ impl CargoLeanCapability {
     }
 
     /// With a key, refuse a file reached through a symlink or holding another hard link.
-    fn check_slot_files<'a>(&self, paths: impl IntoIterator<Item = &'a Path>) -> Result<(), LinkDiagnostics> {
+    fn check_slot_files(&self, paths: impl IntoIterator<Item: AsRef<Path>>) -> Result<(), LinkDiagnostics> {
         if self.generated_output_key.is_none() {
             return Ok(());
         }
         for path in paths {
+            let path = path.as_ref();
             let unaliased = unaliased_file(path)
                 .map_err(|error| self.unresolved(format!("could not inspect {} ({error})", path.display())))?;
             if !unaliased {

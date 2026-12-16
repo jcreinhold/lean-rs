@@ -400,7 +400,7 @@ check_head_consistency() {
 			fi
 		done
 		grep -Fqx "leanprover/lean4:v$head" "$pin" || problems+=("$f does not pin v$head")
-	done <<< "$tracked_pins"
+	done <<<"$tracked_pins"
 
 	# Workflow heads.
 	local wf
@@ -462,9 +462,12 @@ while IFS='=' read -r key value; do
 	LEAN_RS_TEST_SCALAR_PRIVATE_JOB | LEAN_RS_TEST_SCALAR_FIXTURE | LEAN_RS_PROFILE_FIXTURE_SHA256 | LEAN_RS_TEST_CALLBACK_PRIVATE_JOB | LEAN_RS_TEST_CALLBACK_INTEROP | LEAN_RS_INTEROP_IMAGE_SHA256 | LEAN_RS_TEST_CALLBACK_CONSUMER | LEAN_RS_CALLBACK_CONSUMER_SHA256)
 		export "$key=$value"
 		;;
-	*) log_err "unexpected fixture selection key: $key"; exit 1 ;;
+	*)
+		log_err "unexpected fixture selection key: $key"
+		exit 1
+		;;
 	esac
-done <<< "$fixture_selection"
+done <<<"$fixture_selection"
 unset fixture_selection
 
 # The shipped-crate template (templates/shipped-lean-crate) is built lazily by
@@ -510,9 +513,15 @@ fi
 
 run_sdk_worker_tests() {
 	if [[ "$OS_KIND" == "Darwin" ]]; then
-		command -v gtimeout >/dev/null || { log_err "GNU gtimeout is required"; return 1; }
+		command -v gtimeout >/dev/null || {
+			log_err "GNU gtimeout is required"
+			return 1
+		}
 	else
-		command -v timeout >/dev/null || { log_err "GNU timeout is required"; return 1; }
+		command -v timeout >/dev/null || {
+			log_err "GNU timeout is required"
+			return 1
+		}
 	fi
 	cargo fetch --locked --manifest-path "$REPO_ROOT/fixtures/metadata-qualification/app/Cargo.toml" || return
 	local selection

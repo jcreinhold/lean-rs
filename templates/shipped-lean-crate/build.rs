@@ -6,8 +6,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         LeanExportSignature,
     };
 
-    let path = std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?)
-        .join("worker-deployment.json");
+    let path =
+        std::path::PathBuf::from(std::env::var_os("OUT_DIR").ok_or("missing OUT_DIR")?).join("worker-deployment.json");
     let lean_root = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?).join("lean");
     let toolchain = lean_toolchain::discover_toolchain(&Default::default())?;
     let pin = std::fs::read_to_string(lean_root.join("lean-toolchain"))?;

@@ -243,7 +243,9 @@ def main():
     assert Path(rec["project"]) == project
     release = Path(rec["sysroot"])
     shim_package = private_package if broken or typed or scalar else sdk
-    bundle = state / "shims" if optional_whnf else shim_package / "crates/lean-rs-host/shims"
+    bundle = (
+        state / "shims" if optional_whnf else shim_package / "crates/lean-rs-host/shims"
+    )
     dep = bundle / "lean-rs-interop-shims"
     host = bundle / "lean-rs-host-shims"
     key = rec["generated_output_key"]
@@ -302,7 +304,9 @@ def main():
 
     # The typed tests open the fixture library through its initializer and read
     # no consumer manifest.
-    for manifest in ["shim"] if broken or (typed and not interop) else ["consumer", "shim"]:
+    for manifest in (
+        ["shim"] if broken or (typed and not interop) else ["consumer", "shim"]
+    ):
         path = Path(rec[manifest + "_manifest"])
         assert path.read_text() == rec[manifest + "_json"]
         # Pin the interop capability manifest in the private state. A later SDK

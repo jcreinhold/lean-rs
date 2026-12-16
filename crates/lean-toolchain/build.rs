@@ -91,7 +91,7 @@ fn main() {
 /// when an *installed* toolchain's `lean.h` is outside the supported window.
 fn resolve_toolchain_metadata(manifest_dir: &Path, docs_rs: bool) -> ToolchainMetadata {
     if docs_rs {
-        println!("cargo:warning=lean-toolchain: DOCS_RS=1; emitting latest-supported Lean metadata without probing");
+        println!("lean-toolchain: DOCS_RS=1; emitting latest-supported Lean metadata without probing");
         return latest_supported_metadata();
     }
     let prefix = match discover_lean_prefix(manifest_dir) {

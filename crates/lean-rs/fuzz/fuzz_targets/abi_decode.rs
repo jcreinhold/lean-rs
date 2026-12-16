@@ -18,8 +18,8 @@
 use arbitrary::{Arbitrary, Unstructured};
 use lean_rs::LeanRuntime;
 use lean_rs::fuzz_entry::{
-    LeanError, decode_array_u64, decode_bytearray, decode_ctor_tag, decode_except, decode_nat_u64,
-    decode_option_u64, decode_string,
+    LeanError, decode_array_u64, decode_bytearray, decode_ctor_tag, decode_except, decode_nat_u64, decode_option_u64,
+    decode_string,
 };
 use lean_rs_sys::array::{lean_alloc_array, lean_alloc_sarray, lean_array_cptr, lean_sarray_cptr};
 use lean_rs_sys::ctor::{lean_alloc_ctor, lean_box_uint64, lean_ctor_obj_cptr};
@@ -36,15 +36,39 @@ const MAX_CTOR_FIELDS: usize = 8;
 /// generator-shape payload bounded to keep allocations small.
 #[derive(Arbitrary, Debug)]
 enum DecoderInput {
-    String { len: u16, bytes: Vec<u8> },
-    ByteArray { len: u16, bytes: Vec<u8> },
-    ArrayU64 { len: u8, scrambled_tag: bool, values: Vec<u64> },
-    OptionU64 { tag: u8, payload: u64 },
-    Except { tag: u8, payload: ExceptPayload },
-    NatU64 { kind: NatShape },
-    CtorTag { tag: u8, num_objs: u8, scalar_sz: u16 },
+    String {
+        len: u16,
+        bytes: Vec<u8>,
+    },
+    ByteArray {
+        len: u16,
+        bytes: Vec<u8>,
+    },
+    ArrayU64 {
+        len: u8,
+        scrambled_tag: bool,
+        values: Vec<u64>,
+    },
+    OptionU64 {
+        tag: u8,
+        payload: u64,
+    },
+    Except {
+        tag: u8,
+        payload: ExceptPayload,
+    },
+    NatU64 {
+        kind: NatShape,
+    },
+    CtorTag {
+        tag: u8,
+        num_objs: u8,
+        scalar_sz: u16,
+    },
     /// Pass a raw scalar through; many decoders should reject it.
-    Scalar { raw: u8 },
+    Scalar {
+        raw: u8,
+    },
 }
 
 #[derive(Arbitrary, Debug)]
