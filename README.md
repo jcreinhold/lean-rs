@@ -9,7 +9,7 @@ Use Rust to call a compiled Lean library, or use Lean to call Rust from a native
 supervised workers are separate services for applications that need to import, elaborate or check Lean code.
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
-examples build from this checkout. Generation and Lean-owned entry are unreleased.
+examples build from this checkout. Binding generation and Lean-owned entry require lean-rs 0.17 or later.
 
 ## Example
 

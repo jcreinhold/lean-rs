@@ -7,7 +7,7 @@ inside `pub(crate)` modules are not part of the public API and are excluded from
 The README's [version matrix](README.md#version-matrix) lists the Lean releases, Rust version and platforms that the
 current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes how to cut a release.
 
-## [Unreleased]
+## [0.17.0]
 
 ### Added
 
@@ -23,7 +23,8 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 - The 0.17 binding release contains five crates and no host dependencies. The public `lean-rs` facade and the host
   adapter share `lean-rs-runtime`. Import prover services and worker tokens directly from their owners in the separate
-  host repository. See the [0.16 migration table](README.md#upgrading-from-016).
+  host repository. See the
+  [0.16 migration table](https://github.com/jcreinhold/lean-rs/blob/v0.17.0/README.md#upgrading-from-016).
 - Build scripts now report the selected Lean prefix and docs.rs mode in verbose output. Missing toolchain and platform
   warnings remain visible in normal builds.
 
