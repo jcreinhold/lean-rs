@@ -11,7 +11,7 @@
 
 #![allow(clippy::inline_always)]
 
-use core::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::Ordering;
 
 use crate::consts::{
     LEAN_ARRAY, LEAN_CLOSURE, LEAN_EXTERNAL, LEAN_MAX_CTOR_TAG, LEAN_MPZ, LEAN_PROMISE, LEAN_REF, LEAN_SCALAR_ARRAY,
@@ -75,23 +75,15 @@ pub unsafe fn lean_unbox(o: *mut lean_object) -> usize {
     (o as usize) >> 1
 }
 
+/// # Safety
+/// `o` must point to a live, aligned Lean heap header.
 #[inline(always)]
-unsafe fn header<'a>(o: *mut lean_object) -> &'a LeanObjectRepr {
-    // SAFETY: caller guarantees `o` is a valid non-scalar heap pointer;
-    // layout pinned by build digest.
-    unsafe { &*o.cast::<LeanObjectRepr>() }
-}
-
-#[inline(always)]
-unsafe fn load_rc(o: *mut lean_object) -> i32 {
-    // SAFETY: caller guarantees `o` is a valid non-scalar heap pointer.
-    // We materialize a safe `&AtomicI32` for the `Relaxed` load even on the
-    // single-threaded path so reads stay consistent with concurrent
-    // mutations from `lean_inc*` / `lean_dec*` on MT objects.
-    unsafe {
-        let repr = o.cast::<LeanObjectRepr>();
-        AtomicI32::from_ptr(&raw mut (*repr).m_rc).load(Ordering::Relaxed)
-    }
+pub(crate) unsafe fn load_rc(o: *mut lean_object) -> i32 {
+    // SAFETY: the caller guarantees a live header. A relaxed four-byte load
+    // works even on read-only memory on x86_64 and aarch64 (core::sync::atomic,
+    // "Atomic accesses to read-only memory"). Do not require a writable
+    // pointer here. A persistent literal has zero count and is never updated.
+    unsafe { (*o.cast::<LeanObjectRepr>()).m_rc.load(Ordering::Relaxed) }
 }
 
 /// Read the object's tag byte (`lean.h:493–495`).
@@ -102,7 +94,7 @@ unsafe fn load_rc(o: *mut lean_object) -> i32 {
 #[inline(always)]
 pub unsafe fn lean_ptr_tag(o: *mut lean_object) -> u8 {
     // SAFETY: precondition above.
-    unsafe { header(o).m_tag }
+    unsafe { (*o.cast::<LeanObjectRepr>()).m_tag }
 }
 
 /// Read the object's `m_other` byte (`lean.h:497–499`).
@@ -113,7 +105,7 @@ pub unsafe fn lean_ptr_tag(o: *mut lean_object) -> u8 {
 #[inline(always)]
 pub unsafe fn lean_ptr_other(o: *mut lean_object) -> u8 {
     // SAFETY: precondition above.
-    unsafe { header(o).m_other }
+    unsafe { (*o.cast::<LeanObjectRepr>()).m_other }
 }
 
 macro_rules! is_tag {
@@ -267,7 +259,7 @@ mod tests {
     //! reads over a synthetic, Rust-owned object header. No allocation crosses
     //! into the Lean runtime, so these run unchanged under `cargo miri test`,
     //! validating the `o.cast::<LeanObjectRepr>()` field-offset provenance and
-    //! the `AtomicI32::from_ptr` read in `load_rc`.
+    //! the atomic read in `load_rc`.
 
     use super::{
         lean_box, lean_is_ctor, lean_is_exclusive, lean_is_mt, lean_is_persistent, lean_is_scalar, lean_is_shared,
@@ -327,7 +319,7 @@ mod tests {
         // Persistent (rc == 0).
         let persistent = MockObject::new(0, 0, 0);
         // SAFETY: all four are valid non-scalar headers; the reads go through
-        // `load_rc`'s `AtomicI32::from_ptr` relaxed load.
+        // `load_rc`'s relaxed load.
         unsafe {
             assert!(lean_is_st(st.ptr()) && lean_is_exclusive(st.ptr()));
             assert!(lean_is_shared(shared.ptr()) && !lean_is_exclusive(shared.ptr()));

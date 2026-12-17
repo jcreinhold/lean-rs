@@ -1,26 +1,35 @@
-//! Refcount fast paths—Rust mirrors of `lean.h:536–563`.
+//! Reference-count fast paths from Lean 4.37’s `lean.h`.
 //!
 //! The header encodes the runtime mode in the RC sign:
 //! - `m_rc > 0` —single-threaded: bump or decrement in place.
-//! - `m_rc < 0` —multi-threaded: RC is negated; `fetch_sub` is the relaxed
-//!   atomic decrement, mirroring `atomic_fetch_sub_explicit(.., relaxed)` in
-//!   `lean.h`.
+//! - `m_rc < 0` — thread-shared or frozen. Increments subtract from live counts.
 //! - `m_rc == 0`—persistent (compact regions); never refcounted.
 //!
-//! Each mirror reaches `m_rc` through [`AtomicI32::from_ptr`] so the actual
-//! load / store / `fetch_sub` call site sees a safe `&AtomicI32`.
+//! Read the mode before issuing any write. Lean stores persistent literals in read-only memory.
 
 // These mirrors of `lean.h`'s `static inline` helpers must inline through the
 // FFI boundary for the fast paths to be free; that is the design.
 #![allow(clippy::inline_always)]
 
-use core::sync::atomic::{AtomicI32, Ordering};
+use core::sync::atomic::Ordering;
 
-use crate::object::lean_is_scalar;
+use crate::object::{lean_is_scalar, load_rc};
 use crate::repr::LeanObjectRepr;
 use crate::types::lean_object;
 
+// Pinned by the supported lean.h digest and allocator_config.c.
+const RC_STICKY: i32 = i32::MIN + 0x1000_0000;
+const RC_INC_MAX: usize = 0x1_0000;
+
 unsafe extern "C" {
+    /// Lean's cold path for increments above `LEAN_RC_INC_MAX`.
+    ///
+    /// # Safety
+    ///
+    /// Pass a live non-scalar object and an increment above the inline limit.
+    /// For a single-threaded object the caller must have exclusive access to the count.
+    pub fn lean_inc_ref_huge_n(o: *mut lean_object, n: usize);
+
     /// Cold path for refcount-zero decrement (`lean.h:552`). Invoked by
     /// [`lean_dec_ref`] when the live count would cross to zero and the
     /// object actually needs freeing.
@@ -35,50 +44,35 @@ unsafe extern "C" {
     pub fn lean_mark_persistent(o: *mut lean_object);
 }
 
-#[inline(always)]
-unsafe fn rc_atom<'a>(o: *mut lean_object) -> &'a AtomicI32 {
-    // SAFETY: caller guarantees `o` is a valid non-scalar Lean heap object.
-    // `LeanObjectRepr`'s layout is pinned by `LEAN_HEADER_DIGEST`; the
-    // `m_rc` field is at offset 0. `AtomicI32::from_ptr` requires the
-    // pointer to be aligned (Lean allocates `lean_object`s with at least
-    // 4-byte alignment—pinned by the same digest) and valid for shared
-    // access for the duration of `'a`.
-    unsafe {
-        let repr = o.cast::<LeanObjectRepr>();
-        AtomicI32::from_ptr(&raw mut (*repr).m_rc)
-    }
-}
-
-/// Bump `o`'s reference count by `n` (`lean.h:536–546`, `lean_inc_ref_n`).
+/// Add `n` references using Lean's sticky-count thresholds. Counts that
+/// overflow into the frozen range keep the object alive indefinitely.
 ///
 /// # Safety
 ///
-/// `o` must be a valid non-scalar Lean object pointer per the `lean_obj_arg`
-/// calling convention; the caller must ensure the increment cannot overflow
-/// (Lean's runtime preserves this invariant by construction). The layout of
-/// `lean_object` matches the crate-private `LeanObjectRepr` per the
-/// build-time digest check.
-///
-/// # Panics
-///
-/// Panics if adding `n` to the single-threaded refcount would overflow
-/// `i32`. This indicates a runtime invariant breach (an object referenced
-/// >2 billion times) rather than a recoverable condition.
+/// `o` must be a live non-scalar Lean object. For a single-threaded
+/// object the caller must hold exclusive access to its reference count.
 #[inline(always)]
 pub unsafe fn lean_inc_ref_n(o: *mut lean_object, n: usize) {
-    // SAFETY: precondition above; `n` fits in i32 in any realistic program.
-    let rc = unsafe { rc_atom(o) };
-    let cur = rc.load(Ordering::Relaxed);
+    if n > RC_INC_MAX {
+        // SAFETY: live non-scalar object and an increment above the header's inline limit.
+        unsafe { lean_inc_ref_huge_n(o, n) };
+        return;
+    }
+    // SAFETY: the caller holds a live reference to this non-scalar object.
+    let cur = unsafe { load_rc(o) };
     let delta = n as i32;
     if cur > 0 {
-        // `strict_add` panics on overflow in both debug and release; a
-        // refcount overflow indicates a runtime invariant breach (a single
-        // object held by >2 billion references), not a recoverable
-        // condition.
-        rc.store(cur.strict_add(delta), Ordering::Relaxed);
-    } else if cur != 0 {
+        // Like lean_internal_add_rc, a bounded increment wraps into the frozen range.
+        // SAFETY: a nonzero count identifies a writable header held by the caller.
+        unsafe {
+            (*o.cast::<LeanObjectRepr>())
+                .m_rc
+                .store(cur.wrapping_add(delta), Ordering::Relaxed);
+        };
+    } else if cur < 0 && cur > RC_STICKY {
         // Multi-threaded: m_rc is negated, so increment-by-n is fetch_sub(n).
-        rc.fetch_sub(delta, Ordering::Relaxed);
+        // SAFETY: a nonzero count identifies a writable header held by the caller.
+        unsafe { (*o.cast::<LeanObjectRepr>()).m_rc.fetch_sub(delta, Ordering::Relaxed) };
     }
 }
 
@@ -147,12 +141,16 @@ pub unsafe fn lean_inc_n(o: *mut lean_object, n: usize) {
 #[inline(always)]
 pub unsafe fn lean_dec_ref(o: *mut lean_object) {
     // SAFETY: precondition above; cold path is `LEAN_EXPORT`'d.
-    let rc = unsafe { rc_atom(o) };
-    let cur = rc.load(Ordering::Relaxed);
+    let cur = unsafe { load_rc(o) };
     if cur > 1 {
         // `cur > 1` so subtracting 1 cannot wrap; `strict_sub` surfaces any
         // future invariant breach as a panic instead of silently wrapping.
-        rc.store(cur.strict_sub(1), Ordering::Relaxed);
+        // SAFETY: a nonzero count identifies a writable header held by the caller.
+        unsafe {
+            (*o.cast::<LeanObjectRepr>())
+                .m_rc
+                .store(cur.strict_sub(1), Ordering::Relaxed);
+        };
     } else if cur != 0 {
         // Either ST with cur==1, or MT with negated count whose abs value is
         // the live count. The C source calls `lean_dec_ref_cold` in either
@@ -185,11 +183,51 @@ mod tests {
     //! Rust-owned object header. These never cross the refcount to zero, so
     //! the `lean_dec_ref_cold` extern is never reached and the tests run
     //! unchanged under `cargo miri test`—where they validate the
-    //! `AtomicI32::from_ptr` provenance and alignment the FFI relies on.
+    //! atomic field provenance and alignment the FFI relies on.
 
     use super::{lean_dec, lean_dec_ref, lean_inc, lean_inc_n, lean_inc_ref, lean_inc_ref_n};
     use crate::object::lean_box;
     use crate::repr::test_support::MockObject;
+
+    #[test]
+    fn increment_respects_sticky_boundary_and_single_thread_overflow() {
+        for (before, after) in [
+            (super::RC_STICKY + 1, super::RC_STICKY),
+            (super::RC_STICKY, super::RC_STICKY),
+            (i32::MIN + 1, i32::MIN + 1),
+            (i32::MAX, i32::MIN),
+        ] {
+            let obj = MockObject::new(before, 0, 0);
+            // SAFETY: the mock supplies the full header. The count never needs a payload.
+            unsafe { lean_inc_ref(obj.ptr()) };
+            assert_eq!(obj.rc(), after);
+        }
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "calls the linked Lean increment helper")]
+    fn huge_increment_uses_runtime_without_narrowing() {
+        let obj = MockObject::new(1, 0, 0);
+        // SAFETY: this live, exclusively held synthetic header suffices for
+        // the count-only cold helper. There is no decrement or destruction.
+        unsafe { lean_inc_ref_n(obj.ptr(), usize::MAX) };
+        assert!(obj.rc() <= super::RC_STICKY);
+    }
+
+    #[test]
+    fn persistent_literal_needs_only_read_access() {
+        // Immutable, four-byte aligned storage with an all-zero Lean header.
+        static LITERAL: [i32; 2] = [0; 2];
+        let obj = LITERAL.as_ptr().cast_mut().cast();
+        // SAFETY: a zero count denotes a persistent header. The count accessors
+        // only read this field and do not require a payload or writable memory.
+        unsafe {
+            assert!(crate::object::lean_is_persistent(obj));
+            lean_inc(obj);
+            lean_dec(obj);
+            assert!(crate::object::lean_is_persistent(obj));
+        }
+    }
 
     #[test]
     fn single_threaded_inc_dec_round_trips() {

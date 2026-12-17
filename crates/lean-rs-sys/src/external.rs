@@ -39,7 +39,7 @@ pub unsafe fn lean_alloc_external(cls: *mut c_void, data: *mut c_void) -> lean_o
     unsafe {
         let raw = crate::object::lean_alloc_object(core::mem::size_of::<LeanExternalObjectRepr>());
         let repr = raw.cast::<LeanExternalObjectRepr>();
-        (*repr).header.m_rc = 1;
+        (*repr).header.m_rc = core::sync::atomic::AtomicI32::new(1);
         (*repr).header.m_tag = LEAN_EXTERNAL;
         (*repr).header.m_other = 0;
         (*repr).header.m_cs_sz = 0;

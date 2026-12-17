@@ -30,12 +30,6 @@ unsafe extern "C" {
     pub fn lean_string_hash(s: b_lean_obj_arg) -> u64;
 }
 
-#[inline(always)]
-unsafe fn as_string<'a>(o: *mut lean_object) -> &'a LeanStringObjectRepr {
-    // SAFETY: caller asserts `o` is a Lean string heap object.
-    unsafe { &*o.cast::<LeanStringObjectRepr>() }
-}
-
 /// `m_size` field—byte length including the trailing `\0` (`lean.h:1182`).
 ///
 /// # Safety
@@ -44,7 +38,7 @@ unsafe fn as_string<'a>(o: *mut lean_object) -> &'a LeanStringObjectRepr {
 #[inline(always)]
 pub unsafe fn lean_string_size(o: b_lean_obj_arg) -> usize {
     // SAFETY: precondition above; layout pinned by build digest.
-    unsafe { as_string(o).size }
+    unsafe { (*o.cast::<LeanStringObjectRepr>()).size }
 }
 
 /// `m_length` field—UTF-8 character count (`lean.h:1183`).
@@ -55,7 +49,7 @@ pub unsafe fn lean_string_size(o: b_lean_obj_arg) -> usize {
 #[inline(always)]
 pub unsafe fn lean_string_len(o: b_lean_obj_arg) -> usize {
     // SAFETY: precondition above.
-    unsafe { as_string(o).length }
+    unsafe { (*o.cast::<LeanStringObjectRepr>()).length }
 }
 
 /// `m_capacity` field (`lean.h:1169`).
@@ -66,7 +60,7 @@ pub unsafe fn lean_string_len(o: b_lean_obj_arg) -> usize {
 #[inline(always)]
 pub unsafe fn lean_string_capacity(o: *mut lean_object) -> usize {
     // SAFETY: precondition above.
-    unsafe { as_string(o).capacity }
+    unsafe { (*o.cast::<LeanStringObjectRepr>()).capacity }
 }
 
 /// Pointer to the string's NUL-terminated UTF-8 bytes (`lean.h:1178–1181`).
@@ -78,7 +72,7 @@ pub unsafe fn lean_string_capacity(o: *mut lean_object) -> usize {
 #[inline(always)]
 pub unsafe fn lean_string_cstr(o: b_lean_obj_arg) -> *const c_char {
     // SAFETY: precondition above; flexible-array member at fixed offset.
-    unsafe { as_string(o).data.as_ptr().cast::<c_char>() }
+    unsafe { (&raw const (*o.cast::<LeanStringObjectRepr>()).data).cast::<c_char>() }
 }
 
 /// Total allocation footprint of `o` (`lean.h:1170`).

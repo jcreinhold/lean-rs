@@ -35,18 +35,22 @@ use crate::types::lean_object;
 ///     unsigned m_tag:8;       // 8-bit
 /// } lean_object;
 /// ```
-/// `m_rc` is stored as plain `i32` so the C-side layout is exact. Both
-/// single- and multi-threaded fast paths materialize a safe `&AtomicI32`
-/// via `AtomicI32::from_ptr(&raw mut m_rc)` at the call site (see
-/// [`crate::refcount`]). All accesses are `Relaxed`-ordered, matching the
-/// C source.
+/// The count is the only field that can change while an object is shared.
+/// `AtomicI32` supplies interior mutability. These compile-time checks keep
+/// its size and alignment identical to Lean's C int on supported targets.
 #[repr(C)]
 pub(crate) struct LeanObjectRepr {
-    pub(crate) m_rc: i32,
+    pub(crate) m_rc: core::sync::atomic::AtomicI32,
     pub(crate) m_cs_sz: u16,
     pub(crate) m_other: u8,
     pub(crate) m_tag: u8,
 }
+
+const _: () = {
+    use core::sync::atomic::AtomicI32;
+    assert!(size_of::<AtomicI32>() == size_of::<i32>());
+    assert!(align_of::<AtomicI32>() == align_of::<i32>());
+};
 
 /// Mirrors `lean_ctor_object` (`lean.h:170–173`).
 #[repr(C)]
@@ -109,7 +113,7 @@ pub(crate) mod test_support {
     //!
     //! The object lives in Rust-owned heap memory and is never handed to the
     //! Lean runtime, so these tests run under both native `cargo test` and
-    //! `cargo miri test`—the latter validating the `AtomicI32::from_ptr`,
+    //! `cargo miri test`—the latter validating the atomic field,
     //! `o.cast::<LeanObjectRepr>()`, and field-offset provenance that the FFI
     //! paths rely on. Callers must keep the refcount strictly positive on the
     //! decrement side so no test ever dispatches to `lean_dec_ref_cold`, which
@@ -129,7 +133,7 @@ pub(crate) mod test_support {
         /// `m_cs_sz` field is irrelevant to the fast paths and is zeroed.
         pub(crate) fn new(m_rc: i32, m_tag: u8, m_other: u8) -> Self {
             let boxed = Box::new(LeanObjectRepr {
-                m_rc,
+                m_rc: m_rc.into(),
                 m_cs_sz: 0,
                 m_other,
                 m_tag,
@@ -152,7 +156,7 @@ pub(crate) mod test_support {
             // SAFETY: `repr` is a live, uniquely-owned allocation for the
             // lifetime of `self`; no concurrent access in single-threaded
             // tests.
-            unsafe { (*self.repr).m_rc }
+            unsafe { (*self.repr).m_rc.load(core::sync::atomic::Ordering::Relaxed) }
         }
     }
 

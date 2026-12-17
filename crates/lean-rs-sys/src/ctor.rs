@@ -46,7 +46,7 @@ unsafe fn set_st_header(o: *mut lean_object, tag: u8, other: u8, aligned_size: u
     // SAFETY: precondition above; layout pinned by `EXPECTED_HEADER_DIGEST`.
     unsafe {
         let repr = o.cast::<LeanObjectRepr>();
-        (*repr).m_rc = 1;
+        (*repr).m_rc = core::sync::atomic::AtomicI32::new(1);
         (*repr).m_cs_sz = aligned_size;
         (*repr).m_tag = tag;
         (*repr).m_other = other;

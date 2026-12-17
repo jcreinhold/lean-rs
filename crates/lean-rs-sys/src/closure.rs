@@ -301,7 +301,7 @@ pub unsafe fn lean_alloc_closure(fun: *mut c_void, arity: u32, num_fixed: u32) -
     unsafe {
         let raw = crate::object::lean_alloc_object(size);
         let repr = raw.cast::<LeanClosureObjectRepr>();
-        (*repr).header.m_rc = 1;
+        (*repr).header.m_rc = core::sync::atomic::AtomicI32::new(1);
         (*repr).header.m_tag = crate::consts::LEAN_CLOSURE;
         (*repr).header.m_other = 0;
         (*repr).header.m_cs_sz = 0;

@@ -52,7 +52,7 @@ pub unsafe fn lean_alloc_array(size: usize, capacity: usize) -> lean_obj_res {
     unsafe {
         let o = lean_alloc_object(total);
         let header = o.cast::<LeanObjectRepr>();
-        (*header).m_rc = 1;
+        (*header).m_rc = core::sync::atomic::AtomicI32::new(1);
         (*header).m_tag = LEAN_ARRAY;
         (*header).m_other = 0;
         let array = o.cast::<LeanArrayObjectRepr>();
@@ -89,7 +89,7 @@ pub unsafe fn lean_alloc_sarray(elem_size: u32, size: usize, capacity: usize) ->
     unsafe {
         let o = lean_alloc_object(total);
         let header = o.cast::<LeanObjectRepr>();
-        (*header).m_rc = 1;
+        (*header).m_rc = core::sync::atomic::AtomicI32::new(1);
         (*header).m_tag = LEAN_SCALAR_ARRAY;
         // `elem_size` is asserted by the caller to be below `0x80`; cast
         // loss is impossible inside the documented contract.

@@ -176,6 +176,7 @@ pub unsafe c fn lean_rs_sys::refcount::lean_dec_ref_cold(*mut lean_rs_sys::types
 pub unsafe fn lean_rs_sys::refcount::lean_inc(*mut lean_rs_sys::types::lean_object)
 pub unsafe fn lean_rs_sys::refcount::lean_inc_n(*mut lean_rs_sys::types::lean_object, usize)
 pub unsafe fn lean_rs_sys::refcount::lean_inc_ref(*mut lean_rs_sys::types::lean_object)
+pub unsafe c fn lean_rs_sys::refcount::lean_inc_ref_huge_n(*mut lean_rs_sys::types::lean_object, usize)
 pub unsafe fn lean_rs_sys::refcount::lean_inc_ref_n(*mut lean_rs_sys::types::lean_object, usize)
 pub unsafe c fn lean_rs_sys::refcount::lean_mark_mt(*mut lean_rs_sys::types::lean_object)
 pub unsafe c fn lean_rs_sys::refcount::lean_mark_persistent(*mut lean_rs_sys::types::lean_object)

@@ -43,6 +43,10 @@ fn all_required_symbols_resolve_at_link_time() {
         ),
         // refcount + marking
         (
+            lean_rs_sys::refcount::lean_inc_ref_huge_n as *const (),
+            "lean_inc_ref_huge_n",
+        ),
+        (
             lean_rs_sys::refcount::lean_dec_ref_cold as *const (),
             "lean_dec_ref_cold",
         ),
