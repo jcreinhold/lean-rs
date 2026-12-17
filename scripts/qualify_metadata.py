@@ -17,6 +17,7 @@ from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 
 SDK = Path(__file__).resolve().parents[1]
+HOST_MANIFEST = "host/Cargo.toml"
 APP = SDK / "fixtures/metadata-qualification/app"
 TARGET = SDK / "target"
 STATE_LOCK = TARGET / "metadata-qualification/.ordinary.lock"
@@ -716,6 +717,31 @@ def scoped_tests(binary, names):
     return f"(binary(={binary}) & ({cases}))"
 
 
+def run_worker_tests(run, *targets, selection):
+    run(
+        [
+            "cargo",
+            "nextest",
+            "run",
+            "--manifest-path",
+            HOST_MANIFEST,
+            "--locked",
+            "--offline",
+            "-j1",
+            "--no-tests",
+            "fail",
+            "--retries",
+            "0",
+            "-p",
+            "lean-rs-worker-child",
+            *[arg for target in targets for arg in ("--test", target)],
+            "-E",
+            selection,
+        ],
+        SDK,
+    )
+
+
 def ordinary_app_tests():
     typed = scoped_tests("typed_session", ORDINARY_TYPED_TESTS)
     reuse = scoped_tests("session_reuse", ORDINARY_SESSION_REUSE_TESTS)
@@ -819,6 +845,19 @@ def shim_cargo_patch():
     return f"patch.{json.dumps((SDK / host).as_uri())}.lean-rs-host.path={json.dumps(str(shim_package_root() / host))}"
 
 
+def copy_host_manifest(src, dst):
+    # Keep workspace inheritance anchored in the checkout when relocating the host.
+    workspace = os.path.relpath((SDK / HOST_MANIFEST).parent, dst.parent)
+    source = src.read_text().replace(
+        'workspace = "../../host"', f"workspace = {json.dumps(workspace)}", 1
+    )
+    require(
+        tomllib.loads(source)["package"].get("workspace") == workspace,
+        "unexpected host workspace",
+    )
+    dst.write_text(source)
+
+
 def prepare_shim_package(release, reference=None):
     root = shim_package_root()
     require(
@@ -854,11 +893,9 @@ def prepare_shim_package(release, reference=None):
             f"invalid shim package input: {src}",
         )
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if (
-            rel.is_relative_to(host)
-            and rel != host / "Cargo.toml"
-            and not rel.is_relative_to(host / "shims")
-        ):
+        if rel == host / "Cargo.toml":
+            copy_host_manifest(src, dst)
+        elif rel.is_relative_to(host) and not rel.is_relative_to(host / "shims"):
             # Cargo needs the same Rust sources with a fixture-owned CARGO_MANIFEST_DIR.
             dst.symlink_to(src)
         else:
@@ -1130,25 +1167,22 @@ def workspace_tests(expression):
         # A later invocation must not retry or remove a package left by an interrupted workspace run.
         (root / "workspace-running").mkdir(mode=0o700)
         prepare_workspace_template(root)
-        result = subprocess.run(
-            [
-                "cargo",
-                "nextest",
-                "run",
-                "--workspace",
-                "--profile",
-                "ci",
-                "-E",
-                expression,
-            ],
-            cwd=SDK,
-            env={**os.environ, "LEAN_RS_TEST_PRIVATE_SHIPPED_TEMPLATE": "1"},
-            check=False,
-        )
-        if result.returncode:
-            # Keep the package when the test run cannot certify closure.
-            raise SystemExit(result.returncode)
-        checked_package_owner(root, selection)
+        # Only the host workspace contains tests completed by the qualifier.
+        nextest = ["cargo", "nextest", "run", "--workspace", "--profile", "ci"]
+        for command in (
+            nextest,
+            [*nextest, "--manifest-path", HOST_MANIFEST, "-E", expression],
+        ):
+            result = subprocess.run(
+                command,
+                cwd=SDK,
+                env={**os.environ, "LEAN_RS_TEST_PRIVATE_SHIPPED_TEMPLATE": "1"},
+                check=False,
+            )
+            if result.returncode:
+                # Keep the package when the test run cannot certify closure.
+                raise SystemExit(result.returncode)
+            checked_package_owner(root, selection)
         remove_owned_state(root, owner)
 
 
@@ -1279,27 +1313,7 @@ def run_interop_group(
     for name in cases:
         target = selected[name]
         env["LEAN_RS_METADATA_INTEROP_CASE"] = name
-        run(
-            [
-                "cargo",
-                "nextest",
-                "run",
-                "--locked",
-                "--offline",
-                "-j1",
-                "--no-tests",
-                "fail",
-                "--retries",
-                "0",
-                "-p",
-                "lean-rs-worker-child",
-                "--test",
-                target,
-                "-E",
-                scoped_tests(target, (name,)),
-            ],
-            SDK,
-        )
+        run_worker_tests(run, target, selection=scoped_tests(target, (name,)))
         marker = INTEROP_DOCTOR_EVENTS.get(name, "admit-fixed-no-exports")
         check_typed_children_closed(
             typed_audit(events),
@@ -1434,31 +1448,11 @@ def qualify_typed_group(parent, release, profile, run, env, cargo, descriptor):
     )
     select_nextest_runner(env, profile)
 
-    def nextest(*targets, selection):
-        run(
-            [
-                "cargo",
-                "nextest",
-                "run",
-                "--locked",
-                "--offline",
-                "-j1",
-                "--no-tests",
-                "fail",
-                "--retries",
-                "0",
-                "-p",
-                "lean-rs-worker-child",
-                *[arg for target in targets for arg in ("--test", target)],
-                "-E",
-                selection,
-            ],
-            SDK,
-        )
-
     # Keep one audit under the existing cap. Clear it only after all recorded
     # workers have closed; a failed run leaves its state untouched.
-    nextest("typed_session", "session_reuse", selection=ordinary_app_tests())
+    run_worker_tests(
+        run, "typed_session", "session_reuse", selection=ordinary_app_tests()
+    )
     check_typed_children_closed(typed_audit(events))
     events.unlink()
     env["LEAN_RS_TEST_AUDIT_WORKER_START"] = "1"
@@ -1471,7 +1465,7 @@ def qualify_typed_group(parent, release, profile, run, env, cargo, descriptor):
             env["LEAN_RS_TEST_MODULE_SYNTAX_CASE"] = name
         if name in ORDINARY_ADAPTER_CASES:
             env["LEAN_RS_TEST_ADAPTER_CASE"] = name
-        nextest(target, selection=scoped_tests(target, (name,)))
+        run_worker_tests(run, target, selection=scoped_tests(target, (name,)))
         env.pop("LEAN_RS_TEST_ADAPTER_CASE", None)
         env.pop("LEAN_RS_TEST_MODULE_SYNTAX_CASE", None)
         env.pop("LEAN_RS_TEST_WIDE_REUSE_CASE", None)
@@ -1555,27 +1549,8 @@ def launch_host_builder(case, mode, project, state, release, profile, run, env, 
     else:
         env["LEAN_RS_TEST_HOST_BUILDER"] = json.dumps({"case": case, **selection})
     select_nextest_runner(env, profile)
-    run(
-        [
-            "cargo",
-            "nextest",
-            "run",
-            "--locked",
-            "--offline",
-            "-j1",
-            "--no-tests",
-            "fail",
-            "--retries",
-            "0",
-            "-p",
-            "lean-rs-worker-child",
-            "--test",
-            "session_adapter" if case == GOOD_WORKER_TEST else "host_handle",
-            "-E",
-            f"test(={case})",
-        ],
-        SDK,
-    )
+    target = "session_adapter" if case == GOOD_WORKER_TEST else "host_handle"
+    run_worker_tests(run, target, selection=f"test(={case})")
     return record
 
 
@@ -1759,27 +1734,7 @@ def qualify_scalar_entry(release, profile, run, env, cargo, descriptor):
         env, {**profile, "nextest_runner": profile["nextest_runner"] + " -u OUT_DIR"}
     )
     for target, case, started, grants in SCALAR_ENTRY_TESTS:
-        run(
-            [
-                "cargo",
-                "nextest",
-                "run",
-                "--locked",
-                "--offline",
-                "-j1",
-                "--no-tests",
-                "fail",
-                "--retries",
-                "0",
-                "-p",
-                "lean-rs-worker-child",
-                "--test",
-                target,
-                "-E",
-                scoped_tests(target, (case,)),
-            ],
-            SDK,
-        )
+        run_worker_tests(run, target, selection=scoped_tests(target, (case,)))
         check_typed_children_closed(
             typed_audit(events),
             case=case,
@@ -2004,7 +1959,7 @@ def main():
         help="keep the checked shim package for workspace-tests",
     )
     workspace = commands.add_parser(
-        "workspace-tests", help="run workspace Nextest with the retained shim package"
+        "workspace-tests", help="run both workspaces with the retained shim package"
     )
     workspace.add_argument("expression", help="Nextest filter from the named qualifier")
     interop = commands.add_parser(

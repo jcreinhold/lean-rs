@@ -3,7 +3,7 @@
 //! Usage:
 //!
 //! ```text
-//! cargo run --release -p lean-rs-worker-child --example proof_candidate_probe
+//! cargo run --release --manifest-path host/Cargo.toml -p lean-rs-worker-child --example proof_candidate_probe
 //! ```
 //!
 //! The probe exercises the real worker/session path against the checked-in

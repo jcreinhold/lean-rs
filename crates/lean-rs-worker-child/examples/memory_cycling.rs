@@ -3,11 +3,11 @@
 //! Build the child binary first, then run:
 //!
 //! ```sh
-//! cargo build -p lean-rs-worker-child --bin lean-rs-worker-child
+//! cargo build --manifest-path host/Cargo.toml -p lean-rs-worker-child --bin lean-rs-worker-child
 //! LEAN_RS_WORKER_MEMORY_IMPORTS=8 \
 //! LEAN_RS_WORKER_MEMORY_MAX_IMPORTS=1 \
 //! LEAN_RS_WORKER_MEMORY_MAX_RSS_KIB=1572864 \
-//! cargo run -p lean-rs-worker-child --example memory_cycling
+//! cargo run --manifest-path host/Cargo.toml -p lean-rs-worker-child --example memory_cycling
 //! ```
 
 #![allow(clippy::expect_used, clippy::print_stderr, clippy::print_stdout)]
@@ -172,7 +172,7 @@ fn worker_binary() -> Result<PathBuf, Box<dyn std::error::Error>> {
     if !binary.exists() {
         return Err(format!(
             "worker child binary not found at {}; run \
-             `cargo build -p lean-rs-worker-child --bin lean-rs-worker-child` first",
+             `cargo build --manifest-path host/Cargo.toml -p lean-rs-worker-child --bin lean-rs-worker-child` first",
             binary.display()
         )
         .into());

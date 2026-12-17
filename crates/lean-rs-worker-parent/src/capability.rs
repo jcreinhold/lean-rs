@@ -1022,7 +1022,7 @@ fn apply_module_cache_limits(mut config: LeanWorkerConfig, limits: &LeanWorkerMo
 /// convenience internal to the `lean-rs` source tree: when the requested name
 /// is the default `lean-rs-worker-child` *and* resolution runs from within the
 /// `lean-rs` workspace, [`Self::sibling`] also falls back to building that
-/// binary with `cargo build -p lean-rs-worker-child` (so the workspace's own
+/// binary from `host/Cargo.toml` (so the workspace's own
 /// examples and profiling harness run with no extra steps). That fallback is
 /// keyed to `lean-rs`'s own `CARGO_MANIFEST_DIR` and is **inert for every
 /// downstream** — outside the source tree it finds no workspace to build and
@@ -1391,7 +1391,8 @@ fn try_build_workspace_worker_child(executable_name: &str, tried: &mut Vec<PathB
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(workspace)
-        .args(["build", "-p", "lean-rs-worker-child", "--bin", "lean-rs-worker-child"])
+        .args(["build", "--manifest-path", "host/Cargo.toml"])
+        .args(["-p", "lean-rs-worker-child", "--bin", "lean-rs-worker-child"])
         .status()
         .ok()?;
     if !status.success() {

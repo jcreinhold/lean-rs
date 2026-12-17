@@ -147,10 +147,14 @@ jobs:
         run: cargo +nightly fuzz run abi_decode -- -runs=200000 -max_total_time=120
 
       - name: cargo fmt --check
-        run: cargo fmt --check
+        run: |
+          cargo fmt --all --check
+          cargo fmt --manifest-path host/Cargo.toml --all --check
 
       - name: cargo clippy --all-targets -- -D warnings
-        run: cargo clippy --all-targets -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --manifest-path host/Cargo.toml --workspace --all-targets -- -D warnings
 
       - name: Lint workflows and their shell scripts
         if: matrix.os == 'ubuntu-latest'
@@ -183,12 +187,16 @@ jobs:
           python3 scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
 
       - name: cargo test --doc
-        run: cargo test --doc --workspace
+        run: |
+          cargo test --doc --workspace
+          cargo test --manifest-path host/Cargo.toml --doc --workspace
 
       - name: cargo doc --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --no-deps --workspace
+        run: |
+          cargo doc --no-deps --workspace
+          cargo doc --manifest-path host/Cargo.toml --no-deps --workspace
 
       # docs.rs builds only on Linux, so the docs.rs-mode build only
       # needs to run on the Ubuntu cell.
@@ -197,15 +205,17 @@ jobs:
         env:
           DOCS_RS: "1"
           RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --no-deps --workspace
+        run: |
+          cargo doc --no-deps --workspace
+          cargo doc --manifest-path host/Cargo.toml --no-deps --workspace
 
       - name: Build both binding examples and the detached host from tarballs
         if: matrix.os == 'macos-latest'
-        run: python3 scripts/check_package_docsrs.py --skip-docs
+        run: python3 -B scripts/check_package_docsrs.py --skip-docs
 
       - name: Build both binding examples, the detached host and docs.rs from tarballs
         if: matrix.os == 'ubuntu-latest'
-        run: python3 scripts/check_package_docsrs.py
+        run: python3 -B scripts/check_package_docsrs.py
 
   publish:
     name: Publish ${{ github.ref_name }}
@@ -231,7 +241,7 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          version=$(cargo metadata --no-deps --format-version 1 \
+          version=$(cargo metadata --locked --no-deps --format-version 1 \
             | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="lean-rs"))')
           expected="v${version}"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$tag" != "$expected" ]; then
@@ -319,6 +329,9 @@ jobs:
         run: |
           set -euo pipefail
           fail=0
+          mkdir -p target/tmp
+          actual=$(mktemp target/tmp/public-api.XXXXXX)
+          trap 'rm -f "$actual"' EXIT
           for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
                        lean-rs-host-native lean-rs lean-rs-host \
                        lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
@@ -328,8 +341,11 @@ jobs:
               fail=1
               continue
             fi
-            actual=$(mktemp)
-            cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > "$actual"
+            case "$crate" in
+              lean-rs-host*|lean-rs-worker-*) manifest=host/Cargo.toml ;;
+              *) manifest=Cargo.toml ;;
+            esac
+            cargo +nightly-2026-06-18 public-api --manifest-path "$manifest" --simplified -p "$crate" > "$actual"
             if ! diff -u "$baseline" "$actual"; then
               echo "::error::Public-API drift for $crate. Regenerate $baseline in the same commit that bumps the version."
               fail=1

@@ -34,7 +34,7 @@ record_profile() {
 
 case "$TARGET" in
 long-session)
-	cargo build --profile profiling -p lean-rs-host --example long_session_memory
+	cargo build --manifest-path host/Cargo.toml --profile profiling -p lean-rs-host --example long_session_memory
 	export LEAN_RS_LONG_SESSION_MODE="${LEAN_RS_LONG_SESSION_MODE:-fresh-import}"
 	export LEAN_RS_LONG_SESSION_IMPORTS="${LEAN_RS_LONG_SESSION_IMPORTS:-1}"
 	export LEAN_RS_LONG_SESSION_CHECKPOINT_EVERY="${LEAN_RS_LONG_SESSION_CHECKPOINT_EVERY:-1}"
@@ -43,7 +43,8 @@ long-session)
 		"$REPO_ROOT/target/profiling/examples/long_session_memory"
 	;;
 worker-cycling)
-	cargo build --profile profiling -p lean-rs-worker-child --bin lean-rs-worker-child --example memory_cycling
+	cargo build --manifest-path host/Cargo.toml --profile profiling -p lean-rs-worker-child \
+		--bin lean-rs-worker-child --example memory_cycling
 	export LEAN_RS_WORKER_MEMORY_IMPORTS="${LEAN_RS_WORKER_MEMORY_IMPORTS:-6}"
 	export LEAN_RS_WORKER_MEMORY_MAX_IMPORTS="${LEAN_RS_WORKER_MEMORY_MAX_IMPORTS:-2}"
 	record_profile "worker-cycling" "$REPO_ROOT/target/profiling/examples/memory_cycling"

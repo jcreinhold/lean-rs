@@ -12,22 +12,8 @@ import tarfile
 import tempfile
 import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-BINDINGS = [
-    "lean-rs-abi",
-    "lean-rs-sys",
-    "lean-toolchain",
-    "lean-rs-runtime",
-    "lean-rs",
-]
-HOST = [
-    "lean-rs-host-contract",
-    "lean-rs-host-native",
-    "lean-rs-host",
-    "lean-rs-worker-protocol",
-    "lean-rs-worker-parent",
-    "lean-rs-worker-child",
-]
+from package_workspaces import BINDINGS, HOST, ROOT, package_workspaces
+
 CRATES = BINDINGS + HOST
 COMPAT = {"lean-rs-host-contract", "lean-rs-host-native"}
 
@@ -65,16 +51,6 @@ def run(
 def read_toml(path: pathlib.Path) -> dict:
     with path.open("rb") as fh:
         return tomllib.load(fh)
-
-
-def package_workspace(allow_dirty: bool) -> str:
-    command = ["cargo", "package", "--workspace", "--no-verify"]
-    if allow_dirty:
-        command.append("--allow-dirty")
-    result = run(command, capture=True)
-    sys.stdout.write(result.stdout)
-    sys.stderr.write(result.stderr)
-    return result.stdout + result.stderr
 
 
 def check_docs_rs_metadata() -> str:
@@ -533,15 +509,7 @@ def main() -> None:
     args = parser.parse_args()
 
     version = check_docs_rs_metadata()
-    package_log = package_workspace(args.allow_dirty)
-    if "warning:" in package_log:
-        fail("cargo package emitted an unexpected warning")
-    metadata = run(
-        ["cargo", "metadata", "--no-deps", "--format-version", "1"], capture=True
-    )
-    package_dir = (
-        pathlib.Path(json.loads(metadata.stdout)["target_directory"]) / "package"
-    )
+    package_dir = package_workspaces(args.allow_dirty)
     package_contents(version, package_dir)
     template_package_contents()
     release_docs_exist()

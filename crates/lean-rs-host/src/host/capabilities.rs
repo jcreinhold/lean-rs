@@ -379,7 +379,7 @@ pub(super) fn reject_same_process_cargo_test_session_import() -> LeanResult<()> 
 
     Err(host_resource_exhausted(format!(
         "lean-rs-host full-session imports are disabled under same-process cargo test; \
-         run `cargo nextest run -p lean-rs-host ...` for process-per-test isolation, \
+         run `cargo nextest run --manifest-path host/Cargo.toml -p lean-rs-host ...` for process-per-test isolation, \
          or set {HOST_CARGO_TEST_IMPORT_OVERRIDE}=1 for an explicitly budgeted single-test debug run"
     )))
 }

@@ -52,7 +52,8 @@ while (($#)); do
 done
 case "$platform" in linux/amd64 | linux/arm64) ;; *) fail 'Unsupported platform' ;; esac
 case "$package" in
-lean-rs-worker-parent | lean-rs-worker-protocol | lean-rs-abi) ;;
+lean-rs-worker-parent | lean-rs-worker-protocol) manifest=host/Cargo.toml ;;
+lean-rs-abi) manifest=Cargo.toml ;;
 *) fail 'Only the documented link-free packages are supported' ;;
 esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -63,7 +64,7 @@ unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 endpoint=$(docker --context desktop-linux context inspect desktop-linux --format '{{.Endpoints.docker.Host}}') ||
 	fail 'Docker Desktop context desktop-linux is unavailable'
 case "$endpoint" in unix:///*) ;; *) fail 'Docker Desktop must use a local Unix socket' ;; esac
-test_args=(-p "$package" "${target[@]}")
+test_args=(--manifest-path "$manifest" -p "$package" "${target[@]}")
 if [[ -n $filter ]]; then test_args+=("$filter"); fi
 if command -v timeout >/dev/null; then
 	timer=timeout

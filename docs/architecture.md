@@ -1,7 +1,7 @@
 # Architecture
 
-This document describes the current workspace. The [bindings migration plan](bindings-plan.md) covers the proposed
-separation of the prover host and workers, and support for Lean applications that call Rust.
+This document describes both Cargo workspaces. The [bindings migration plan](bindings-plan.md) gives the longer-term
+goals for independent releases and Lean applications that call Rust.
 
 ## Goal
 
@@ -58,6 +58,30 @@ Keep the first release of this split on a new, incompatible 0.x minor across the
 `lean-rs-sys`. A binary mixing the earlier implementation and the new runtime could initialize Lean twice if both
 resolved the same raw binding. Their incompatible `links = "leanshared"` dependencies must prevent that combination. The
 checkout retains the current versions for matched-source tests.
+
+### Cargo workspaces
+
+The [root manifest](../Cargo.toml) owns the five binding packages. The [host manifest](../host/Cargo.toml) owns the six
+host and worker packages plus the private profiler. Each workspace has its own lockfile and nextest settings. Both use
+the repository's `target/`. Host members name their workspace explicitly so existing path dependencies and tools that
+enumerate `crates/*` keep working. The root excludes those members. A checkout build uses versioned paths.
+
+The host consumes the binding with compatibility disabled. The two default compatibility dependencies in the opposite
+direction still require a coordinated release. The contract depends on the ABI. The native adapter depends on the
+runtime. Neither needs the public facade. This lets us package the crates in dependency order without a cycle.
+
+- **Isolation.** [The package check](../scripts/package_workspaces.py) checks membership and versions, then creates a
+  fresh offline Cargo registry with locked external dependencies. It adds each candidate only after Cargo verifies its
+  archive. It builds and packages each workspace again from its own tracked inputs. Only the temporary manifest drops
+  development paths to the other workspace. The temporary lockfile records registry sources and checksums. The binding
+  check also resolves and builds without default features and rejects any host dependency. The host check requires all
+  five binding packages from the registry. A local patch in the temporary binding workspace keeps its runtime shared
+  with the two compatibility packages.
+- **Qualification.** `scripts/qualify_metadata.py` runs protected cases in the host workspace. It then runs binding
+  tests and the remaining host tests against the same shims. Only the host selection excludes completed cases. The
+  [worker locator](../crates/lean-rs-worker-parent/src/capability.rs) uses the host manifest for its in-tree build.
+- **Release.** Both release workflows call `scripts/publish-workspace.sh`. It uses the same package order as the
+  rehearsal and selects the owning manifest for each upload. Recovery skips versions already on the registry.
 
 ### Binding checks
 

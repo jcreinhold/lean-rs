@@ -11,7 +11,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -34,7 +34,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -57,7 +57,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanThreadGuard<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/thread.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/thread.rs
    |
    | pub struct LeanThreadGuard<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -80,7 +80,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -91,7 +91,7 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanThreadGuard<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/thread.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/thread.rs
    |
    | pub struct LeanThreadGuard<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -114,7 +114,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanThreadGuard<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/thread.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/thread.rs
    |
    | pub struct LeanThreadGuard<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -137,7 +137,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -214,7 +214,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -238,12 +238,12 @@ error[E0277]: `Rc<()>` cannot be sent between threads safely
    |
    = help: within `LeanCapabilities<'static, 'static>`, the trait `Send` is not implemented for `Rc<()>`
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostCapability<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostCapability<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -332,7 +332,7 @@ note: required because it appears within the type `Box<(dyn FnOnce() + 'static)>
    | pub struct Box<
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -360,7 +360,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -390,12 +390,12 @@ error[E0277]: `Rc<()>` cannot be shared between threads safely
    |
    = help: within `LeanCapabilities<'static, 'static>`, the trait `Sync` is not implemented for `Rc<()>`
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostCapability<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostCapability<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -484,7 +484,7 @@ note: required because it appears within the type `Box<(dyn FnOnce() + 'static)>
    | pub struct Box<
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -512,7 +512,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -542,12 +542,12 @@ error[E0277]: `Rc<()>` cannot be sent between threads safely
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Send` is not implemented for `Rc<()>`
 note: required because it appears within the type `lean_rs_host_native::module::trusted::HostImportIdentity`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct HostImportIdentity(std::rc::Rc<()>);
    |            ^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostImports<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostImports<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^^^
@@ -570,12 +570,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostImports<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostImports<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^^^
@@ -598,13 +598,13 @@ error[E0277]: `Rc<()>` cannot be shared between threads safely
    |
    = help: within `lean_rs_host_native::module::trusted::TrustedHostCapability<'static>`, the trait `Sync` is not implemented for `Rc<()>`
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostCapability<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostCapability<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^^^
    = note: required for `&'static lean_rs_host_native::module::trusted::TrustedHostCapability<'static>` to implement `Send`
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -627,17 +627,17 @@ error[E0277]: `*mut c_void` cannot be sent between threads safely
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Send` is not implemented for `*mut c_void`
 note: required because it appears within the type `lean_rs_runtime::module::exported::CallableTarget`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -660,17 +660,17 @@ error[E0277]: `*mut *mut lean_rs_sys::types::lean_object` cannot be sent between
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Send` is not implemented for `*mut *mut lean_rs_sys::types::lean_object`
 note: required because it appears within the type `lean_rs_runtime::module::exported::CallableTarget`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -771,7 +771,7 @@ note: required because it appears within the type `Box<(dyn FnOnce() + 'static)>
    | pub struct Box<
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -805,18 +805,18 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
    = note: required for `&'static LeanRuntime` to implement `Send`
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -858,12 +858,12 @@ error[E0277]: `Rc<()>` cannot be shared between threads safely
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Sync` is not implemented for `Rc<()>`
 note: required because it appears within the type `lean_rs_host_native::module::trusted::HostImportIdentity`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct HostImportIdentity(std::rc::Rc<()>);
    |            ^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostImports<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostImports<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^^^
@@ -886,12 +886,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::TrustedHostImports<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct TrustedHostImports<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^^^
@@ -914,17 +914,17 @@ error[E0277]: `*mut c_void` cannot be shared between threads safely
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Sync` is not implemented for `*mut c_void`
 note: required because it appears within the type `lean_rs_runtime::module::exported::CallableTarget`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -947,17 +947,17 @@ error[E0277]: `*mut *mut lean_rs_sys::types::lean_object` cannot be shared betwe
    |
    = help: within `LeanSession<'static, 'static>`, the trait `Sync` is not implemented for `*mut *mut lean_rs_sys::types::lean_object`
 note: required because it appears within the type `lean_rs_runtime::module::exported::CallableTarget`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | enum CallableTarget {
    |      ^^^^^^^^^^^^^^
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -1058,7 +1058,7 @@ note: required because it appears within the type `Box<(dyn FnOnce() + 'static)>
    | pub struct Box<
    |            ^^^
 note: required because it appears within the type `lean_rs_host_native::module::trusted::LoadedHostArtifacts<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/module/trusted.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/module/trusted.rs
    |
    | pub struct LoadedHostArtifacts<'lean> {
    |            ^^^^^^^^^^^^^^^^^^^
@@ -1092,18 +1092,18 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
    = note: required because it appears within the type `&'static LeanRuntime`
 note: required because it appears within the type `LeanUncheckedExport<'static, 'static, (Vec<String>, Vec<String>, Vec<String>, usize, usize), LeanIo<Result<String, u8>>>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/module/exported.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/module/exported.rs
    |
    | pub struct LeanUncheckedExport<'lean, 'lib, Args, R> {
    |            ^^^^^^^^^^^^^^^^^^^
 note: required because it appears within the type `lean_rs_host_native::host_bridge::HostShimBindings<'static, 'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    | pub struct HostShimBindings<'lean, 'cap> {
    |            ^^^^^^^^^^^^^^^^
@@ -1126,12 +1126,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanName<'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanName<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/name.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/name.rs
    |
    | pub struct LeanName<'lean> {
    |            ^^^^^^^^
@@ -1154,7 +1154,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1165,12 +1165,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanName<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/name.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/name.rs
    |
    | pub struct LeanName<'lean> {
    |            ^^^^^^^^
@@ -1188,12 +1188,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanName<'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanName<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/name.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/name.rs
    |
    | pub struct LeanName<'lean> {
    |            ^^^^^^^^
@@ -1216,7 +1216,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1227,12 +1227,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanName<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/name.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/name.rs
    |
    | pub struct LeanName<'lean> {
    |            ^^^^^^^^
@@ -1250,12 +1250,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanLevel<'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanLevel<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/level.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/level.rs
    |
    | pub struct LeanLevel<'lean> {
    |            ^^^^^^^^^
@@ -1278,7 +1278,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1289,12 +1289,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanLevel<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/level.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/level.rs
    |
    | pub struct LeanLevel<'lean> {
    |            ^^^^^^^^^
@@ -1312,12 +1312,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanLevel<'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanLevel<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/level.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/level.rs
    |
    | pub struct LeanLevel<'lean> {
    |            ^^^^^^^^^
@@ -1340,7 +1340,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1351,12 +1351,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanLevel<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/level.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/level.rs
    |
    | pub struct LeanLevel<'lean> {
    |            ^^^^^^^^^
@@ -1374,12 +1374,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanExpr<'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanExpr<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/expr.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/expr.rs
    |
    | pub struct LeanExpr<'lean> {
    |            ^^^^^^^^
@@ -1402,7 +1402,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1413,12 +1413,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanExpr<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/expr.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/expr.rs
    |
    | pub struct LeanExpr<'lean> {
    |            ^^^^^^^^
@@ -1436,12 +1436,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanExpr<'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanExpr<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/expr.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/expr.rs
    |
    | pub struct LeanExpr<'lean> {
    |            ^^^^^^^^
@@ -1464,7 +1464,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1475,12 +1475,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanExpr<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/expr.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/expr.rs
    |
    | pub struct LeanExpr<'lean> {
    |            ^^^^^^^^
@@ -1498,12 +1498,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanDeclaration<'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanDeclaration<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/declaration.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/declaration.rs
    |
    | pub struct LeanDeclaration<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -1526,7 +1526,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1537,12 +1537,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanDeclaration<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/declaration.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/declaration.rs
    |
    | pub struct LeanDeclaration<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -1560,12 +1560,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanDeclaration<'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanDeclaration<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/declaration.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/declaration.rs
    |
    | pub struct LeanDeclaration<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -1588,7 +1588,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1599,12 +1599,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanDeclaration<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/handle/declaration.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/handle/declaration.rs
    |
    | pub struct LeanDeclaration<'lean> {
    |            ^^^^^^^^^^^^^^^
@@ -1622,12 +1622,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be sent between 
    |
    = help: within `LeanEvidence<'static>`, the trait `Send` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanEvidence<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    |     HostEvidence,
    |     ^^^^^^^^^^^^
@@ -1650,7 +1650,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1661,12 +1661,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanEvidence<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    |     HostEvidence,
    |     ^^^^^^^^^^^^
@@ -1684,12 +1684,12 @@ error[E0277]: `NonNull<lean_rs_sys::types::lean_object>` cannot be shared betwee
    |
    = help: within `LeanEvidence<'static>`, the trait `Sync` is not implemented for `NonNull<lean_rs_sys::types::lean_object>`
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanEvidence<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    |     HostEvidence,
    |     ^^^^^^^^^^^^
@@ -1712,7 +1712,7 @@ note: required because it appears within the type `PhantomData<*mut ()>`
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `LeanRuntime`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/init.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/init.rs
    |
    | pub struct LeanRuntime {
    |            ^^^^^^^^^^^
@@ -1723,12 +1723,12 @@ note: required because it appears within the type `PhantomData<&'static LeanRunt
    | pub struct PhantomData<T: PointeeSized>;
    |            ^^^^^^^^^^^
 note: required because it appears within the type `Obj<'static>`
-  --> $WORKSPACE/crates/lean-rs-runtime/src/runtime/obj.rs
+  --> $WORKSPACE/../crates/lean-rs-runtime/src/runtime/obj.rs
    |
    | pub struct Obj<'lean> {
    |            ^^^
 note: required because it appears within the type `LeanEvidence<'static>`
-  --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
+  --> $WORKSPACE/../crates/lean-rs-host-native/src/host_bridge.rs
    |
    |     HostEvidence,
    |     ^^^^^^^^^^^^

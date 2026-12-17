@@ -80,11 +80,11 @@ features keep existing 0.16 imports working while the host moves. All crates cur
 | --- | --- |
 | [`lean-rs`](crates/lean-rs/README.md) | Public binding API and compatibility imports |
 | [`lean-rs-runtime`](crates/lean-rs-runtime/README.md) | Runtime, ownership, conversions, checked calls, native entry and callbacks |
-| [`lean-rs-host-native`](crates/lean-rs-host-native/README.md) | Attested imports, native shim dispatch, worker contracts and one import lock |
 | [`lean-toolchain`](crates/lean-toolchain/README.md) | Toolchain discovery, Lake builds, manifests and binding generation |
 | [`lean-rs-sys`](crates/lean-rs-sys/README.md) | Raw `lean.h` bindings |
 | [`lean-rs-abi`](crates/lean-rs-abi/README.md) | Static ABI metadata and export signatures |
 | [`lean-rs-host-contract`](crates/lean-rs-host-contract/README.md) | Link-free prover shim signatures, fingerprints and limits |
+| [`lean-rs-host-native`](crates/lean-rs-host-native/README.md) | Attested imports, native shim dispatch, worker contracts and one import lock |
 | [`lean-rs-host`](crates/lean-rs-host/README.md) | Imports, elaboration, kernel checks and queries in one process |
 | [`lean-rs-worker-protocol`](crates/lean-rs-worker-protocol/README.md) | Messages between parent and worker |
 | [`lean-rs-worker-parent`](crates/lean-rs-worker-parent/README.md) | Supervision with no Lean link |
@@ -92,6 +92,23 @@ features keep existing 0.16 imports working while the host moves. All crates cur
 
 See the [architecture](docs/architecture.md) for current guarantees and the [migration plan](docs/bindings-plan.md) for
 the remaining work.
+
+## Building from source
+
+The [binding workspace](Cargo.toml) contains the first five crates above. The [host workspace](host/Cargo.toml) contains
+the other six and the private profiler. Both keep their sources under the existing paths. From the repository root,
+build the direct binding, check the default compatibility imports or build the host with its workers.
+
+```sh
+cargo build --locked --workspace --no-default-features
+cargo build --locked --workspace
+cargo build --locked --workspace --manifest-path host/Cargo.toml
+```
+
+Run `python3 -B scripts/package_workspaces.py` on a clean checkout to verify both sets of packages. It builds and
+packages each workspace with the other's dependencies supplied by a temporary local registry. This works before the new
+crates are published. Use `--allow-dirty` to check local edits to tracked files. See the
+[workspace boundaries](docs/architecture.md#cargo-workspaces) for the compatibility dependencies.
 
 ## Version matrix
 

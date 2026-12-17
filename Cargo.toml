@@ -1,5 +1,21 @@
 [workspace]
-members = ["crates/*", "profiling"]
+exclude = [
+  "crates/lean-rs-host",
+  "crates/lean-rs-host-contract",
+  "crates/lean-rs-host-native",
+  "crates/lean-rs-worker-child",
+  "crates/lean-rs-worker-parent",
+  "crates/lean-rs-worker-protocol",
+  "host",
+  "profiling",
+]
+members = [
+  "crates/lean-rs",
+  "crates/lean-rs-abi",
+  "crates/lean-rs-runtime",
+  "crates/lean-rs-sys",
+  "crates/lean-toolchain",
+]
 resolver = "3"
 
 [workspace.package]
@@ -11,26 +27,19 @@ rust-version = "1.94"
 version = "0.16.0"
 
 [workspace.dependencies]
-lean-rs = { default-features = false, path = "crates/lean-rs", version = "0.16.0" }
-lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.16.0" }
-lean-rs-host-native = { path = "crates/lean-rs-host-native", version = "0.16.0" }
 lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.16.0" }
+lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.16.0" }
+# Only the default host-compat features use these two dependencies.
 lean-rs-host-contract = { path = "crates/lean-rs-host-contract", version = "0.16.0" }
-lean-rs-host = { path = "crates/lean-rs-host", version = "0.16.0" }
+lean-rs-host-native = { path = "crates/lean-rs-host-native", version = "0.16.0" }
 lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.16.0" }
-lean-rs-worker-parent = { path = "crates/lean-rs-worker-parent", version = "0.16.0" }
-lean-rs-worker-protocol = { path = "crates/lean-rs-worker-protocol", version = "0.16.0" }
 lean-toolchain = { default-features = false, path = "crates/lean-toolchain", version = "0.16.0" }
 
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 sha2 = "0.11"
-# Baseline tracing-subscriber surface: `registry` + `std`. Only dev
-# dependencies use it; they layer `fmt` / `env-filter` on top via
-# `features = [...]`.
 tracing = { version = "0.1", default-features = false, features = ["attributes", "std"] }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 
 [workspace.lints.rust]
 future_incompatible = { level = "warn", priority = -1 }

@@ -17,11 +17,11 @@ export RUSTFLAGS="${RUSTFLAGS:--C target-cpu=native -C force-frame-pointers=yes}
 export LEAN_RS_NUM_THREADS="${LEAN_RS_NUM_THREADS:-1}"
 
 build_host_example() {
-	cargo build --profile profiling -p lean-rs-host --example long_session_memory
+	cargo build --manifest-path host/Cargo.toml --profile profiling -p lean-rs-host --example long_session_memory
 }
 
 build_worker_examples() {
-	cargo build --profile profiling -p lean-rs-worker-child \
+	cargo build --manifest-path host/Cargo.toml --profile profiling -p lean-rs-worker-child \
 		--bin lean-rs-worker-child \
 		--example memory_cycling
 }

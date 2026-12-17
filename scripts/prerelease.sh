@@ -2,7 +2,7 @@
 # scripts/prerelease.sh — run every pre-release gate locally.
 #
 # This script is the local mirror of `.github/workflows/release.yml`'s
-# `verify` job: it pins the workspace to a single Lean toolchain,
+# `verify` job: it pins both workspaces to a single Lean toolchain,
 # builds the Lake packages, exports `LEAN_SYSROOT`, then runs the same
 # Rust gates CI runs (fmt, clippy, actionlint, nextest, doc tests,
 # loader regressions, rustdoc, the docs.rs simulation, the public-API
@@ -215,6 +215,9 @@ if [[ "$USE_DOCKER" == 1 ]]; then
 fi
 
 # -- host preflight ---------------------------------------------------------
+
+cd "$REPO_ROOT"
+manifests=(Cargo.toml host/Cargo.toml)
 
 require_cmd() {
 	if ! command -v "$1" >/dev/null 2>&1; then
@@ -476,14 +479,15 @@ unset fixture_selection
 # loop above does not build it. Its .lake oleans and the cargo target that
 # embeds the toolchain digest must be wiped when we re-pin, or a previous
 # toolchain's artifacts linger and the worker bootstrap fails reading them with
-# an "incompatible header" Lean exception. The toolchain sweep
-# (scripts/test-all-toolchains.sh) wipes the same paths for the same reason.
+# an "incompatible header" Lean exception. The toolchain sweep also runs this gate.
 log_step "Wiping stale shipped-crate template artifacts"
 rm -rf "$REPO_ROOT/templates/shipped-lean-crate/lean/.lake" \
 	"$REPO_ROOT/templates/shipped-lean-crate/target"
 
-run_gate "cargo fmt --check" \
-	cargo fmt --all --check
+for manifest in "${manifests[@]}"; do
+	run_gate "cargo fmt --check ($manifest)" \
+		cargo fmt --manifest-path "$manifest" --all --check
+done
 
 # CI's `rust-line-width` job checks the Rust lines each push adds against
 # rustfmt.toml's max_width, which `cargo fmt` does not enforce in string
@@ -497,8 +501,10 @@ check_rust_line_width() {
 
 run_gate "Rust line width since the last release tag" check_rust_line_width
 
-run_gate "cargo clippy --all-targets -- -D warnings" \
-	cargo clippy --workspace --all-targets -- -D warnings
+for manifest in "${manifests[@]}"; do
+	run_gate "cargo clippy --all-targets -- -D warnings ($manifest)" \
+		cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
+done
 
 if command -v actionlint >/dev/null 2>&1; then
 	run_gate "actionlint workflows" \
@@ -569,29 +575,23 @@ run_nextest() (
 	"${env_args[@]}" python3 "$REPO_ROOT/scripts/qualify_metadata.py" workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
 )
 
-run_gate "cargo nextest run --workspace --profile ci" \
+run_gate "cargo nextest run --workspace --profile ci (both workspaces)" \
 	run_nextest
 
-run_gate "cargo test --doc --workspace" \
-	cargo test --doc --workspace
-
-run_rustdoc() {
-	RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-}
-run_gate "cargo doc --no-deps --workspace (-D warnings)" \
-	run_rustdoc
-
-run_rustdoc_docsrs() {
-	DOCS_RS=1 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-}
-run_gate "cargo doc --no-deps --workspace (DOCS_RS=1)" \
-	run_rustdoc_docsrs
+for manifest in "${manifests[@]}"; do
+	run_gate "cargo test --doc --workspace ($manifest)" \
+		cargo test --manifest-path "$manifest" --doc --workspace
+	run_gate "cargo doc --no-deps --workspace ($manifest)" \
+		env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace
+	run_gate "cargo doc --no-deps --workspace (DOCS_RS=1, $manifest)" \
+		env DOCS_RS=1 RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace
+done
 
 # Local runs almost always have uncommitted changes — the script's
 # whole point is to verify before tagging. CI's clean checkout doesn't
 # need this flag; the workflow omits it for that reason.
 run_gate "Packaged binding examples, detached host and docs.rs simulation" \
-	python3 "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
+	python3 -B "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
 
 if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 	# The CI gate pins both cargo-public-api and nightly rustdoc. An enabled
@@ -619,7 +619,8 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 			return 1
 		fi
 
-		local fail=0
+		mkdir -p target/tmp || return 1
+		local fail=0 manifest
 		for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
 			lean-rs-host-native lean-rs lean-rs-host \
 			lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
@@ -630,11 +631,16 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 				continue
 			fi
 			local actual
-			if ! actual="$(mktemp)"; then
+			if ! actual="$(mktemp target/tmp/public-api.XXXXXX)"; then
 				log_err "Could not create temporary API output for $crate"
 				return 1
 			fi
-			if ! CARGO_INCREMENTAL=0 cargo "+${PUBLIC_API_NIGHTLY}" public-api --simplified -p "$crate" >"$actual"; then
+			case "$crate" in
+			lean-rs-host* | lean-rs-worker-*) manifest=host/Cargo.toml ;;
+			*) manifest=Cargo.toml ;;
+			esac
+			if ! CARGO_INCREMENTAL=0 cargo "+${PUBLIC_API_NIGHTLY}" public-api \
+				--manifest-path "$manifest" --simplified -p "$crate" >"$actual"; then
 				log_err "Public-API generation failed for $crate"
 				fail=1
 			elif ! diff -u "$baseline" "$actual"; then

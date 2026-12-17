@@ -12,6 +12,7 @@ readme = "README.md"
 repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
+workspace = "../../host"
 
 [dependencies]
 lean-rs-abi = { workspace = true, features = ["signatures"] }

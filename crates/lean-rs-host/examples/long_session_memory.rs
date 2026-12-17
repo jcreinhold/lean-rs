@@ -3,7 +3,8 @@
 //! Run with:
 //!
 //! ```sh
-//! LEAN_RS_NUM_THREADS=1 cargo run --release -p lean-rs-host --example long_session_memory
+//! LEAN_RS_NUM_THREADS=1 \
+//!   cargo run --release --manifest-path host/Cargo.toml -p lean-rs-host --example long_session_memory
 //! ```
 //!
 //! This is intentionally an example, not a Criterion bench. The

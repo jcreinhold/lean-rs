@@ -13,6 +13,7 @@ use crate::report_schema::{
 };
 use crate::report_writer::write_report;
 
+const HOST_MANIFEST: &str = "host/Cargo.toml";
 const LOCAL_RSS_CAP_KIB: u64 = 1_572_864;
 const WORKER_POLICY_WIDEN_THRESHOLD_KIB: u64 = LOCAL_RSS_CAP_KIB * 70 / 100;
 
@@ -54,10 +55,13 @@ pub fn collect(mode: BaselineMode) -> Result<(PathBuf, PathBuf), Box<dyn Error>>
             "Skipped worker-cycling max_imports=2 candidate because max_imports=1 peak RSS exceeded the 70% widening threshold ({WORKER_POLICY_WIDEN_THRESHOLD_KIB} KiB of {LOCAL_RSS_CAP_KIB} KiB).",
         ));
     }
-    report.workloads.push(run_criterion(
+    report.workloads.push(run_command(
         "host-query-declarations-bulk-16",
+        "cargo",
         &[
             "bench",
+            "--manifest-path",
+            HOST_MANIFEST,
             "-p",
             "lean-rs-host",
             "--bench",
@@ -71,24 +75,7 @@ pub fn collect(mode: BaselineMode) -> Result<(PathBuf, PathBuf), Box<dyn Error>>
             "--sample-size",
             "20",
         ],
-    )?);
-    report.workloads.push(run_criterion(
-        "worker-first-import-open-session",
-        &[
-            "bench",
-            "-p",
-            "lean-rs-worker-child",
-            "--bench",
-            "worker_capability",
-            "--",
-            "worker::capability_shape/first_import_open_session",
-            "--warm-up-time",
-            "1",
-            "--measurement-time",
-            "3",
-            "--sample-size",
-            "10",
-        ],
+        default_env(),
     )?);
 
     if mode == BaselineMode::Full {
@@ -120,6 +107,8 @@ fn build_profiling_binaries() -> Result<(), Box<dyn Error>> {
         )
         .args([
             "build",
+            "--manifest-path",
+            HOST_MANIFEST,
             "--profile",
             "profiling",
             "-p",
@@ -171,10 +160,6 @@ fn run_worker_cycling(max_imports: u64) -> Result<WorkloadRun, Box<dyn Error>> {
     ));
     let binary = profiling_example("memory_cycling");
     run_binary(&format!("worker-cycling-max-imports-{max_imports}"), &binary, &[], env)
-}
-
-fn run_criterion(name: &str, args: &[&str]) -> Result<WorkloadRun, Box<dyn Error>> {
-    run_command(name, "cargo", args, default_env())
 }
 
 fn record_samply_profiles() -> Result<Vec<ProfileArtifact>, Box<dyn Error>> {

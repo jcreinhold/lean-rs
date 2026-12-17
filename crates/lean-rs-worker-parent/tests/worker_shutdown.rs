@@ -55,7 +55,7 @@ const FAKE_IMPORT_RESIDUE_BYTES: u64 = 1_000;
 // `RuntimeTraceEvent` below names the model-level observations these tests protect. Real
 // Lean integration still belongs in the worker-child tests. Exact command:
 //
-//   cargo nextest run -p lean-rs-worker-parent --profile ci
+//   cargo nextest run --manifest-path host/Cargo.toml -p lean-rs-worker-parent --profile ci
 //
 const LAUNCH_INPUT_CASE: &str = "worker_application_launch_input";
 const INPUT_ENV: &str = lean_rs_worker_protocol::WORKER_APPLICATION_INPUT_ENV;

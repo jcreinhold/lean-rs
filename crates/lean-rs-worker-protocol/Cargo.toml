@@ -12,6 +12,7 @@ readme = "README.md"
 repository.workspace = true
 rust-version.workspace = true
 version.workspace = true
+workspace = "../../host"
 
 [features]
 # Optional integration-test harness for the wire protocol. Off by default so

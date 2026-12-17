@@ -1,53 +1,9 @@
-# Memory-aware test execution config for the lean-rs workspace.
-#
-# Per-process Lean state is heavy: each test that opens a `LeanHost` and
-# imports `LeanRsFixture.Handles` (which transitively imports the full
-# Lean compiler environment) commits several hundred MB of resident
-# memory. Process parallelism is capped against memory, not CPU count,
-# so the suite stays under developer-machine memory budgets.
-#
-# `AGENTS.md` describes how to run the tests.
-
 [profile.default]
-# Run two independent test processes. A full Lean import can retain
-# several hundred MiB, so do not use all CPUs as the default on a Mac.
-# Cargo and each Lean worker still have their own single-job defaults.
+# Limit concurrent Lean processes. Cargo sets per-process limits in .cargo/config.toml.
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 4 }
 test-threads = 2
 
-# We want full visibility into all failures in a single run rather than
-# stopping at the first.
-fail-fast = false
-
-# Lean import paths legitimately take seconds on a cold process; warn
-# instead of terminating, and only kill after four consecutive periods
-# without progress (~4 minutes).
-slow-timeout = { period = "60s", terminate-after = 4 }
-
-# Lean thread and memory limits are set in `.cargo/config.toml`
-# under `[env]` so they apply uniformly to every
-# cargo invocation (cargo test, cargo nextest, cargo run --example).
-# nextest's own env-var keys differ between versions; the cargo
-# `[env]` table is the stable single source of truth.
-
-# These tests measure memory or build and load the shared test template.
-# Reserve every slot, even when callers change the job count.
-[[profile.default.overrides]]
-filter = """
-(package(=lean-rs-host) & binary(=session_leak_loop))
-| (package(=lean-rs-worker-child) & (
-    (binary(=session_reuse) & (
-        test(=repeated_identical_opens_do_not_grow_the_child)
-        | test(=alternating_two_pooled_profiles_does_not_grow_the_child)
-    ))
-    | (binary(=supervisor) & test(=rss_policy_restarts_or_records_unavailable_sample))
-    | binary(=loader_regressions)
-))
-"""
-threads-required = "num-test-threads"
-
 [profile.ci]
-# CI inherits all default thresholds and adds a single automatic retry
-# so transient flakes from CI runner noise (network blips during
-# capability dylib open, etc.) don't break the build.
 fail-fast = false
 retries = 1

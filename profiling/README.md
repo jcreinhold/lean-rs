@@ -5,16 +5,21 @@ These opt-in workloads measure Lean import retention, worker CPU cost, and basel
 
 ## Baseline reports
 
-From the repository root:
+Run these commands from the repository root. The collectors, examples and benchmarks belong to the host workspace. Both
+workspaces use the repository's `target/` directory.
 
 ```sh
 export RUSTFLAGS="-C target-cpu=native -C force-frame-pointers=yes"
-cargo run --profile profiling -p lean-rs-profiling --bin collect_baseline_quick
-cargo run --profile profiling -p lean-rs-profiling --bin collect_baseline_full
+cargo run --manifest-path host/Cargo.toml --profile profiling -p lean-rs-profiling --bin collect_baseline_quick
+cargo run --manifest-path host/Cargo.toml --profile profiling -p lean-rs-profiling --bin collect_baseline_full
 ```
 
-Both collectors build the profiling binaries and run bounded memory and latency workloads. The full collector also
-records samply profiles. Results go under the git-ignored `profiling_results/` directory:
+Both collectors build the profiling binaries and run bounded memory workloads and the host session benchmark. The full
+collector also records samply profiles. Results go under the git-ignored `profiling_results/` directory.
+
+Check each workload's exit status before using the report. The `worker-cycling` example starts the bundled worker, which
+[refuses sessions without an authority](../crates/lean-rs-worker-child/README.md#host-example). Measuring worker imports
+requires a worker authorized for the fixture.
 
 | Capture | JSON | Markdown |
 | --- | --- | --- |
@@ -24,8 +29,8 @@ records samply profiles. Results go under the git-ignored `profiling_results/` d
 Regenerate Markdown from a saved JSON capture:
 
 ```sh
-cargo run --profile profiling -p lean-rs-profiling --bin generate_report -- --quick
-cargo run --profile profiling -p lean-rs-profiling --bin generate_report
+cargo run --manifest-path host/Cargo.toml --profile profiling -p lean-rs-profiling --bin generate_report -- --quick
+cargo run --manifest-path host/Cargo.toml --profile profiling -p lean-rs-profiling --bin generate_report
 ```
 
 ## Memory workloads

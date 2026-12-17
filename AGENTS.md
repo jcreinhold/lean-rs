@@ -25,31 +25,38 @@ skills in `.claude/skills/` hold the release and toolchain procedures.
   examples. Keep application policy out of the binding and name no downstream project in code or docs.
 - Put prover shim signatures and limits in `lean-rs-host-contract`. Keep the direct examples free of host and worker
   dependencies. Run them with default features disabled and test the default compatibility paths separately.
+- The root workspace owns the five bindings. Select `--manifest-path host/Cargo.toml` for host, worker and profiling
+  commands. Keep the existing `crates/*` paths and both lockfiles. Only the two default compatibility features can bring
+  host dependencies into the bindings.
 
 ## Checks
 
 Run these before each commit:
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
+for manifest in Cargo.toml host/Cargo.toml; do
+  cargo fmt --manifest-path "$manifest" --all --check
+  cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
+  cargo test --manifest-path "$manifest" --doc --workspace
+  RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace
+done
 cargo xtest
-cargo test --doc --workspace
-RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 uv run python -B scripts/check_rust_line_width.py HEAD
 ```
 
-- `cargo xtest` runs `cargo nextest run --workspace`; `cargo xtest-ci` adds the `ci` profile, which retries a failed
-  test once. Install nextest with `cargo install cargo-nextest --locked`. Nextest gives each test its own process.
-  Lean's process-wide tables (interned names, its heap, registered environments) only grow, and dropping a session does
-  not shrink them, so one long `cargo test` process runs out of memory. Doctests do not run under nextest.
+- At the root `cargo xtest` covers the binding. It runs `cargo nextest run --workspace`; `cargo xtest-ci` adds the `ci`
+  profile, which retries a failed test once. Install nextest with `cargo install cargo-nextest --locked`. Nextest gives
+  each test its own process. Lean's process-wide tables (interned names, its heap, registered environments) only grow,
+  and dropping a session does not shrink them, so one long `cargo test` process runs out of memory. Doctests do not run
+  under nextest.
 - The line-width check compares added and edited Rust lines with `max_width` in `rustfmt.toml`, including strings and
   macro calls that rustfmt leaves long. It sees only files Git knows: stage new files or mark them with `git add -N`.
   Pass a pull request's base commit to check its whole diff.
 - When you change private docs, also run
-  `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --document-private-items`.
-- For a full workspace run, use the worker qualification below. Plain `cargo xtest` cannot supply the protected host
-  fixture records. Keep the negative controls and the ordinary run on the same selected shims.
+  `RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace --document-private-items` for
+  each manifest.
+- For a full run of both workspaces, use the worker qualification below. Plain `cargo xtest` cannot supply the protected
+  host fixture records. Keep the negative controls and the ordinary run on the same selected shims.
 - `scripts/prerelease.sh` runs the CI gates on the newest supported Lean release: it builds the Lake fixtures, runs the
   worker tests below, and diffs the public API. Run it before a release and after you change fixtures, shims, templates
   or the worker crates. Commit changes under `fixtures/` first: the qualifier copies only tracked files and refuses a
@@ -58,22 +65,22 @@ uv run python -B scripts/check_rust_line_width.py HEAD
 - For callback or progress changes, also run the `lean-rs` examples `interop_callback` and `string_streaming`. Like the
   tests, they load the fixtures that `scripts/prerelease.sh` builds and `scripts/select_test_fixtures.py` selects.
 - For a performance change, compare with a saved Criterion baseline on the same toolchain and machine, for example
-  `cargo bench -p lean-rs-host --bench session -- <filter> --baseline <name>`, and put the command, revision, workload
-  and results in the commit message.
+  `cargo bench --manifest-path host/Cargo.toml -p lean-rs-host --bench session -- <filter> --baseline <name>`, and put
+  the command, revision, workload and results in the commit message.
 
 ### Memory
 
-- `.config/nextest.toml` runs two test processes; memory tests and tests that build or load the shipped template take
-  every slot. `.cargo/config.toml` sets `build.jobs = 1`, `RUST_TEST_THREADS=1`, `LEAN_RS_NUM_THREADS=1`, and
-  `LEAN_RS_LEAN_MAX_MEMORY_KIB=1572864` as each worker child's memory cap. Set `NEXTEST_TEST_THREADS=1` on a small
-  machine or container; raise it, or `CARGO_BUILD_JOBS`, when memory allows.
+- Both nextest configs run two processes. `host/.config/nextest.toml` reserves every slot for memory tests and tests
+  that build or load the shipped template. `.cargo/config.toml` sets `build.jobs = 1`, `RUST_TEST_THREADS=1`,
+  `LEAN_RS_NUM_THREADS=1`, and `LEAN_RS_LEAN_MAX_MEMORY_KIB=1572864` as each worker child's memory cap. Set
+  `NEXTEST_TEST_THREADS=1` on a small machine or container; raise it, or `CARGO_BUILD_JOBS`, when memory allows.
 - A variable set in the shell overrides Cargo's `[env]` table, so `LEAN_RS_NUM_THREADS=8 cargo bench -p lean-rs` gives a
   benchmark more Lean threads. An empty `LEAN_RS_NUM_THREADS=` lets Lean choose, with a warning; unsetting the variable
   restores Cargo's `1`.
 - A host session imports the Lean compiler environment, and two fresh imports in one process can take several GiB. So a
   host session refuses to open inside a `cargo test` binary. Run host-session tests under nextest, for example
-  `cargo nextest run -p lean-rs-host --test session_leak_loop`. To debug one such test under `cargo test`, set
-  `LEAN_RS_ALLOW_CARGO_TEST_HOST_IMPORTS=1` for that test alone and watch its memory.
+  `cargo nextest run --manifest-path host/Cargo.toml -p lean-rs-host --test session_leak_loop`. To debug one such test
+  under `cargo test`, set `LEAN_RS_ALLOW_CARGO_TEST_HOST_IMPORTS=1` for that test alone and watch its memory.
 - Ignored tests run only by name: `cargo nextest run -p <crate> --test <binary> --run-ignored only -E 'test(=<name>)'`.
   The leak loop in `session_leak_loop` also needs `LEAN_RS_RUN_IMPORT_HEAVY_TESTS=1`, so that `--run-ignored all` cannot
   start it by accident; bound it with `LEAN_RS_LEAK_LOOP_ITERS`.
@@ -92,8 +99,8 @@ uv run python -B scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMA
 ```
 
 The first command runs the broken-import control and the typed tests and prints `LEAN_RS_TEST_ORDINARY_HOST_SHIMS` and
-`LEAN_RS_TEST_REMAINING_FILTER`. With `LEAN_RS_TEST_ORDINARY_HOST_SHIMS` exported, `workspace-tests` runs the rest of
-the workspace under nextest on the same shims.
+`LEAN_RS_TEST_REMAINING_FILTER`. With `LEAN_RS_TEST_ORDINARY_HOST_SHIMS` exported, `workspace-tests` runs the binding
+suite and remaining host tests under nextest on the same shims.
 
 For a metadata, doctor or host-handle change, run the control, then the affected interop cases:
 
@@ -141,7 +148,11 @@ mkdir -p target/tmp
 for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
              lean-rs-host-native lean-rs lean-rs-host \
              lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
-  cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > target/tmp/public.txt &&
+  case "$crate" in
+    lean-rs-host*|lean-rs-worker-*) manifest=host/Cargo.toml ;;
+    *) manifest=Cargo.toml ;;
+  esac
+  cargo +nightly-2026-06-18 public-api --manifest-path "$manifest" --simplified -p "$crate" > target/tmp/public.txt &&
     mv target/tmp/public.txt "docs/api-review/$crate-public.txt" || break
 done
 ```
@@ -170,6 +181,8 @@ unsafe function states concrete preconditions; "see lean.h" is not one.
 - Do not push or tag a change that spans repositories until the agreed checks pass on matched local sources, and do not
   publish an SDK version only to test a downstream crate. The `release-lean-rs` skill tests matched sources and ships
   one batch in dependency order.
+- `python3 -B scripts/package_workspaces.py` verifies the archives and both isolated workspaces. Use `--allow-dirty` for
+  local edits. The script creates and removes a fresh Cargo home for each run.
 - When rehearsing `cargo package` at a previously tested version, use a fresh `CARGO_HOME` under `target/` for the
   temporary registry. Cargo can reuse the sources it unpacked for an earlier candidate with the same version. Keep the
   normal registry cache intact.

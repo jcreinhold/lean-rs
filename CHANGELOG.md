@@ -25,6 +25,8 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ### Changed
 
+- The binding and host now have separate Cargo workspaces and lockfiles. Select `--manifest-path host/Cargo.toml` for
+  host and worker commands. Crate paths and default compatibility features are unchanged.
 - The public `lean-rs` crate and `lean-rs-host-native` share `lean-rs-runtime`. The native crate owns the attested host
   and worker operations. Default imports in `lean_rs::host_bridge` and `lean_rs::module` retain their types. Session
   declaration lookup rejects an environment from another import receipt.
