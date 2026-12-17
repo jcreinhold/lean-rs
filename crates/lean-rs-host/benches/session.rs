@@ -1,4 +1,4 @@
-//! Session-level benchmarks for `lean_rs::host`: bulk environment
+//! Session-level benchmarks for `lean_rs_host::host`: bulk environment
 //! query, bulk introspection, elaboration, bounded `MetaM` (`whnf`), and
 //! cached module queries. Each workload names the user-visible code path
 //! it represents.
@@ -330,12 +330,12 @@ fn bench_module_query_batch_cached_decode(c: &mut Criterion, caps: &LeanCapabili
     };
 
     let (env, imports) = session.source_context();
-    let batch = lean_rs::host_bridge::HostModuleBatch {
+    let batch = lean_rs_host_native::host_bridge::HostModuleBatch {
         source: source.into(),
         selectors,
         budgets,
     };
-    let cached = lean_rs::host_bridge::HostCachedModuleBatch {
+    let cached = lean_rs_host_native::host_bridge::HostCachedModuleBatch {
         batch,
         policy: format!(
             "{}\n{}\n{}\n{}\n{}",

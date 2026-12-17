@@ -1,0 +1,14 @@
+[package]
+name = "rust-calls-lean"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace]
+
+[dependencies]
+lean-rs = { default-features = false, path = "../../crates/lean-rs" }
+
+[build-dependencies]
+lean-toolchain = { default-features = false, path = "../../crates/lean-toolchain" }

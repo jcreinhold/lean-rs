@@ -1,8 +1,8 @@
 # lean-rs
 
-lean-rs runs Lean 4 from Rust. Lean owns what terms mean: elaboration, kernel checks, proof objects, universes and
-`MetaM`. This workspace owns linking, runtime start-up, object conversion, loading, error boundaries, worker processes,
-diagnostics and packaging.
+lean-rs connects Rust and Lean in both directions. The binding owns runtime entry, loading, conversions, checked calls
+and packaging. The prover host owns sessions and the worker stack owns supervision. Lean owns elaboration, kernel
+checks, proof objects, universes and `MetaM`.
 
 Read [docs/architecture.md](docs/architecture.md) before you change code. It says who owns what and names the tests
 behind each invariant; change an invariant, its tests and its entry together. The `release-lean-rs` and `bump-toolchain`
@@ -15,13 +15,16 @@ skills in `.claude/skills/` hold the release and toolchain procedures.
   probes in `crates/lean-rs-sys/tests/linkage.rs`.
 - `lean-rs-abi` is static metadata that links nothing: no build script, `extern` declarations, linker directives or
   probes of an installed toolchain. `lean-toolchain` finds the live toolchain and reports its identity.
-- `lean-rs` owns safe runtime handles, conversions, loading and callbacks; `lean-rs-host` adds the standard Lean
-  services. The worker protocol and parent crates do not link `libleanshared`; the worker child does.
+- `lean-rs` exposes the binding. `lean-rs-runtime` owns the shared runtime, conversions, loading and callbacks.
+  `lean-rs-host-native` owns trusted capabilities, native operations and the import transaction. The safe host and
+  worker child import it directly. Only the child links Lean in the worker stack.
 - Public FFI types stay opaque. Never expose `LeanObjectRepr` outside `lean-rs-sys` or give an FFI type public fields.
   Safe layers do not re-export raw symbols; a caller that needs raw FFI depends on `lean-rs-sys` itself.
 - Keep the `lean_rs::*` re-exports curated. Add a trait when a second concrete type needs it.
-- Add a public item only when a downstream caller uses it. Write no guide for other embedders, and name no downstream
-  project in code or docs.
+- Add public API only for a real caller. An independently built example counts. Write binding guides around runnable
+  examples. Keep application policy out of the binding and name no downstream project in code or docs.
+- Put prover shim signatures and limits in `lean-rs-host-contract`. Keep the direct examples free of host and worker
+  dependencies. Run them with default features disabled and test the default compatibility paths separately.
 
 ## Checks
 
@@ -45,6 +48,8 @@ uv run python -B scripts/check_rust_line_width.py HEAD
   Pass a pull request's base commit to check its whole diff.
 - When you change private docs, also run
   `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --document-private-items`.
+- For a full workspace run, use the worker qualification below. Plain `cargo xtest` cannot supply the protected host
+  fixture records. Keep the negative controls and the ordinary run on the same selected shims.
 - `scripts/prerelease.sh` runs the CI gates on the newest supported Lean release: it builds the Lake fixtures, runs the
   worker tests below, and diffs the public API. Run it before a release and after you change fixtures, shims, templates
   or the worker crates. Commit changes under `fixtures/` first: the qualifier copies only tracked files and refuses a
@@ -124,7 +129,7 @@ neither nextest nor the Linux CI jobs.
 
 ## Public API
 
-`docs/api-review/<crate>-public.txt` holds the `cargo public-api` output for eight crates; `lean-rs-abi` has none. CI
+`docs/api-review/<crate>-public.txt` holds the `cargo public-api` output for ten crates; `lean-rs-abi` has none. CI
 fails when a crate's API differs from its file. An intended change updates the file in the same commit; never regenerate
 one to hide a change you did not intend. Use the pinned pair below, which `ci.yml`, `release.yml` and
 `scripts/prerelease.sh` also use; when a pin moves, change all three and regenerate every file.
@@ -133,7 +138,8 @@ one to hide a change you did not intend. Use the pinned pair below, which `ci.ym
 cargo install cargo-public-api@0.52.0 --locked
 rustup toolchain install nightly-2026-06-18 --profile minimal
 mkdir -p target/tmp
-for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs lean-rs-host \
+for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
+             lean-rs-host-native lean-rs lean-rs-host \
              lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
   cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > target/tmp/public.txt &&
     mv target/tmp/public.txt "docs/api-review/$crate-public.txt" || break
@@ -164,6 +170,9 @@ unsafe function states concrete preconditions; "see lean.h" is not one.
 - Do not push or tag a change that spans repositories until the agreed checks pass on matched local sources, and do not
   publish an SDK version only to test a downstream crate. The `release-lean-rs` skill tests matched sources and ships
   one batch in dependency order.
+- When rehearsing `cargo package` at a previously tested version, use a fresh `CARGO_HOME` under `target/` for the
+  temporary registry. Cargo can reuse the sources it unpacked for an earlier candidate with the same version. Keep the
+  normal registry cache intact.
 
 ## Storage
 

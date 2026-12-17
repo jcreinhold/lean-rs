@@ -38,7 +38,11 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 
 use lean_rs::error::LeanResult;
-use lean_rs::module::{LeanLibrary, LoadedHostArtifacts, TrustedHostCapability, TrustedHostImports};
+use lean_rs::module::LeanLibrary;
+use lean_rs_host_native::module::{
+    LoadedHostArtifacts, TrustedBracketedImports, TrustedHostCapability, TrustedHostImports,
+};
+use lean_rs_host_native::support::{host_module_init, host_resource_exhausted};
 
 use super::project_initializer::initializer_matches;
 use crate::host::bracketed::{LeanBracketedImportRequest, LeanBracketedImportResult};
@@ -98,7 +102,7 @@ impl<'lean, 'h> LeanCapabilities<'lean, 'h> {
             prepared.manifest_json().as_bytes(),
             prepared.shim_search_paths(),
         ) {
-            return Err(lean_rs::__host_internals::host_module_init(
+            return Err(host_module_init(
                 "prepared host artifacts differ from the snapshot admitted by the native loader",
             ));
         }
@@ -133,7 +137,7 @@ impl<'lean, 'h> LeanCapabilities<'lean, 'h> {
         if !library.opened_for(host.runtime(), &host.project_library_path(lib_name)?)
             || !initializer_matches(&approved, package, lib_name)
         {
-            return Err(lean_rs::__host_internals::host_module_init(
+            return Err(host_module_init(
                 "project loader returned a different image or initializer",
             ));
         }
@@ -228,7 +232,7 @@ impl<'lean, 'h> LeanCapabilities<'lean, 'h> {
     /// running the closed bracketed query.
     pub fn bracketed_import_query(
         &self,
-        imports: &lean_rs::module::TrustedBracketedImports<'lean, '_>,
+        imports: &TrustedBracketedImports<'lean, '_>,
         request: LeanBracketedImportRequest,
         progress: Option<&dyn LeanProgressSink>,
     ) -> LeanResult<LeanBracketedImportResult> {
@@ -290,7 +294,7 @@ impl LeanPreparedHostArtifacts {
         shim_search_paths: Vec<PathBuf>,
     ) -> LeanResult<Self> {
         let manifest = lean_toolchain::CapabilityManifest::from_bytes(&manifest_path, manifest_json.as_bytes())
-            .map_err(|error| lean_rs::__host_internals::host_module_init(error.message().to_owned()))?;
+            .map_err(|error| host_module_init(error.message().to_owned()))?;
         if manifest_json.len() > 64 * 1024
             || manifest.package != crate::host::lake::SHIM_PACKAGE_NAME
             || manifest.module != crate::host::lake::SHIM_LIB_NAME
@@ -299,7 +303,7 @@ impl LeanPreparedHostArtifacts {
                 .iter()
                 .any(|path| !path.is_absolute() || path.canonicalize().ok().as_ref() != Some(path))
         {
-            return Err(lean_rs::__host_internals::host_module_init(
+            return Err(host_module_init(
                 "invalid prepared host artifact storage descriptor".to_owned(),
             ));
         }
@@ -373,7 +377,7 @@ pub(super) fn reject_same_process_cargo_test_session_import() -> LeanResult<()> 
         return Ok(());
     }
 
-    Err(lean_rs::__host_internals::host_resource_exhausted(format!(
+    Err(host_resource_exhausted(format!(
         "lean-rs-host full-session imports are disabled under same-process cargo test; \
          run `cargo nextest run -p lean-rs-host ...` for process-per-test isolation, \
          or set {HOST_CARGO_TEST_IMPORT_OVERRIDE}=1 for an explicitly budgeted single-test debug run"

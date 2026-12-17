@@ -1,0 +1,15 @@
+[package]
+name = "demo-labels"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+lean-rs = { path = "../../crates/lean-rs", default-features = false }
+lean-rs-sys = { path = "../../crates/lean-rs-sys" }

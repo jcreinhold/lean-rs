@@ -49,10 +49,10 @@ Then move every other reference to the old release:
 - the head-gated steps in `ci.yml`;
 - `LEAN_VERSION_HEAD` in `release.yml`, `release-recover.yml`, `sanitizer.yml` and `compile-fail.yml`, the release test
   matrix, and `DEFAULT_LEAN_VERSION` in `scripts/prerelease.sh`;
-- every tracked `lean-toolchain` file (`git ls-files '*lean-toolchain'`): the shim packages, the fixtures and the
-  shipped-crate template;
+- every tracked `lean-toolchain` file (`git ls-files '*lean-toolchain'`), including the shim packages, fixtures,
+  `examples/lean-calls-rust` and the shipped-crate template;
 - the generated-shim slot `lean-<head>`: the version check and directory in each shim `lakefile.lean`, the check in
-  `crates/lean-toolchain/src/build_helpers.rs`, and the tests that name it;
+  `crates/lean-rs-host-contract/src/lib.rs`, and the tests that name it;
 - the SDK worker qualifier: `GENERATED_OUTPUT_KEY` and the binary pins `DARWIN_ARM64_PINS` and `LINUX_X86_64_PINS` in
   `scripts/qualify_metadata.py`, and the qualification fixture under `fixtures/metadata-qualification/`, which writes
   the head's `lean-toolchain` and output key.
@@ -64,7 +64,7 @@ head references agree.
 
 ## Validate
 
-Select the new toolchain in a throwaway checkout, or restore any pins you change, and run:
+Select the new toolchain in the current checkout and restore any temporary pin changes after this check.
 
 ```sh
 cargo nextest run -p lean-rs-abi -p lean-toolchain -p lean-rs-sys
@@ -74,8 +74,9 @@ cargo nextest run -p lean-rs-abi -p lean-toolchain -p lean-rs-sys
 `crates/lean-rs-sys/tests/linkage.rs` is the link-time symbol probe. The metadata tests alone neither load
 `libleanshared` nor prove that a symbol exists.
 
-Then run the checks in `AGENTS.md` on the new release. Pushes, pull requests and release builds test the one release on
-Ubuntu and macOS; while the window holds one release, `full_matrix: true` selects the same list.
+Then run the checks in `AGENTS.md` on the new release. Run `scripts/check_package_docsrs.py` to check both native
+examples and the detached host with the same runtime. Pushes, pull requests and release builds test the one release on
+Ubuntu and macOS. While the window holds one release, `full_matrix: true` selects the same list.
 
 For a local sweep, `scripts/test-all-toolchains.sh` takes explicit versions or reads the digest manifest. It repins
 every tracked `lean-toolchain`, deletes Cargo and Lake outputs, rebuilds the fixtures, runs workspace nextest and

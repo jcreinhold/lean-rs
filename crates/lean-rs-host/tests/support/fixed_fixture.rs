@@ -1,10 +1,10 @@
 //! Direct host tests for a controlled SDK build. The launcher pins the actual
 //! runtime, release prefix and helper before exec, then keeps them stable.
-use lean_rs::{
-    LeanRuntime,
-    module::{LoadedHostArtifacts, TrustedHostImports},
-};
+use lean_rs::LeanRuntime;
 use lean_rs_host::{LeanCapabilities, LeanHost, host::LeanPreparedHostArtifacts};
+use lean_rs_host_native::host_bridge::{TrustedHostKernelRequest, TrustedHostTerm, TrustedHostTermBatch};
+use lean_rs_host_native::module::{HostImportOptions, LoadedHostArtifacts, TrustedHostImports};
+use lean_rs_host_native::support::host_module_init;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -280,7 +280,7 @@ fn native_capabilities_for<'h>(
         let (shims, text) = fixture
             .shims
             .as_ref()
-            .ok_or_else(|| lean_rs::error::host_module_init("run the existing broken-import step to select shims"))?;
+            .ok_or_else(|| host_module_init("run the existing broken-import step to select shims"))?;
         let prepared =
             LeanPreparedHostArtifacts::from_snapshot(shims.manifest.clone(), text.clone(), shims.search_paths.clone())?;
         let runtime = LeanRuntime::init()?;
@@ -515,8 +515,7 @@ fn open<'h>(host: &'h LeanHost<'static>, load_project: bool) -> lean_rs::LeanRes
     let host_root = record.scratch.join("lean-rs-host-shims");
     let manifest = host_root.join(".lake/qualification-manifest.json");
     assert!(record.artifact_sha256.contains_key(&manifest));
-    let manifest_json =
-        fs::read_to_string(&manifest).map_err(|err| lean_rs::error::host_module_init(err.to_string()))?;
+    let manifest_json = fs::read_to_string(&manifest).map_err(|err| host_module_init(err.to_string()))?;
     let shim_paths = paths().into_iter().skip(1).collect::<Vec<_>>();
     let prepared =
         LeanPreparedHostArtifacts::from_snapshot(manifest.clone(), manifest_json.clone(), shim_paths.clone())?;
@@ -536,12 +535,11 @@ fn open<'h>(host: &'h LeanHost<'static>, load_project: bool) -> lean_rs::LeanRes
     let project = host
         .project_library_path("LeanRsFixture")?
         .canonicalize()
-        .map_err(|err| lean_rs::error::host_module_init(err.to_string()))?;
+        .map_err(|err| host_module_init(err.to_string()))?;
     assert!(record.artifact_sha256.contains_key(&root_manifest) && record.artifact_sha256.contains_key(&project));
-    let project_desc: serde_json::Value = serde_json::from_slice(
-        &fs::read(root_manifest).map_err(|err| lean_rs::error::host_module_init(err.to_string()))?,
-    )
-    .map_err(|err| lean_rs::error::host_module_init(err.to_string()))?;
+    let project_desc: serde_json::Value =
+        serde_json::from_slice(&fs::read(root_manifest).map_err(|err| host_module_init(err.to_string()))?)
+            .map_err(|err| host_module_init(err.to_string()))?;
     assert_eq!(
         project_desc.get("primary_dylib").and_then(serde_json::Value::as_str),
         project.to_str()
@@ -718,7 +716,7 @@ fn checked_native_import_paths(
 pub(super) fn approved_graph(
     caps: &LeanCapabilities<'_, '_>,
     names: &[&str],
-    options: &lean_rs::module::HostImportOptions,
+    options: &HostImportOptions,
     operation: &str,
 ) -> Vec<String> {
     let roots = caps.import_search_paths();
@@ -792,7 +790,7 @@ pub(super) fn term<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,
     session: &lean_rs_host::LeanSession<'lean, '_>,
     source: &str,
-) -> lean_rs::host_bridge::TrustedHostTerm<'lean, 'c> {
+) -> TrustedHostTerm<'lean, 'c> {
     term_with_paths(caps, session, source, || {
         if source == "(1 + 1 : Nat)" && native_fixture_selected() {
             native_elaboration_paths(caps, session)
@@ -806,7 +804,7 @@ pub(super) fn term<'lean, 'c>(
 pub(super) fn native_parse_error_term<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,
     session: &lean_rs_host::LeanSession<'lean, '_>,
-) -> lean_rs::host_bridge::TrustedHostTerm<'lean, 'c> {
+) -> TrustedHostTerm<'lean, 'c> {
     term_with_paths(caps, session, "(1 +", || {
         if native_fixture_selected() {
             native_elaboration_paths(caps, session)
@@ -822,7 +820,7 @@ fn term_with_paths<'lean, 'c>(
     session: &lean_rs_host::LeanSession<'lean, '_>,
     source: &str,
     paths: impl FnOnce() -> Vec<String>,
-) -> lean_rs::host_bridge::TrustedHostTerm<'lean, 'c> {
+) -> TrustedHostTerm<'lean, 'c> {
     let modules = match source {
         "(1 + 1 : Nat)" | "(1 +" => vec!["LeanRsHostShims.Elaboration".into()],
         "(1 + 2 : Nat)" | "(1 * 7 : Nat)" => vec!["LeanRsFixture.Handles".into(), "LeanRsHostShims.Meta".into()],
@@ -830,7 +828,7 @@ fn term_with_paths<'lean, 'c>(
     };
     let (environment, imports) = session.source_context();
     assert!(imports.matches_request(&caps.import_search_paths(), &modules));
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     #[allow(unsafe_code, reason = "closed well-typed and parse-error test cases")]
     // SAFETY: these exact test expressions use the pinned default prelude elaborators,
     // no expected type, the admitted fixture graph and the fixed default source options.
@@ -851,7 +849,7 @@ pub(super) fn native_meta_term<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,
     session: &lean_rs_host::LeanSession<'lean, '_>,
     source: &str,
-) -> lean_rs::host_bridge::TrustedHostTerm<'lean, 'c> {
+) -> TrustedHostTerm<'lean, 'c> {
     const MODULES: &[&str] = &["LeanRsFixture.Meta", "LeanRsHostShims.Meta"];
     assert!(matches!(
         source,
@@ -866,7 +864,7 @@ pub(super) fn native_meta_term<'lean, 'c>(
         &caps.import_search_paths(),
         &MODULES.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()
     ));
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     let paths = native_source_paths(caps, MODULES).expect("ordinary Meta fixture selected");
     #[allow(unsafe_code, reason = "five fixed terms in the held test fixture")]
     // SAFETY: the fixed terms use the exact loaded Meta environment, native
@@ -899,7 +897,7 @@ impl HeldHostImport {
         }
     }
 
-    fn options(self) -> lean_rs::module::HostImportOptions {
+    fn options(self) -> HostImportOptions {
         let profile = match self {
             Self::HeaderAccounting => lean_rs_host::LeanSessionImportProfile::Private,
             Self::FullProfiles(profile) => profile,
@@ -983,7 +981,7 @@ pub(super) fn native_elaboration_paths(
     const MODULE: &str = "LeanRsHostShims.Elaboration";
     let (_, imports) = session.source_context();
     assert!(imports.matches_request(&caps.import_search_paths(), &[MODULE.into()]));
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     native_source_paths(caps, &[MODULE]).expect("ordinary elaboration fixture selected")
 }
 
@@ -1000,7 +998,7 @@ pub(super) fn native_module_syntax_imports<'lean, 'c>(
         caps.shim_capability().import_scope_with_options(
             roots,
             names.iter().map(|name| (*name).into()).collect(),
-            lean_rs::module::HostImportOptions::default(),
+            HostImportOptions::default(),
         )
     }
 }
@@ -1019,7 +1017,7 @@ pub(super) fn native_module_syntax_source_paths(
         &caps.import_search_paths(),
         &names.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>()
     ));
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     native_module_syntax_paths(caps, names, true)
 }
 
@@ -1071,7 +1069,7 @@ fn native_source_paths(caps: &LeanCapabilities<'_, '_>, modules: &[&str]) -> Opt
 pub(super) fn curated_theorem<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,
     session: &lean_rs_host::LeanSession<'lean, '_>,
-) -> lean_rs::host_bridge::TrustedHostKernelRequest<'lean, 'c> {
+) -> TrustedHostKernelRequest<'lean, 'c> {
     let (env, imports) = session.source_context();
     let elaboration_only =
         imports.matches_request(&caps.import_search_paths(), &["LeanRsHostShims.Elaboration".into()]);
@@ -1084,7 +1082,7 @@ pub(super) fn curated_theorem<'lean, 'c>(
         ));
         "theorem lean_rs_session_workflow_rfl : 1 + 1 = 2 := rfl"
     };
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     let paths = if elaboration_only && native_fixture_selected() {
         native_elaboration_paths(caps, session)
     } else {
@@ -1133,11 +1131,11 @@ pub(super) fn native_term_batch<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,
     session: &lean_rs_host::LeanSession<'lean, '_>,
     cases: &[&str],
-) -> lean_rs::host_bridge::TrustedHostTermBatch<'lean, 'c> {
+) -> TrustedHostTermBatch<'lean, 'c> {
     assert!(cases.is_empty() || cases == ["(1 + 2 : Nat)", "1 +", "(1 + \"hi\" : Nat)"]);
     let (env, imports) = session.source_context();
     assert!(imports.matches_request(&caps.import_search_paths(), &["LeanRsHostShims.Elaboration".into()]));
-    assert_eq!(imports.options(), &lean_rs::module::HostImportOptions::default());
+    assert_eq!(imports.options(), &HostImportOptions::default());
     let paths = native_source_paths(caps, &["LeanRsHostShims.Elaboration"]).unwrap_or_else(resolution);
     #[allow(
         unsafe_code,

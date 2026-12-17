@@ -1,4 +1,4 @@
-error[E0133]: call to unsafe function `module::exported::<impl LeanModule<'lean, 'lib>>::exported_unchecked` is unsafe and requires unsafe block
+error[E0133]: call to unsafe function `lean_rs_runtime::module::exported::<impl LeanModule<'lean, 'lib>>::exported_unchecked` is unsafe and requires unsafe block
  --> tests/compile_fail/abi_generic_binding_and_call_require_unsafe.rs:4:13
   |
 4 |     let _ = module.exported_unchecked::<(String,), String>("native_string");
@@ -13,3 +13,19 @@ error[E0133]: call to unsafe function `LeanUncheckedExport::<'lean, 'lib, (A1,),
   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
   |
   = note: consult the function's documentation for information on how to avoid undefined behavior
+
+error[E0133]: call to unsafe function `LeanCapability::<'lean>::exported_by_abi` is unsafe and requires unsafe block
+  --> tests/compile_fail/abi_generic_binding_and_call_require_unsafe.rs:12:13
+   |
+12 |     let _ = capability.exported_by_abi::<(String,), String>("native_string");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+   |
+   = note: consult the function's documentation for information on how to avoid undefined behavior
+
+error[E0133]: call to unsafe function `LeanCapability::<'lean>::from_retained_manifest_snapshot` is unsafe and requires unsafe block
+  --> tests/compile_fail/abi_generic_binding_and_call_require_unsafe.rs:16:13
+   |
+16 |     let _ = lean_rs::LeanCapability::from_retained_manifest_snapshot(runtime, path, bytes);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+   |
+   = note: consult the function's documentation for information on how to avoid undefined behavior

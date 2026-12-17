@@ -1,7 +1,8 @@
 //! Shared assertions for the strict and admitted direct-host Good fixture.
-use lean_rs::{LeanResult, module::TrustedHostImports};
+use lean_rs::LeanResult;
 use lean_rs_host::host::meta::{LeanMetaOptions, MetaCallStatus, infer_type};
 use lean_rs_host::{EvidenceStatus, LeanCapabilities, LeanDeclarationFilter, LeanKernelOutcome, LeanSession};
+use lean_rs_host_native::module::TrustedHostImports;
 
 pub(super) const IMPORTS: &[&str] = &["Good", "LeanRsHostShims.Meta"];
 pub(super) const KERNEL_SOURCE: &str = "theorem good_kernel_check : 1 + 1 = 2 := rfl";

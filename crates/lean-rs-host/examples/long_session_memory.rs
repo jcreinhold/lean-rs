@@ -31,6 +31,8 @@ use lean_rs_host::{
     LeanDerivedWorkFacts, LeanElabOptions, LeanHost, LeanImportProfileMode, LeanImportProfilerOptions, LeanImportStats,
     LeanProgressEvent, LeanProgressSink, LeanSessionImportProfile,
 };
+use lean_rs_host_native::module::{HostImportOptions, TrustedHostImports};
+use lean_rs_host_native::support::host_resource_exhausted;
 use lean_toolchain::LEAN_VERSION;
 
 const DEFAULT_IMPORTS: usize = 1;
@@ -344,7 +346,7 @@ fn env_u64_optional(name: &str, default: u64) -> Option<u64> {
 }
 
 fn run_fresh_import_drop_loop(caps: &LeanCapabilities<'static, '_>, config: &Config) -> LeanResult<()> {
-    let imports = scope(caps, &IMPORTS, lean_rs::module::HostImportOptions::default());
+    let imports = scope(caps, &IMPORTS, HostImportOptions::default());
     for iteration in 1..=config.imports {
         enforce_rss_cap(config)?;
         let session = caps.session(&imports, None, None)?;
@@ -362,11 +364,7 @@ fn run_fresh_import_drop_loop(caps: &LeanCapabilities<'static, '_>, config: &Con
 
 fn run_steady_state_loop(caps: &LeanCapabilities<'static, '_>, config: &Config) -> LeanResult<()> {
     enforce_rss_cap(config)?;
-    let mut session = caps.session(
-        &scope(caps, &MIXED_IMPORTS, lean_rs::module::HostImportOptions::default()),
-        None,
-        None,
-    )?;
+    let mut session = caps.session(&scope(caps, &MIXED_IMPORTS, HostImportOptions::default()), None, None)?;
     report_import_stats(
         "steady_state_warm",
         1,
@@ -461,7 +459,7 @@ fn run_pooled_distinct_arm(caps: &LeanCapabilities<'static, '_>, config: &Config
     let scopes = DISTINCT_IMPORT_SETS
         .iter()
         .take(distinct)
-        .map(|names| scope(caps, names, lean_rs::module::HostImportOptions::default()))
+        .map(|names| scope(caps, names, HostImportOptions::default()))
         .collect::<Vec<_>>();
     let mut held = Vec::with_capacity(distinct);
     let mut imports_performed = 0usize;
@@ -574,7 +572,7 @@ fn run_bracketed_lightweight(caps: &LeanCapabilities<'static, '_>, config: &Conf
     let roots = fixture::approved_graph(
         caps,
         &IMPORTS,
-        &lean_rs::module::HostImportOptions::default(),
+        &HostImportOptions::default(),
         "memory-probe-bracketed-lightweight",
     );
     #[allow(
@@ -608,11 +606,7 @@ fn run_bracketed_lightweight(caps: &LeanCapabilities<'static, '_>, config: &Conf
 fn run_derived_indexes(caps: &LeanCapabilities<'static, '_>, config: &Config) -> LeanResult<()> {
     enforce_rss_cap(config)?;
     let mut session = caps.session(
-        &scope(
-            caps,
-            &["LeanRsFixture.SourceRanges"],
-            lean_rs::module::HostImportOptions::default(),
-        ),
+        &scope(caps, &["LeanRsFixture.SourceRanges"], HostImportOptions::default()),
         None,
         None,
     )?;
@@ -672,10 +666,10 @@ fn run_derived_indexes(caps: &LeanCapabilities<'static, '_>, config: &Config) ->
     fixture::approved_graph(
         caps,
         &["LeanRsFixture.SourceRanges"],
-        &lean_rs::module::HostImportOptions::default(),
+        &HostImportOptions::default(),
         "memory-probe-derived-fixed-requests",
     );
-    let batch = lean_rs::host_bridge::HostModuleBatch {
+    let batch = lean_rs_host_native::host_bridge::HostModuleBatch {
         source: source.into(),
         selectors: vec![ModuleQuerySelector::ProofState {
             id: "state".into(),
@@ -812,11 +806,11 @@ fn enforce_rss_cap(config: &Config) -> LeanResult<()> {
         return Ok(());
     };
     match rss_kib() {
-        Ok(current) if current >= limit => Err(lean_rs::__host_internals::host_resource_exhausted(format!(
+        Ok(current) if current >= limit => Err(host_resource_exhausted(format!(
             "refused fresh import: current RSS {current} KiB reached max_rss_kib={limit}"
         ))),
         Ok(_) => Ok(()),
-        Err(err) => Err(lean_rs::__host_internals::host_resource_exhausted(format!(
+        Err(err) => Err(host_resource_exhausted(format!(
             "refused fresh import: RSS sample unavailable while max_rss_kib={limit}: {err}"
         ))),
     }
@@ -887,8 +881,8 @@ fn fixture_lake_root() -> PathBuf {
 fn scope<'c>(
     caps: &'c LeanCapabilities<'static, '_>,
     names: &[&str],
-    options: lean_rs::module::HostImportOptions,
-) -> lean_rs::module::TrustedHostImports<'static, 'c> {
+    options: HostImportOptions,
+) -> TrustedHostImports<'static, 'c> {
     let roots = fixture::approved_graph(caps, names, &options, "memory-probe-import");
     #[allow(
         unsafe_code,
@@ -907,7 +901,7 @@ fn fixed_term<'c>(
     session: &lean_rs_host::LeanSession<'static, '_>,
     term: &str,
     names: &[&str],
-) -> lean_rs::host_bridge::TrustedHostTerm<'static, 'c> {
+) -> lean_rs_host_native::host_bridge::TrustedHostTerm<'static, 'c> {
     assert!(ELAB_TERMS.contains(&term));
     let (env, imports) = session.source_context();
     let paths = fixture::approved_graph(

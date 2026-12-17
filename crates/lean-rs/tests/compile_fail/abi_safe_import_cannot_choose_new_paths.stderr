@@ -12,7 +12,7 @@ note: expected `&TrustedHostImports<'_, '_>`, found `Vec<String>`
   = note: expected reference `&TrustedHostImports<'_, '_>`
                 found struct `Vec<String>`
 note: method defined here
- --> src/host_bridge.rs
+ --> $WORKSPACE/crates/lean-rs-host-native/src/host_bridge.rs
   |
   |     pub fn session_import(&self, scope: &TrustedHostImports<'lean, '_>) -> LeanResult<HostEnvironment<'lean>> {
   |            ^^^^^^^^^^^^^^

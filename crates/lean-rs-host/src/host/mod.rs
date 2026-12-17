@@ -1,11 +1,11 @@
 //! High-level surface for hosting Lean capabilities.
 //!
-//! Sits on top of the [`lean_rs::module`] dispatch primitives, in four pieces:
+//! [`lean_rs_host_native::host_bridge`] binds the prover shims and checks their import scopes.
+//! The safe host organizes those calls into four parts.
 //!
 //! - `lean-rs` handles ([`lean_rs::handle::LeanName`],
 //!   [`lean_rs::handle::LeanLevel`], [`lean_rs::handle::LeanExpr`],
-//!   [`lean_rs::handle::LeanDeclaration`]) ship in the FFI primitive
-//!   crate `lean-rs`; the session methods here take and return them.
+//!   [`lean_rs::handle::LeanDeclaration`]) pass through the session methods here.
 //! - [`LeanHost`], [`LeanCapabilities`], [`LeanSession`]—Lake-project
 //!   entry point, capability loading (either user-dylib-backed or
 //!   shims-only, with manifest-checked host-shim bindings resolved when a
@@ -27,15 +27,12 @@
 //! optional bounded `MetaM` capability, which only
 //! [`LeanSession::run_meta`] touches.
 //!
-//! ## Cascade
+//! ## Declaration lookup
 //!
-//! ```ignore
-//! let runtime  = lean_rs::LeanRuntime::init()?;
-//! let host     = lean_rs::LeanHost::from_lake_project(runtime, lake_root)?;
-//! let caps     = host.load_capabilities("my_pkg", "MyLib")?;
-//! let mut sess = caps.session(&["MyLib.SomeModule"], None, None)?;
-//! let decl     = sess.query_declaration("MyLib.SomeModule.myDef", None)?;
-//! ```
+//! The application supplies its artifact loaders to [`LeanHost::load_capabilities`] and its
+//! approved [`lean_rs_host_native::module::TrustedHostImports`] to [`LeanCapabilities::session`].
+//! The session retains that receipt alongside the imported environment. [`LeanSession::query_declaration`]
+//! checks the pair before looking up a name.
 //!
 //! Use [`LeanHost::load_shims_only`] instead of
 //! [`LeanHost::load_capabilities`] when the host only needs the bundled

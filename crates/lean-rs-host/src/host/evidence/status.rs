@@ -12,6 +12,7 @@ use lean_rs::Obj;
 use lean_rs::abi::structure::{take_ctor_objects, view};
 use lean_rs::abi::traits::{TryFromLean, conversion_error};
 use lean_rs::error::LeanResult;
+use lean_rs_host_native::host_bridge::HostKernelOutcome;
 
 use crate::host::elaboration::LeanElabFailure;
 use crate::host::evidence::handle::LeanEvidence;
@@ -109,8 +110,7 @@ impl<'lean> TryFromLean<'lean> for EvidenceStatus {
 }
 
 impl<'lean> LeanKernelOutcome<'lean> {
-    pub(crate) fn from_native(outcome: lean_rs::host_bridge::HostKernelOutcome<'lean>) -> LeanResult<Self> {
-        use lean_rs::host_bridge::HostKernelOutcome;
+    pub(crate) fn from_native(outcome: HostKernelOutcome<'lean>) -> LeanResult<Self> {
         match outcome {
             HostKernelOutcome::Checked(evidence) => Ok(Self::Checked(evidence)),
             HostKernelOutcome::Rejected(record) => LeanElabFailure::try_from_lean(record).map(Self::Rejected),

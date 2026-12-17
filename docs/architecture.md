@@ -1,14 +1,16 @@
 # Architecture
 
+This document describes the current workspace. The [bindings migration plan](bindings-plan.md) covers the proposed
+separation of the prover host and workers, and support for Lean applications that call Rust.
+
 ## Goal
 
-lean-rs runs Lean 4 from Rust. It finds a toolchain, asks Lake for paths, loads Lean libraries, imports modules,
-elaborates, evaluates and kernel-checks, and runs that work in worker children that exit when their parent dies. Lean
-decides what a term means; lean-rs decides how Lean runs; Rust never recomputes a fact that Lean owns.
+A Rust application can call a compiled Lean library. A native Lean executable can call Rust. The application that starts
+Lean owns its runtime. The binding owns object lifetimes, conversions, module loading and checked calls. Lean decides
+what a term means. Prover sessions, application permissions and worker supervision belong above the binding.
 
-The public API is what the tools built on lean-rs use. Add a public item only for a caller that uses it, and write no
-guide for other embedders. Items that only other lean-rs crates use stay `pub`, since Rust has nothing between
-`pub(crate)` and `pub`; their docs say what they do, not how an outside embedder would use them.
+Public API needs a concrete caller. The [standalone packages](../README.md#example) are callers and serve as the binding
+guide. The host has its own [authorization example](../crates/lean-rs-worker-child/README.md#host-example).
 
 | Requirement | Meaning | Checked by |
 | --- | --- | --- |
@@ -22,9 +24,8 @@ guide for other embedders. Items that only other lean-rs crates use stay `pub`, 
 | Lake-native | Lake decides what to build, where outputs live and whether they are current; outside a listed set of workflows, scripts, fixtures and tests, nothing reads Lake's files or builds their paths | the CI step "Ask Lake, never read its files", which gives each exception its reason |
 | Deliberate API | The public API changes only on purpose, and each crate packages and builds its docs without Lean | the public-API diff and `scripts/check_package_docsrs.py` |
 
-Not goals: platforms other than x86_64 Linux and Apple Silicon macOS; a general-purpose SDK; resetting Lean inside one
-process, since only process exit resets it; locks that order builds and checks across processes; ranking results. The
-supported Lean releases are in the [version matrix](../README.md#version-matrix).
+Only process exit resets Lean. Cross-process build scheduling and search ranking stay with applications. The
+[version matrix](../README.md#version-matrix) lists the supported platforms and Lean releases.
 
 ## Who owns what
 
@@ -33,21 +34,52 @@ supported Lean releases are in the [version matrix](../README.md#version-matrix)
 | `lean-rs-abi` | The supported window, the required symbols, `lean.h` layouts and static signature types | A build script, an `extern`, a link directive, a probe of an installed toolchain |
 | `lean-toolchain` | Finding a toolchain and its identity; asking Lake and reading its answers; artifact manifests, with each export's Lean type; link diagnostics; process groups; source packages | Lake's files or output layout; locks between processes, except one per source-package cache entry |
 | `lean-rs-sys` | Raw `lean_*` declarations, inline mirrors of `lean.h`, the header check and link directives | Safe wrappers; public layout fields |
-| `lean-rs` | Runtime and thread handles, object ownership, ABI conversion, typed handles for names, levels, expressions and declarations, loading and initializers, checked exports, callbacks, errors, the bridge to the host shims | Lean semantics; what a caller's exports mean |
+| `lean-rs` | Public imports for direct bindings and the 0.16 compatibility paths | A second runtime or native bridge |
+| `lean-rs-runtime` | Runtime and thread handles, ownership, ABI conversions, typed handles, loading, initializers, checked exports, native entry, callbacks and errors | Prover imports, shim contracts or worker permissions |
+| `lean-rs-host-native` | Declaration lookup, evidence, attested imports and sources, fixed native operations, import transaction and worker contracts | An independent runtime or deployment policy |
 | `lean-rs-host-contract` | Fixed shim signatures, receipt fingerprints, shim directory selection and limits | A Lean link or discovery |
 | `lean-rs-host` | Imports, sessions, elaboration, kernel checks, declaration and module queries, bounded `MetaM`, and the Lean shim packages behind them | `unsafe` code, which the crate forbids; scheduling; process policy |
 | `lean-rs-worker-protocol` | Framed parent and child messages, their owned types and the environment names both sides read | A Lean link |
 | `lean-rs-worker-parent` | Spawning children, deadlines, restarts, cleanup, worker sessions and parent-side diagnostics | A Lean link; how many workers a caller runs or when it retries |
 | `lean-rs-worker-child` | The Lean-linked child: its serial request loop, session pool, module cache and exit on parent death | Restart decisions, which the parent makes |
 
-The direct graph contains `lean-rs`, `lean-rs-sys`, `lean-toolchain` and `lean-rs-abi`. Only the raw bindings declare
-the Lean link. The optional `signatures` feature on `lean-rs-abi` provides the same manifest vocabulary to the toolchain
-and the host contract without a cycle. The host, protocol and child use the contract directly. The protocol and parent
-remain link-free.
+The five binding packages are `lean-rs`, `lean-rs-runtime`, `lean-rs-sys`, `lean-toolchain` and `lean-rs-abi`. Only
+`lean-rs-sys` declares the Lean link. The runtime and host contract use the same signature types from `lean-rs-abi`.
+Neither the parent nor the protocol links Lean.
 
-The default `host-compat` feature on `lean-toolchain` preserves the 0.16 imports for the shim table, request limits and
-output directory selector. The host explicitly requires callback support. Other build scripts can skip its discovery
-with `interop(false)`. Checked by `interop_selection_controls_both_build_and_probe`.
+The public crate and the native adapter depend on the same runtime. Making the native adapter depend on the public crate
+would create a cycle while old applications still import `lean_rs::host_bridge` and the tokens in `lean_rs::module`. The
+default `host-compat` feature on `lean-rs` re-exports the native types. The corresponding feature on `lean-toolchain`
+keeps the old table, limits and output selector. The host and worker child depend on `lean-rs-host-native` directly with
+compatibility disabled in their binding dependencies. All import paths share one transaction lock. There is one
+initialization cell and one callback registry.
+
+Keep the first release of this split on a new, incompatible 0.x minor across the runtime-linked packages, including
+`lean-rs-sys`. A binary mixing the earlier implementation and the new runtime could initialize Lean twice if both
+resolved the same raw binding. Their incompatible `links = "leanshared"` dependencies must prevent that combination. The
+checkout retains the current versions for matched-source tests.
+
+### Binding checks
+
+- **Packaging.** `scripts/check_package_docsrs.py` unpacks the five binding crates without a host package and checks the
+  locked Cargo graph for each example. It runs both native applications without loader overrides. A separate Lake
+  package imports `Labels` by path and gets its static library through the library's link objects. This checks a local
+  dependency. It does not test installation from a published revision. The docs.rs simulation unpacks the candidates
+  into separate binding and host workspaces. It checks resolved package paths and follows normal and build dependencies
+  of the parent, protocol and contract to rule out a Lean link. It also builds the detached worker and requires one copy
+  of the runtime and one owner of the native link.
+- **Rust calls Lean.** `CargoLeanCapability::interop(false)` skips callback discovery. The host requires that library
+  with `interop(true)`. Existing build scripts retain discovery. `interop_selection_controls_both_build_and_probe`
+  checks both choices. Generated methods borrow their capability and go through `exported`. The Cargo example checks
+  nested IO, signed boundaries, errors and a mismatch between two pointer-shaped results.
+- **Lean calls Rust.** The native example checks a compiled interface before building its Rust archive. A scoped runtime
+  borrow in `entry::io` lets the adapter consume one owned argument. The adapter converts errors and unwinding panics to
+  bounded Lean IO errors. `Main.lean` checks repeated calls, Unicode, embedded NULs and recovery. This path covers the
+  native executable only.
+- **Retention.** Both host and worker snapshot loads retain initializer inputs before calling native code. Run the
+  `partial_bundle` tests on the shared retained loader. Ordinary snapshots remain scoped.
+- **Authority.** `elaboration_and_kernel_adapter_match_status_shape` checks an approved elaboration and an unapproved
+  import. `worker_without_authority_refuses_elaboration_session` checks refusal without application policy.
 
 Put new code in the lowest crate that owns its inputs. When one Lake command answers the question, ask Lake. A crate
 never names a caller.
@@ -110,6 +142,14 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   place, and leave scalar pointers alone. Checked by `single_threaded_inc_dec_round_trips`,
   `multi_threaded_inc_decrements_negated_count`, `inc_ref_n_adds_in_place` and `scalar_pointers_are_left_untouched` in
   `lean-rs-sys/src/refcount.rs`.
+- **Shared and persistent objects.** The header uses an atomic count with checked size and alignment. A relaxed
+  four-byte read suffices for read-only literals on both supported targets. String readers address immutable fields
+  directly. `persistent_literal_needs_only_read_access`, `increment_respects_sticky_boundary_and_single_thread_overflow`
+  and `huge_increment_uses_runtime_without_narrowing` check the 4.37 rules. The native example checks that a dynamic
+  string regains exclusive ownership after success, error and panic.
+- **Panic cleanup.** `catch_callback_panic_contains_panicking_payload_drop` checks that a second unwind during payload
+  destruction stays inside Rust. In that exceptional case the second payload is leaked to avoid recursive destructor
+  failures.
 - **Scalar arrays.** The element size ignores the array linearity marker. Checked by
   `sarray_elem_size_ignores_linearity_marker` in `lean-rs-sys/src/ctor.rs`.
 - **Unsafe says why.** Each `unsafe fn` in `lean-rs-sys` has a `# Safety` section, each `unsafe` block has a
@@ -121,15 +161,19 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 ### Runtime, objects and threads
 
-- **One start.** `LeanRuntime::init` starts Lean once per process and returns the same anchor on later calls. Checked by
-  `init_is_idempotent_across_repeated_calls` in `lean-rs/src/runtime/tests.rs`.
+- **Memory limit.** The child selects its limit before startup. Only the initializer writes Lean’s non-atomic
+  process-wide limit, before starting any tasks. Ordinary initialization reuses the result. A conflicting request fails.
+  Checked by `running_runtime_refuses_a_new_memory_limit` in `lean-rs-runtime/src/runtime/tests.rs`.
+
+- **One start.** For Rust-owned execution, `LeanRuntime::init` starts Lean once per process and returns the same anchor
+  on later calls. Checked by `init_is_idempotent_across_repeated_calls` in `lean-rs-runtime/src/runtime/tests.rs`.
 - **Attached threads.** A thread attaches with `LeanThreadGuard` before it touches Lean and detaches when the guard
   drops; nested guards balance. Checked by `worker_thread_can_attach_and_finalize` and
-  `nested_attach_guards_balance_depth` in `lean-rs/src/runtime/tests.rs`.
+  `nested_attach_guards_balance_depth` in `lean-rs-runtime/src/runtime/tests.rs`.
 - **Owned and borrowed.** `Obj` owns one reference: `Clone` adds one and `Drop` releases it. `ObjRef` borrows without
   touching the count, and a panic inside a clone scope leaks nothing. Checked by `clone_increments_heap_refcount`,
   `borrow_does_not_adjust_refcount` and `panic_inside_clone_scope_does_not_leak_refcount` in
-  `lean-rs/src/runtime/obj.rs`.
+  `lean-rs-runtime/src/runtime/obj.rs`.
 - **Compile-time rules.** No public Lean-derived handle is `Send` or `Sync`; no handle outlives its runtime and no
   session outlives its capabilities; raw decoding, binding or calling an export without a recorded Lean type, loading
   native code from anything but a build-script manifest, and trust each need `unsafe`; the C representation trait is
@@ -144,18 +188,18 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 ### ABI conversion
 
 - **Round trips.** Each first-order type, nested containers included, converts to Lean and back unchanged, with its
-  owned references. Checked by the round-trip tests in `lean-rs/src/abi/tests.rs`, and
+  owned references. Checked by the round-trip tests in `lean-rs-runtime/src/abi/tests.rs`, and
   `nested_native_containers_preserve_values_and_owned_references` and
   `boxed_float_decoding_preserves_initialized_bit_patterns` in `lean-rs/tests/abi_native_roundtrips.rs`.
 - **Wrong shapes are errors.** A constructor of the wrong shape, or one without scalar storage, is an error and never a
   panic, and taking fields keeps their ownership. Checked by `malformed_object_shape_errors_without_panicking` and
-  `take_ctor_objects_preserves_field_ownership` in `lean-rs/src/abi/structure.rs`, and
+  `take_ctor_objects_preserves_field_ownership` in `lean-rs-runtime/src/abi/structure.rs`, and
   `scalar_decoders_reject_a_valid_constructor_without_scalar_storage` in `lean-rs/tests/abi_native_roundtrips.rs`.
 - **Scalar C slots.** An unboxed scalar crosses in the C type that Lean's C code declares for it. Signed integers use
   the unsigned type of the same width, so C widens a narrow one as compiled Lean code expects. Checked by
   `signed_scalar_arguments_cross_in_the_unsigned_slot` and `signed_scalar_results_keep_their_sign` in
-  `lean-rs/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` and
-  `typed_export_lookup_boxes_negative_int8_and_int16` in `lean-rs/src/module/tests.rs`.
+  `lean-rs-runtime/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` and
+  `typed_export_lookup_boxes_negative_int8_and_int16` in `lean-rs-runtime/src/module/tests.rs`.
 - **Fuzzed decoding.** The `abi_decode` fuzz target decodes arbitrary bytes under AddressSanitizer without a finding.
   Checked by the "ABI fuzz smoke" step in `.github/workflows/release.yml`, on Linux.
 
@@ -167,37 +211,37 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   export, whose type does not state all its rules, so only an unchecked binding reaches one. Checked by
   `typed_export_lookup_calls_a_matching_export_without_unsafe`, `typed_export_lookup_refuses_a_mismatched_lean_type`,
   `typed_export_lookup_requires_a_recorded_lean_type` and `typed_export_lookup_refuses_a_kind_the_type_does_not_imply`
-  in `lean-rs/src/module/tests.rs`, `signatures_match_the_reader_spelling` in `lean-rs/src/module/exported.rs`,
-  `checked_export_refuses_an_unsafe_lean_export` in `lean-rs/tests/callback_registry.rs`,
-  `a_build_writes_the_manifest_for_the_library_lake_names` in `lean-toolchain/src/build_helpers.rs`, and
-  `the_reader_skips_unsafe_exports` in `lean-toolchain/src/export_types.rs`.
+  in `lean-rs-runtime/src/module/tests.rs`, `signatures_match_the_reader_spelling` in
+  `lean-rs-runtime/src/module/exported.rs`, `checked_export_refuses_an_unsafe_lean_export` in
+  `lean-rs/tests/callback_registry.rs`, `a_build_writes_the_manifest_for_the_library_lake_names` in
+  `lean-toolchain/src/build_helpers.rs`, and `the_reader_skips_unsafe_exports` in `lean-toolchain/src/export_types.rs`.
 - **Build manifests.** `LeanCapability::from_build_manifest` loads a manifest only when it records this process's Lean
   header digest and the SHA-256 the build saw for every dylib it names, and keeps those libraries loaded for the
-  process. Checked by the `build_manifest_check_*` tests in `lean-rs/src/module/tests.rs` and
+  process. Checked by the `build_manifest_check_*` tests in `lean-rs-runtime/src/module/tests.rs` and
   `every_dylib_needs_a_recorded_digest_that_still_matches` in `lean-toolchain/src/manifest_validation.rs`.
 - **C-slot exports.** The crate's own host and worker bindings bind an export only when the manifest's C-slot signature
   matches the requested argument and return shapes and the library holds the symbol. Checked by
   `checked_export_lookup_succeeds_with_matching_manifest_signature`,
   `checked_export_lookup_rejects_wrong_argument_shape`, `checked_export_lookup_rejects_wrong_return_shape`,
   `checked_export_lookup_reports_missing_signature_metadata` and
-  `checked_export_lookup_reports_manifest_symbol_missing_from_dylib` in `lean-rs/src/module/tests.rs`.
+  `checked_export_lookup_reports_manifest_symbol_missing_from_dylib` in `lean-rs-runtime/src/module/tests.rs`.
 - **Refused before Lean runs.** A missing, malformed or stale manifest, an unsupported schema or toolchain, and a
   missing library, dependency, symbol or initializer each fail with their own stable code before any native code runs.
-  Checked by the `*_reports_stable_code` tests in `lean-rs/src/module/preflight.rs`.
+  Checked by the `*_reports_stable_code` tests in `lean-rs-runtime/src/module/preflight.rs`.
 - **Worker contracts.** A worker contract cannot change its attested protocol, an invalid contract never reaches the
   native initializer, and the contract table refuses empty or ambiguous symbols. Checked by
   `worker_contract_symbols_cannot_change_their_attested_protocol`,
   `invalid_worker_contracts_never_enter_the_native_initializer` and
-  `worker_contract_table_rejects_ambiguous_or_empty_symbols` in `lean-rs/src/module/trusted.rs`.
+  `worker_contract_table_rejects_ambiguous_or_empty_symbols` in `lean-rs-host-native/src/module/trusted.rs`.
 - **Initializers.** A failed initializer stays failed for every later handle, and a library's finalizer survives a
   failed initializer, a failed dependency lookup and the drop of a worker bundle. Checked by
-  `failed_initializer_stays_failed_across_handles` in `lean-rs/src/module/tests/initializer_failure.rs`, and
+  `failed_initializer_stays_failed_across_handles` in `lean-rs-runtime/src/module/tests/initializer_failure.rs`, and
   `finalizer_survives_primary_initializer_failure`, `finalizer_survives_later_dependency_lookup_failure` and
-  `finalizer_survives_successful_worker_bundle_drop` in `lean-rs/src/module/tests/partial_bundle.rs`.
-- **Images stay mapped.** Reopening a pinned image adds no wrapper; a value that escapes a rejected worker keeps its
+  `finalizer_survives_successful_worker_bundle_drop` in `lean-rs-runtime/src/module/tests/partial_bundle.rs`.
+- **Images stay mapped.** Reopening a pinned image adds no wrapper; a value outliving a pinned capability keeps its
   image; a capability bundle keeps its transitive dependency after its opener returns. Checked by
-  `reopening_pinned_image_does_not_retain_additional_wrappers` and
-  `rejected_loaded_worker_keeps_image_for_escaping_value` in `lean-rs/src/module/library.rs`, and
+  `reopening_pinned_image_does_not_retain_additional_wrappers` and `pinned_capability_keeps_image_for_escaping_value` in
+  `lean-rs-runtime/src/module/library.rs`, and
   `public_capability_bundle_keeps_transitive_dependency_after_opener_returns` in
   `lean-rs-worker-child/tests/loader_regressions.rs`.
 - **No loader variables.** The template's binary and its worker run with every dynamic-loader variable removed, and with
@@ -221,8 +265,8 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `LeanProgressScope` that `LeanProgressCallback::scope` lends, and the scope ends the registration however its body
   exits, so `mem::forget` cannot leave Lean a `Handle` to a closure whose borrows have ended. Checked by
   `dropping_a_scoped_callback_waits_for_running_calls`, `a_progress_scope_ends_its_registration_on_every_exit` and
-  `stale_registration_ids_are_rejected_before_dispatch` in `lean-rs/src/callback.rs`, and by the compile-fail tests
-  `progress_registration_is_not_a_lean_type` and `progress_scope_cannot_leave_its_body` in
+  `stale_registration_ids_are_rejected_before_dispatch` in `lean-rs-runtime/src/callback.rs`, and by the compile-fail
+  tests `progress_registration_is_not_a_lean_type` and `progress_scope_cannot_leave_its_body` in
   `lean-rs/tests/compile_fail/`.
 - **Raw callback calls are unsafe.** Lean code that passed the kernel check and uses no `unsafe`, `sorry`, added axiom,
   `@[implemented_by]` or `@[extern]` reaches a Rust trampoline only through a `Handle`, and it cannot build one or
@@ -239,7 +283,7 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `progress_sink_panic_is_contained_by_callback_trampoline` in `lean-rs-host/tests/progress.rs`.
 - **Checked dispatch.** A stale registration id or a wrong payload tag is refused before the payload is read. Checked by
   `stale_registration_ids_are_rejected_before_dispatch`, `mismatched_tags_are_rejected_before_payload_access` and
-  `status_bytes_round_trip` in `lean-rs/src/callback.rs`, and `wrong_payload_returns_status_without_panic` in
+  `status_bytes_round_trip` in `lean-rs-runtime/src/callback.rs`, and `wrong_payload_returns_status_without_panic` in
   `lean-rs/tests/string_callback_abi.rs`.
 - **One shim payload.** The host crate's interop shims are a byte-for-byte copy of the canonical package. Checked by
   `host_interop_shims_payload_is_a_verbatim_copy_of_the_canonical_package_payload` in
@@ -252,10 +296,10 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 ### Errors
 
 - **Stable codes.** Each diagnostic code has its own stable id. Checked by `diagnostic_code_as_str_is_stable` in
-  `lean-rs/src/error/tests.rs` and `all_codes_have_distinct_stable_ids` in `lean-rs-host/tests/diagnostics.rs`.
+  `lean-rs-runtime/src/error/tests.rs` and `all_codes_have_distinct_stable_ids` in `lean-rs-host/tests/diagnostics.rs`.
 - **Bounded messages.** Host messages, Lean exception text and panic payloads stop at `LEAN_ERROR_MESSAGE_LIMIT`, 4 KiB.
   Checked by `host_constructor_bounds_oversize_message`, `lean_exception_constructor_bounds_oversize_message` and
-  `catch_callback_panic_bounds_oversize_panic_payload` in `lean-rs/src/error/tests.rs`.
+  `catch_callback_panic_bounds_oversize_panic_payload` in `lean-rs-runtime/src/error/tests.rs`.
 
 ### Lake
 
@@ -302,11 +346,17 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 ### Host services
 
+- **Declaration lookup.** A successful import attaches both the capability and import identities to the opaque
+  environment. `HostShimBindings::query_declaration_in` checks both before calling the fixed export. The original
+  `query_declaration` checks the image identity. The result is an optional opaque declaration. The session maps a
+  missing value to its existing error. Checked by `declaration_lookup_requires_the_environment_import_scope` and
+  `session_query_missing_declaration_is_host_error` in `lean-rs-host/tests/host_services.rs`.
+
 - **Import lock.** One import runs at a time in a process. A nested import fails at once, a panic releases the lock, and
   a wait that times out after 30 s neither enters Lean nor poisons the next call. Checked by
   `import_lock_reentry_fails_without_waiting`, `import_lock_panic_releases_guard`,
   `import_lock_concurrent_call_waits_then_succeeds` and `import_lock_timeout_does_not_enter_or_poison_next_call` in
-  `lean-rs/src/host_bridge/import_transaction.rs`.
+  `lean-rs-host-native/src/host_bridge/import_transaction.rs`.
 - **No session imports under plain `cargo test`.** A libtest binary that `cargo test` runs cannot import a host session
   unless `LEAN_RS_ALLOW_CARGO_TEST_HOST_IMPORTS=1` is set; nextest and binaries that are not tests pass. Checked by
   `cargo_test_import_guard_blocks_same_process_libtest_harnesses` and
@@ -347,7 +397,7 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 - **Field budgets.** Query text fields clamp at 1 MiB a field and 1 MiB a batch; the defaults are 8 KiB and 64 KiB.
   Checked by `module_query_output_budget_normalization_clamps_struct_literals` in
-  `lean-rs/src/host_bridge/module_requests.rs`.
+  `lean-rs-host-native/src/host_bridge/module_requests.rs`.
 - **Each selector returns what it names.** A batch returns proof context in one dispatch; a goal selector returns the
   goals at one tactic, a type selector one term's type, and references only name locations; diagnostics come without the
   info tree; missing imports and header parse errors come back with the result. Checked by the

@@ -1,6 +1,7 @@
 //! Shared assertions for the strict and admitted direct-host transitive import.
-use lean_rs::{LeanError, module::TrustedHostImports};
+use lean_rs::LeanError;
 use lean_rs_host::{LeanCapabilities, LeanDeclarationFilter};
+use lean_rs_host_native::module::TrustedHostImports;
 
 pub(super) fn check<'c>(
     caps: &'c LeanCapabilities<'static, '_>,

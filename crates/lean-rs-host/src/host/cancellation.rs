@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use lean_rs::LeanResult;
+use lean_rs_host_native::support::host_cancelled;
 
 /// Shared cooperative cancellation token for `LeanSession` calls.
 ///
@@ -68,7 +69,7 @@ impl LeanCancellationToken {
 
 pub(crate) fn check_cancellation(token: Option<&LeanCancellationToken>) -> LeanResult<()> {
     if token.is_some_and(LeanCancellationToken::is_cancelled) {
-        return Err(lean_rs::__host_internals::host_cancelled());
+        return Err(host_cancelled());
     }
     Ok(())
 }

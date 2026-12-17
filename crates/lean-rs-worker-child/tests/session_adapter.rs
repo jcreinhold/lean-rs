@@ -292,16 +292,46 @@ fn shims_only_session_opens_without_user_dylib() {
     stop_selected_worker(worker, tracker);
 }
 
+fn assert_session_refused(
+    worker: &mut LeanWorker,
+    config: &LeanWorkerSessionConfig,
+    expected_code: &str,
+    reason: &str,
+) {
+    let imports = worker.stats().imports;
+    match worker.open_session(config, None, None) {
+        Err(LeanWorkerError::Worker { code, message }) => {
+            assert_eq!(code, expected_code, "{message}");
+            assert!(message.contains(reason), "unexpected refusal: {message}");
+        }
+        Err(other) => panic!("expected a worker refusal, got {other:?}"),
+        Ok(_) => panic!("worker opened an unauthorized session"),
+    }
+    assert_eq!(worker.stats().imports, imports);
+}
+
+#[test]
+fn worker_without_authority_refuses_elaboration_session() {
+    let mut worker = LeanWorker::spawn(&worker_config()).expect("worker starts without a policy");
+    assert_session_refused(
+        &mut worker,
+        &elaboration_session_config(),
+        "lean_rs.module_init",
+        "native request requires an application-installed worker authority",
+    );
+    assert!(worker.shutdown().expect("worker terminates").exit.success);
+}
+
 #[test]
 fn elaboration_and_kernel_adapter_match_status_shape() {
     let opts = LeanWorkerElabOptions::new();
     let (mut worker, tracker) = declaration_worker();
-    let mut session = worker
-        .open_session(&elaboration_session_config(), None, None)
-        .expect("worker session opens");
+    let config = elaboration_session_config();
+    let mut session = worker.open_session(&config, None, None).expect("worker session opens");
     let ok = session
         .elaborate("(1 + 1 : Nat)", &opts, None, None)
         .expect("worker elaboration dispatch succeeds");
+    assert!(ok.success, "approved term failed: {:?}", ok.diagnostics);
     let bad = session
         .elaborate("1 +", &opts, None, None)
         .expect("worker failed elaboration returns diagnostics");
@@ -309,7 +339,6 @@ fn elaboration_and_kernel_adapter_match_status_shape() {
         .kernel_check("theorem lean_rs_worker_checked : 1 + 1 = 2 := rfl", &opts, None, None)
         .expect("worker kernel check dispatch succeeds");
 
-    assert!(ok.success);
     assert!(!bad.success);
     assert!(!bad.diagnostics.is_empty(), "failed elaboration carries diagnostics");
     assert_eq!(checked.status, LeanWorkerKernelStatus::Checked);
@@ -333,6 +362,14 @@ fn elaboration_and_kernel_adapter_match_status_shape() {
         rejected.summary.is_none(),
         "Rejected kernel result must not carry a summary, got {:?}",
         rejected.summary
+    );
+
+    // Change only the import. Handles is built, but this policy admits only the elaboration module.
+    assert_session_refused(
+        &mut worker,
+        &config.with_imports(["LeanRsFixture.Handles"]),
+        "lean_rs.internal",
+        "wrong module or import profile",
     );
 
     let selected = tracker.is_some();

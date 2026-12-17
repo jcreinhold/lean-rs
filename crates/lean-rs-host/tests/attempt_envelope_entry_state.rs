@@ -112,7 +112,7 @@ fn proof_state_at(source: &str, position: ProofPositionSelector) -> ProofStateIn
         locals_raw: false,
     }];
     let (env, imports) = session.source_context();
-    let batch = lean_rs::host_bridge::HostModuleBatch {
+    let batch = lean_rs_host_native::host_bridge::HostModuleBatch {
         source: SOURCE.into(),
         selectors,
         budgets: ModuleQueryOutputBudgets::default(),

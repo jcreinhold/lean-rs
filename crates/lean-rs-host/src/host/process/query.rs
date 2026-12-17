@@ -9,7 +9,7 @@ use lean_rs::Obj;
 use lean_rs::abi::nat;
 use lean_rs::abi::structure::{take_ctor_objects, view};
 use lean_rs::abi::traits::{TryFromLean, conversion_error};
-pub use lean_rs::host_bridge::module_requests::{
+pub use lean_rs_host_native::host_bridge::module_requests::{
     DeclarationVerificationBatchItem, DeclarationVerificationBatchRequest, DeclarationVerificationRequest,
     DeclarationVerificationTarget, ModuleQuery, ModuleQueryOutputBudgets, ModuleQuerySelector, ModuleSourceSpan,
     ProofAttemptRequest, ProofCandidate, ProofEditTarget, ProofPositionSelector, SorryPolicy,

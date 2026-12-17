@@ -147,12 +147,8 @@ dependencies = [
 name = "lean-rs"
 version = "0.16.0"
 dependencies = [
- "lean-rs-sys",
- "lean-toolchain",
- "libloading",
- "object",
- "serde_json",
- "tracing",
+ "lean-rs-host-native",
+ "lean-rs-runtime",
 ]
 
 [[package]]
@@ -182,6 +178,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "lean-rs-host-native"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-host-contract",
+ "lean-rs-runtime",
+ "lean-toolchain",
+ "serde_json",
+]
+
+[[package]]
+name = "lean-rs-runtime"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-sys",
+ "lean-toolchain",
+ "libloading",
+ "object",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "lean-rs-sys"
 version = "0.16.0"
 dependencies = [
@@ -195,7 +213,6 @@ name = "lean-toolchain"
 version = "0.16.0"
 dependencies = [
  "lean-rs-abi",
- "lean-rs-host-contract",
  "libc",
  "rustix",
  "serde",

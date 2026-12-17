@@ -18,7 +18,7 @@ help: the trait `traits::c_repr_sealed::Sealed` is not implemented for `ForgedRe
             u8
             usize
 note: required by a bound in `LeanCReprAbi`
- --> src/abi/traits.rs
+ --> $WORKSPACE/crates/lean-rs-runtime/src/abi/traits.rs
   |
   | pub trait LeanCReprAbi: Copy + 'static + c_repr_sealed::Sealed {
   |                                          ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `LeanCReprAbi`

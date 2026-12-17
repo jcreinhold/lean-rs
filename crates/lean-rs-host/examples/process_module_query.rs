@@ -3,9 +3,9 @@
 #![allow(clippy::print_stdout)]
 
 use lean_rs::LeanResult;
-use lean_rs::host_bridge::{HostModuleQuery, TrustedModuleSource};
 use lean_rs_host::LeanSession;
 use lean_rs_host::host::process::{ModuleQuery, ModuleQueryOutcome, ModuleQueryResult};
+use lean_rs_host_native::host_bridge::{HostModuleQuery, TrustedModuleSource};
 
 /// # Errors
 /// Returns the session dispatch error if the admitted query fails.

@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 
 use lean_rs::LeanRuntime;
 use lean_rs::error::LeanResult;
-use lean_rs::module::{LeanLibrary, LeanModuleInitializer, LoadedHostArtifacts};
+use lean_rs::module::{LeanLibrary, LeanModuleInitializer};
+use lean_rs_host_native::module::LoadedHostArtifacts;
 
 use crate::host::capabilities::{LeanCapabilities, LeanPreparedHostArtifacts, prepare_host_artifacts};
 use crate::host::lake::LakeProject;

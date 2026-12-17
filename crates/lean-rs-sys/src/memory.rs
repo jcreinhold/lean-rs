@@ -9,9 +9,7 @@ unsafe extern "C" {
     ///
     /// # Safety
     ///
-    /// This changes process-global Lean runtime state. Callers must ensure
-    /// they are configuring an isolated worker/profiling process or otherwise
-    /// understand that every later Lean runtime check in the process observes
-    /// the new limit.
+    /// No other thread may check or set Lean's memory limit during this call.
+    /// Lean 4.37 uses a non-atomic global. Set it once before runtime startup.
     pub fn lean_internal_set_max_memory(max: usize) -> crate::lean_obj_res;
 }

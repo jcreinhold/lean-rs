@@ -366,13 +366,13 @@ version = "0.16.0"
 dependencies = [
  "criterion",
  "dhat",
+ "lean-rs-host-native",
+ "lean-rs-runtime",
  "lean-rs-sys",
  "lean-toolchain",
  "libloading",
- "object 0.36.7",
  "serde_json",
  "sha2",
- "tracing",
  "trybuild",
 ]
 
@@ -390,6 +390,7 @@ dependencies = [
  "criterion",
  "lean-rs",
  "lean-rs-host-contract",
+ "lean-rs-host-native",
  "lean-toolchain",
  "serde",
  "serde_json",
@@ -409,12 +410,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "lean-rs-host-native"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-host-contract",
+ "lean-rs-runtime",
+ "lean-toolchain",
+ "serde_json",
+]
+
+[[package]]
 name = "lean-rs-profiling"
 version = "0.16.0"
 dependencies = [
  "lean-toolchain",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lean-rs-runtime"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-sys",
+ "lean-toolchain",
+ "libloading",
+ "object 0.36.7",
+ "serde_json",
+ "sha2",
+ "tracing",
 ]
 
 [[package]]
@@ -434,6 +458,7 @@ dependencies = [
  "lean-rs",
  "lean-rs-host",
  "lean-rs-host-contract",
+ "lean-rs-host-native",
  "lean-rs-worker-parent",
  "lean-rs-worker-protocol",
  "lean-toolchain",

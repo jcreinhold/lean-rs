@@ -6,11 +6,6 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use lean_rs::error::host_internal;
-use lean_rs::module::{
-    TrustedHostImports, TrustedWorkerCapability, WorkerBinaryBinding, WorkerBindingFailure, WorkerStringBinding,
-    WorkerUnitBinding,
-};
 use lean_rs::{LeanError, LeanResult, LeanRuntime};
 use lean_rs_host::host::LeanPreparedHostArtifacts;
 use lean_rs_host::host::process::{
@@ -35,6 +30,12 @@ use lean_rs_host::{
     LeanElabOptions, LeanHost, LeanImportStats, LeanKernelOutcome, LeanSession, LeanSessionImportProfile, LeanSeverity,
     LeanSourceRange,
 };
+use lean_rs_host_native::host_bridge::{HostCachedModuleBatch, HostModuleBatch, HostModuleQuery};
+use lean_rs_host_native::module::{
+    AuthorizedWorkerSnapshot, TrustedHostCapability, TrustedHostImports, TrustedWorkerCapability, WorkerBinaryBinding,
+    WorkerBindingFailure, WorkerStringBinding, WorkerUnitBinding,
+};
+use lean_rs_host_native::support::host_internal;
 use sha2::{Digest, Sha256};
 
 use lean_rs_worker_protocol::protocol::{
@@ -330,8 +331,10 @@ fn serve_stdio() -> Result<(), Box<dyn std::error::Error>> {
     let mut prepared = crate::host_artifacts::from_launch(
         std::env::var_os(lean_rs_worker_protocol::PREPARED_HOST_ARTIFACTS_ENV).as_deref(),
     )?;
-    let runtime = LeanRuntime::init()?;
-    configure_lean_runtime_memory_limit_from_env();
+    let runtime = match lean_runtime_memory_limit_from_env() {
+        Some(limit) => LeanRuntime::init_with_memory_limit(limit)?,
+        None => LeanRuntime::init()?,
+    };
     let stdin = std::io::stdin();
     let mut reader = stdin.lock();
     let writer = ProtocolWriter::new();
@@ -898,7 +901,7 @@ impl HostAnchor {
 
 struct HostSessionState {
     observed_roots: Option<&'static [String]>,
-    capability: &'static lean_rs::module::TrustedHostCapability<'static>,
+    capability: &'static TrustedHostCapability<'static>,
     /// Which open produced this session. Compared for equality to decide
     /// reuse, and folded into the module-query cache key so an answer is never
     /// served to a different environment.
@@ -1275,7 +1278,7 @@ fn load_worker_snapshot(
     runtime: &'static LeanRuntime,
     path: &Path,
     bytes: &[u8],
-    authorize: impl FnOnce(&Path, &[u8]) -> LeanResult<lean_rs::module::AuthorizedWorkerSnapshot<'static>>,
+    authorize: impl FnOnce(&Path, &[u8]) -> LeanResult<AuthorizedWorkerSnapshot<'static>>,
 ) -> LeanResult<TrustedWorkerCapability<'static>> {
     authorize(path, bytes)?.load_for(runtime, path, bytes)
 }
@@ -1919,7 +1922,7 @@ impl HostSessionState {
         let request = self.grant_source(|authority, context| {
             authority.query(
                 context,
-                lean_rs::host_bridge::HostModuleQuery {
+                HostModuleQuery {
                     source: source.into(),
                     query,
                 },
@@ -1963,7 +1966,7 @@ impl HostSessionState {
             .collect::<LeanResult<Vec<_>>>()?;
         let budgets = module_query_budgets_host(budgets);
         self.clear_module_snapshot_cache_for_rss_guard()?;
-        let batch = lean_rs::host_bridge::HostModuleBatch {
+        let batch = HostModuleBatch {
             source: source.into(),
             selectors,
             budgets,
@@ -1975,7 +1978,7 @@ impl HostSessionState {
         let cached = self.grant_source(|authority, context| {
             authority.cached(
                 context,
-                lean_rs::host_bridge::HostCachedModuleBatch {
+                HostCachedModuleBatch {
                     batch: batch.clone(),
                     policy,
                 },
@@ -2515,14 +2518,11 @@ fn module_cache_env_u64(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-fn configure_lean_runtime_memory_limit_from_env() {
+fn lean_runtime_memory_limit_from_env() -> Option<std::num::NonZeroUsize> {
     let limit_kib = module_cache_env_u64("LEAN_RS_LEAN_MAX_MEMORY_KIB", 0);
-    if limit_kib == 0 {
-        return;
-    }
     let limit_bytes = limit_kib.saturating_mul(1024);
     let limit_bytes = usize::try_from(limit_bytes).unwrap_or(usize::MAX);
-    lean_rs::__host_internals::set_runtime_memory_limit_bytes_for_guardrail(limit_bytes);
+    std::num::NonZeroUsize::new(limit_bytes)
 }
 
 fn approx_json_bytes<T: serde::Serialize>(value: &T) -> u64 {
@@ -3385,9 +3385,7 @@ mod tests {
                 if observed == exact {
                     Ok(())
                 } else {
-                    Err(super::WorkerCallError::Host(lean_rs::error::host_internal(
-                        "payload refused",
-                    )))
+                    Err(super::WorkerCallError::Host(super::host_internal("payload refused")))
                 }
             })
             .inspect(|_| entered = true);
@@ -3413,7 +3411,7 @@ mod tests {
                     if roots == Some(*context) {
                         Ok(())
                     } else {
-                        Err(lean_rs::error::host_internal("unapproved import order"))
+                        Err(super::host_internal("unapproved import order"))
                     }
                 },
                 |context| {
@@ -3464,9 +3462,7 @@ mod tests {
             )]
             // SAFETY: other names only our freshly compiled Snapshot module, with no dependencies or exports.
             // The production bootstrap must refuse its distinct bytes before loading it.
-            Ok(unsafe {
-                lean_rs::module::AuthorizedWorkerSnapshot::attest(runtime, path.to_owned(), other, vec![], owner)
-            })
+            Ok(unsafe { super::AuthorizedWorkerSnapshot::attest(runtime, path.to_owned(), other, vec![], owner) })
         });
         assert!(matches!(result, Err(error) if error.to_string().contains("different manifest snapshot")));
         Ok(())

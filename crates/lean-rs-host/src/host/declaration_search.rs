@@ -8,7 +8,7 @@ use lean_rs::Obj;
 use lean_rs::abi::nat;
 use lean_rs::abi::structure::{take_ctor_objects, view};
 use lean_rs::abi::traits::{TryFromLean, conversion_error};
-pub use lean_rs::host_bridge::declaration_requests::{
+pub use lean_rs_host_native::host_bridge::declaration_requests::{
     DeclarationInspectionBudgets, DeclarationInspectionFields, DeclarationInspectionRequest, DeclarationNameMatch,
     DeclarationSearchRequest,
 };

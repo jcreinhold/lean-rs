@@ -1,15 +1,17 @@
 //! Application-owned native trust ingress for a dedicated worker process.
-use lean_rs::host_bridge::{
+use lean_rs::module::LeanLibrary;
+use lean_rs::{LeanResult, LeanRuntime};
+use lean_rs_host::host::LeanPreparedHostArtifacts;
+use lean_rs_host_native::host_bridge::{
     HostCachedModuleBatch, HostEnvironment, HostModuleBatch, HostModuleQuery, HostSourceOptions,
     TrustedHostKernelRequest, TrustedHostTerm, TrustedModuleSource,
     module_requests::{DeclarationVerificationBatchRequest, DeclarationVerificationRequest, ProofAttemptRequest},
 };
-use lean_rs::module::{
-    AuthorizedWorkerSnapshot, HostImportOptions, LeanLibrary, LoadedHostArtifacts, TrustedHostCapability,
-    TrustedHostImports, TrustedWorkerCapability,
+use lean_rs_host_native::module::{
+    AuthorizedWorkerSnapshot, HostImportOptions, LoadedHostArtifacts, TrustedHostCapability, TrustedHostImports,
+    TrustedWorkerCapability,
 };
-use lean_rs::{LeanResult, LeanRuntime};
-use lean_rs_host::host::LeanPreparedHostArtifacts;
+use lean_rs_host_native::support::{host_internal, host_module_init};
 use lean_rs_worker_protocol::worker_exports::WorkerExportOperation;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -63,7 +65,7 @@ impl WorkerManifestRead {
         requested: &Path,
         use_bytes: impl FnOnce(&Path, &[u8]) -> LeanResult<T>,
     ) -> LeanResult<T> {
-        let denied = || lean_rs::error::host_internal("manifest outside the approved path or custody root");
+        let denied = || host_internal("manifest outside the approved path or custody root");
         // Reject path substitution before performing any filesystem operation on the request.
         if self.manifest != requested || !self.root.is_absolute() || !self.manifest.starts_with(&self.root) {
             return Err(denied());
@@ -73,8 +75,7 @@ impl WorkerManifestRead {
         {
             return Err(denied());
         }
-        let bytes = crate::host_artifacts::read_bounded(&self.manifest)
-            .map_err(|e| lean_rs::error::host_internal(e.to_string()))?;
+        let bytes = crate::host_artifacts::read_bounded(&self.manifest).map_err(|e| host_internal(e.to_string()))?;
         use_bytes(&self.manifest, &bytes)
     }
 }
@@ -271,12 +272,13 @@ pub fn run_worker_child_with_authority(
 ) -> LeanResult<std::process::ExitCode> {
     AUTHORITY
         .set(Box::new(authority))
-        .map_err(|_| lean_rs::__host_internals::host_module_init("worker authority already installed"))?;
+        .map_err(|_| host_module_init("worker authority already installed"))?;
     Ok(crate::run_worker_child_stdio())
 }
 
 pub(crate) fn worker_authority() -> LeanResult<&'static dyn WorkerAuthority> {
-    AUTHORITY.get().map(Box::as_ref).ok_or_else(|| {
-        lean_rs::__host_internals::host_module_init("native request requires an application-installed worker authority")
-    })
+    AUTHORITY
+        .get()
+        .map(Box::as_ref)
+        .ok_or_else(|| host_module_init("native request requires an application-installed worker authority"))
 }

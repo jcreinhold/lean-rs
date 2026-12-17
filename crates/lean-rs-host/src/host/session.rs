@@ -148,8 +148,9 @@ use crate::host::elaboration::LeanElabOptions;
 use crate::host::evidence::{EvidenceStatus, LeanEvidence, LeanKernelOutcome, ProofSummary};
 use crate::host::meta::{LeanMetaOptions, LeanMetaResponse, LeanMetaService};
 use crate::host::process::{
-    DeclarationVerificationBatchOutcome, DeclarationVerificationOutcome, ModuleQueryBatchCachedOutcome,
-    ModuleQueryBatchOutcome, ModuleQueryOutcome, ModuleSnapshotCacheClearResult, ProofAttemptOutcome,
+    DeclarationVerificationBatchOutcome, DeclarationVerificationBatchRequest, DeclarationVerificationOutcome,
+    DeclarationVerificationRequest, ModuleQueryBatchCachedOutcome, ModuleQueryBatchOutcome, ModuleQueryOutcome,
+    ModuleSnapshotCacheClearResult, ProofAttemptOutcome, ProofAttemptRequest,
 };
 use crate::host::progress::{LeanProgressSink, ProgressBridge, report_progress};
 use lean_rs::Obj;
@@ -158,9 +159,13 @@ use lean_rs::abi::traits::{TryFromLean, conversion_error};
 #[cfg(doc)]
 use lean_rs::error::HostStage;
 use lean_rs::error::LeanResult;
-use lean_rs::host_bridge::{HostEnvironment, HostShimBindings, with_host_import_transaction};
-use lean_rs::module::{HostImportOptions, TrustedHostImports};
 use lean_rs::{LeanDeclaration, LeanExpr, LeanName};
+use lean_rs_host_native::host_bridge::{
+    HostCachedModuleBatch, HostEnvironment, HostMetaOutcome, HostModuleBatch, HostModuleQuery, HostShimBindings,
+    TrustedHostKernelRequest, TrustedHostTerm, TrustedHostTermBatch, TrustedModuleSource, with_host_import_transaction,
+};
+use lean_rs_host_native::module::{HostImportOptions, TrustedHostImports};
+use lean_rs_host_native::support::host_module_init;
 
 // -- SessionStats: per-session dispatch metrics --------------------------
 
@@ -480,7 +485,7 @@ impl<'lean> TryFromLean<'lean> for LeanSourceRange {
     }
 }
 
-pub use lean_rs::host_bridge::LeanDeclarationFilter;
+pub use lean_rs_host_native::host_bridge::LeanDeclarationFilter;
 
 // -- LeanSession ---------------------------------------------------------
 
@@ -684,12 +689,10 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
         .entered();
         scope.check_capability(capabilities.shim_capability())?;
         if scope.options() != &mode.native_options(profiler) {
-            return Err(lean_rs::__host_internals::host_module_init(
-                "import options differ from attested scope",
-            ));
+            return Err(host_module_init("import options differ from attested scope"));
         }
         let shims = HostShimBindings::resolve(capabilities.shim_capability())
-            .map_err(|err| lean_rs::__host_internals::host_module_init(err.to_string()))?;
+            .map_err(|err| host_module_init(err.to_string()))?;
         with_host_import_transaction(|transaction| {
             let (environment, roots) = match request {
                 SessionImport::Ordinary(Some(sink)) => {
@@ -835,7 +838,9 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
         let name_handle = self.make_name(name, cancellation)?;
         check_cancellation(cancellation)?;
         let t = Instant::now();
-        let result = self.shims.query_declaration(&self.environment, name_handle);
+        let result = self
+            .shims
+            .query_declaration_in(&self.imports, &self.environment, name_handle);
         self.record_call(0, t.elapsed());
         match result? {
             Some(decl) => Ok(decl),
@@ -1469,7 +1474,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
             &self.environment,
             request.clone(),
             source_roots,
-            lean_toolchain::LEAN_HEARTBEAT_LIMIT_DEFAULT,
+            lean_rs_host_contract::LEAN_HEARTBEAT_LIMIT_DEFAULT,
         );
         self.record_call(0, t.elapsed());
         match result? {
@@ -1531,7 +1536,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// not decode into [`ModuleQueryOutcome`].
     pub fn process_module_query(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<'lean, '_, lean_rs::host_bridge::HostModuleQuery>,
+        request: &TrustedModuleSource<'lean, '_, HostModuleQuery>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<ModuleQueryOutcome> {
         check_cancellation(cancellation)?;
@@ -1571,7 +1576,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// into [`ModuleQueryBatchOutcome`].
     pub fn process_module_query_batch(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<'lean, '_, lean_rs::host_bridge::HostModuleBatch>,
+        request: &TrustedModuleSource<'lean, '_, HostModuleBatch>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<ModuleQueryBatchOutcome> {
         check_cancellation(cancellation)?;
@@ -1603,7 +1608,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// the expected cached batch outcome.
     pub fn process_module_query_batch_cached(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<'lean, '_, lean_rs::host_bridge::HostCachedModuleBatch>,
+        request: &TrustedModuleSource<'lean, '_, HostCachedModuleBatch>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<ModuleQueryBatchCachedOutcome> {
         check_cancellation(cancellation)?;
@@ -1633,11 +1638,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// raises an `IO` exception, or if the Lean result cannot be decoded.
     pub fn attempt_proof(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<
-            'lean,
-            '_,
-            lean_rs::host_bridge::module_requests::ProofAttemptRequest,
-        >,
+        request: &TrustedModuleSource<'lean, '_, ProofAttemptRequest>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<ProofAttemptOutcome> {
         check_cancellation(cancellation)?;
@@ -1665,11 +1666,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// raises an `IO` exception, or if the Lean result cannot be decoded.
     pub fn verify_declaration(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<
-            'lean,
-            '_,
-            lean_rs::host_bridge::module_requests::DeclarationVerificationRequest,
-        >,
+        request: &TrustedModuleSource<'lean, '_, DeclarationVerificationRequest>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<DeclarationVerificationOutcome> {
         check_cancellation(cancellation)?;
@@ -1698,11 +1695,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// raises an `IO` exception, or if the Lean result cannot be decoded.
     pub fn verify_declaration_batch(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedModuleSource<
-            'lean,
-            '_,
-            lean_rs::host_bridge::module_requests::DeclarationVerificationBatchRequest,
-        >,
+        request: &TrustedModuleSource<'lean, '_, DeclarationVerificationBatchRequest>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<DeclarationVerificationBatchOutcome> {
         check_cancellation(cancellation)?;
@@ -1814,7 +1807,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// decode into [`LeanElabFailure`] / [`LeanExpr`].
     pub fn elaborate(
         &mut self,
-        term: &lean_rs::host_bridge::TrustedHostTerm<'lean, '_>,
+        term: &TrustedHostTerm<'lean, '_>,
         cancellation: Option<&LeanCancellationToken>,
     ) -> LeanResult<Result<LeanExpr<'lean>, LeanElabFailure>> {
         check_cancellation(cancellation)?;
@@ -1854,7 +1847,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// Lean return value does not decode into [`LeanKernelOutcome`].
     pub fn kernel_check(
         &mut self,
-        request: &lean_rs::host_bridge::TrustedHostKernelRequest<'lean, '_>,
+        request: &TrustedHostKernelRequest<'lean, '_>,
         cancellation: Option<&LeanCancellationToken>,
         progress: Option<&dyn LeanProgressSink>,
     ) -> LeanResult<LeanKernelOutcome<'lean>> {
@@ -2129,7 +2122,7 @@ impl<'lean, 'c> LeanSession<'lean, 'c> {
     /// decode into a `Vec<Result<LeanExpr, LeanElabFailure>>`.
     pub fn elaborate_bulk(
         &mut self,
-        batch: &lean_rs::host_bridge::TrustedHostTermBatch<'lean, '_>,
+        batch: &TrustedHostTermBatch<'lean, '_>,
         cancellation: Option<&LeanCancellationToken>,
         progress: Option<&dyn LeanProgressSink>,
     ) -> LeanResult<Vec<Result<LeanExpr<'lean>, LeanElabFailure>>> {
@@ -2281,11 +2274,7 @@ impl<'lean> HostMetaDispatch<'lean, LeanExpr<'lean>, String> for LeanMetaService
     }
 }
 
-fn decode_meta_result<T>(
-    result: Option<lean_rs::host_bridge::HostMetaOutcome<'_, T>>,
-    symbol: &str,
-) -> LeanResult<LeanMetaResponse<T>> {
-    use lean_rs::host_bridge::HostMetaOutcome;
+fn decode_meta_result<T>(result: Option<HostMetaOutcome<'_, T>>, symbol: &str) -> LeanResult<LeanMetaResponse<T>> {
     match result {
         None => Ok(unsupported_meta_response(symbol)),
         Some(HostMetaOutcome::Ok(value)) => Ok(LeanMetaResponse::Ok(value)),

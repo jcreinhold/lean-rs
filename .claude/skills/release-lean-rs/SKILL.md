@@ -5,7 +5,7 @@ description: Prepare or cut a lean-rs release, covering the version, CHANGELOG, 
 
 # Release lean-rs
 
-`.github/workflows/release.yml` publishes all nine crates when a `v<semver>` tag is pushed. It tests the supported Lean
+`.github/workflows/release.yml` publishes all eleven crates when a `v<semver>` tag is pushed. It tests the supported Lean
 release on Ubuntu and macOS, diffs the public API, packages and publishes the crates in dependency order, and creates a
 GitHub Release from the matching `## [<version>]` section of `CHANGELOG.md`. The window holds one release, so this tests
 all of it; if the window grows again, a release that claims it also needs a CI run started with `full_matrix: true`.
@@ -23,8 +23,9 @@ gate results, and get explicit human confirmation before you push a release tag.
    cargo package --workspace --no-verify
    ```
 
-   The Python check packages each crate, checks crate and template contents, and builds docs from the unpacked
-   packages with `DOCS_RS=1` and no Lean on `PATH`. `release.yml` holds the exact gate list.
+   The Python check builds both examples from the five binding crates alone and links the worker in a separate host
+   workspace. It checks package paths, one shared runtime, the default compatibility dependencies and template contents.
+   It builds docs from the unpacked packages with `DOCS_RS=1` and no Lean on `PATH`.
 2. Choose `X.Y.Z`. While the crates are 0.x, a breaking change bumps the minor version and anything else the patch
    version. A crate README change needs a release too, since crates.io shows the README packaged with the crate.
 3. Move the `## [Unreleased]` entries in `CHANGELOG.md` under `## [X.Y.Z]`. The heading must match the tag `vX.Y.Z`
@@ -32,7 +33,7 @@ gate results, and get explicit human confirmation before you push a release tag.
 4. Set `[workspace.package].version` and the workspace dependency versions in `Cargo.toml` to `X.Y.Z`. A minor bump also
    changes the `"0.Y"` dependency lines in `README.md` and the crate READMEs.
 5. Regenerate the public-API files an intended change moved, as `AGENTS.md` describes. `release.yml` diffs the same
-   eight files.
+   ten files, including `lean-rs-runtime` and `lean-rs-host-native`.
 6. Merge after the required checks pass.
 
 The `CARGO_REGISTRY_TOKEN` Actions secret holds a scoped crates.io publish token. Keep credential setup out of release
@@ -56,8 +57,9 @@ cargo --config "patch.crates-io.lean-toolchain.path='$sdk/crates/lean-toolchain'
 - Repeat `--config` for each affected crate; a change that crosses the worker boundary patches each worker crate.
 - The local version must satisfy the downstream version requirement. If it does not, align the requirement for the test
   and resolve a trial lockfile.
-- Confirm with `cargo metadata` that each patched package resolves to a local manifest and that the worker crates come
-  from one SDK version.
+- Confirm with `cargo metadata` that each patched package resolves to a local manifest and all worker crates use one
+  SDK version. The facade and native host must share one `lean-rs-runtime`. Only `lean-rs-sys` may own the
+  `leanshared` link.
 - Never commit local paths or a lockfile resolved against local packages. Check the downstream manifest and lockfile
   before you stage anything.
 
@@ -68,9 +70,10 @@ candidate, not on each SDK change.
 ## Dry run
 
 Start the Release workflow by hand with `dry_run: true`, the default. It runs the checks, the API diff and
-`scripts/publish-workspace.sh --dry-run`, which builds all nine tarballs against a temporary registry; sibling crates
-need not be published, but outside dependencies must resolve. It uploads nothing and creates no GitHub Release. A run
-started by hand can never upload, so a live release needs the tag.
+`scripts/publish-workspace.sh --dry-run`, which builds all eleven tarballs against a temporary registry. The runtime
+precedes the native host, which precedes the facade because it supplies the default compatibility feature. A manual
+run uploads nothing and creates no GitHub Release. When rehearsing the same version locally, use a fresh `CARGO_HOME`
+under `target/` so Cargo cannot reuse an earlier candidate. Remove that temporary directory after the check.
 
 ## Tag and watch
 

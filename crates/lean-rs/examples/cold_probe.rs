@@ -9,7 +9,7 @@
 //! stage, suitable for `grep`/`awk` post-processing.
 //!
 //! Why not a Criterion bench: `LeanRuntime::init` is `OnceLock`-cached
-//! (`crates/lean-rs/src/runtime/init.rs`) and module initialisers are
+//! (`crates/lean-rs-runtime/src/runtime/init.rs`) and module initialisers are
 //! guarded by Lean-side `_G_initialized` flags. Repeated invocation
 //! inside `b.iter` measures the cached fast-path, not the cost the
 //! subprocess names. Subprocess-per-sample would conflate Lean init with

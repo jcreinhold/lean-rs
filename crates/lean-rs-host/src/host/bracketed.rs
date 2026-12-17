@@ -9,12 +9,13 @@ use lean_rs::Obj;
 use lean_rs::abi::structure::{alloc_ctor_with_objects, take_ctor_objects, view};
 use lean_rs::abi::traits::{IntoLean, TryFromLean};
 use lean_rs::error::LeanResult;
+use lean_rs_host_native::host_bridge::HostShimBindings;
+use lean_rs_host_native::module::TrustedBracketedImports;
+use lean_rs_host_native::support::{host_internal, host_module_init};
 use serde::Deserialize;
 
 use crate::host::capabilities::LeanCapabilities;
 use crate::host::progress::{LeanProgressSink, ProgressBridge};
-use lean_rs::host_bridge::HostShimBindings;
-use lean_rs::module::TrustedBracketedImports;
 
 /// Closed request for the bracketed no-extension import path.
 ///
@@ -87,7 +88,7 @@ impl LeanBracketedImportResult {
         progress: Option<&dyn LeanProgressSink>,
     ) -> LeanResult<Self> {
         let shims = HostShimBindings::resolve(capabilities.shim_capability())
-            .map_err(|error| lean_rs::__host_internals::host_module_init(error.to_string()))?;
+            .map_err(|error| host_module_init(error.to_string()))?;
         let progress = progress
             .map(|sink| ProgressBridge::new(sink, "bracketed-import", Some(3)))
             .transpose()?;
@@ -100,9 +101,8 @@ impl LeanBracketedImportResult {
     }
 
     fn from_json(raw: &str) -> LeanResult<Self> {
-        let wire: WireBracketedImportResult = serde_json::from_str(raw).map_err(|err| {
-            lean_rs::__host_internals::host_internal(format!("bracketed import query returned malformed JSON: {err}"))
-        })?;
+        let wire: WireBracketedImportResult = serde_json::from_str(raw)
+            .map_err(|err| host_internal(format!("bracketed import query returned malformed JSON: {err}")))?;
         Ok(wire.into())
     }
 }

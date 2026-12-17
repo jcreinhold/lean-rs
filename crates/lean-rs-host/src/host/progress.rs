@@ -8,6 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
 
 use lean_rs::{LeanCallbackFlow, LeanProgressCallback, LeanResult};
+use lean_rs_host_native::support::host_callback_panic;
 
 /// One structured progress observation from a `LeanSession` operation.
 ///
@@ -84,6 +85,5 @@ pub(crate) fn report_progress(
         total,
         elapsed: started.elapsed(),
     };
-    catch_unwind(AssertUnwindSafe(|| sink.report(event)))
-        .map_err(|payload| lean_rs::__host_internals::host_callback_panic(payload.as_ref()))
+    catch_unwind(AssertUnwindSafe(|| sink.report(event))).map_err(|payload| host_callback_panic(payload.as_ref()))
 }

@@ -32,8 +32,9 @@ rust-version.workspace = true
 version.workspace = true
 
 [dependencies]
-lean-rs-host-contract = { workspace = true }
 lean-rs = { workspace = true }
+lean-rs-host-contract = { workspace = true }
+lean-rs-host-native = { workspace = true }
 lean-toolchain = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

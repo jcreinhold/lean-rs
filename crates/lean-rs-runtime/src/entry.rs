@@ -1,0 +1,61 @@
+//! Native adapters for a Lean executable calling Rust.
+//!
+//! The executable owns Lean's runtime and threads. An adapter decodes
+//! its input before invoking application code, which receives only Rust
+//! values. A Rust error or an unwinding panic becomes an `IO.Error`.
+//! Aborts, including `panic = "abort"`, terminate the process.
+
+use lean_rs_sys::lean_object;
+
+use crate::abi::structure::alloc_ctor_with_objects;
+use crate::abi::traits::IntoLean;
+use crate::error::{bound_message, panic::catch_callback_panic};
+use crate::{LeanAbi, LeanRuntime, LeanType, Obj};
+
+/// Implement a unary Lean `@[extern]` returning `IO` with a Rust function.
+///
+/// Takes ownership of the argument. Returns one owned Lean `IO` result
+/// to the native caller. Errors are bounded at [`crate::LEAN_ERROR_MESSAGE_LIMIT`]
+/// UTF-8 bytes.
+///
+/// # Safety
+///
+/// Call only from a matching Lean native entry on an initialized Lean
+/// thread. The runtime must stay live and the thread attached throughout.
+/// The declared Lean types must match `A → IO R` exactly. `arg` must be a
+/// valid native argument for `A`, including one transferred reference for
+/// a boxed value from this runtime. A borrowed `@&` argument is invalid.
+/// Return the result to the caller as its owned `IO R` value.
+#[allow(
+    unsafe_code,
+    reason = "only a native adapter can attest the calling thread and owned argument"
+)]
+pub unsafe fn io<A, R, C>(arg: C, implementation: fn(A) -> Result<R, String>) -> *mut lean_object
+where
+    A: LeanType + for<'lean> LeanAbi<'lean, CRepr = C>,
+    R: LeanType + for<'lean> IntoLean<'lean>,
+{
+    let call = |runtime: &LeanRuntime| {
+        let result = catch_callback_panic(|| {
+            // SAFETY: the adapter transfers an owned A from this Lean runtime.
+            let value = unsafe { A::from_c(arg, runtime)? };
+            Ok(implementation(value).map(|output| output.into_lean(runtime)))
+        });
+        match result {
+            Ok(Ok(output)) => alloc_ctor_with_objects(runtime, 0, [output]),
+            Ok(Err(message)) => user_error(runtime, message),
+            Err(error) => user_error(runtime, error.to_string()),
+        }
+        .into_raw()
+    };
+    // SAFETY: the native caller keeps the runtime and its thread live for this call.
+    unsafe { LeanRuntime::with_caller(call) }
+}
+
+fn user_error(runtime: &LeanRuntime, message: String) -> Obj<'_> {
+    // IO.Error.userError is constructor 18 in Init.System.IOError, as in
+    // error::io's decoder. lean_io_result_mk_error wraps it with tag 1.
+    let message = bound_message(message).into_lean(runtime);
+    let error = alloc_ctor_with_objects(runtime, 18, [message]);
+    alloc_ctor_with_objects(runtime, 1, [error])
+}

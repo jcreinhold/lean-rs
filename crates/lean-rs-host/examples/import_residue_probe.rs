@@ -28,8 +28,8 @@
 
 use std::process::Command;
 
-use lean_rs::module::TrustedHostImports;
 use lean_rs_host::{LeanCapabilities, LeanImportStats};
+use lean_rs_host_native::module::TrustedHostImports;
 
 pub fn measure<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,

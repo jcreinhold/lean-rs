@@ -14,8 +14,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use lean_rs::__host_internals::host_module_init;
 use lean_rs::error::LeanResult;
+use lean_rs_host_native::support::host_module_init;
 use lean_toolchain::{BuiltLeanCapability, CargoLeanCapability, LakeWorkspace, LeanExportSignature};
 
 /// Lake package name the host shim contract ships under.

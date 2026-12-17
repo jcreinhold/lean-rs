@@ -19,6 +19,7 @@ pub use lean_rs_host_contract::{
     LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT, LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX, LEAN_HEARTBEAT_LIMIT_DEFAULT,
     LEAN_HEARTBEAT_LIMIT_MAX,
 };
+use lean_rs_host_native::host_bridge::HostSourceOptions;
 
 const DEFAULT_FILE_LABEL: &str = "<elaborate>";
 
@@ -112,8 +113,8 @@ impl LeanElabOptions {
 
     /// Capture the exact option values used by the native source bridge.
     #[must_use]
-    pub fn source_options(&self) -> lean_rs::host_bridge::HostSourceOptions {
-        lean_rs::host_bridge::HostSourceOptions {
+    pub fn source_options(&self) -> HostSourceOptions {
+        HostSourceOptions {
             namespace: self.namespace_context_str().to_owned(),
             file: self.file_label_str().to_owned(),
             heartbeats: self.heartbeats(),

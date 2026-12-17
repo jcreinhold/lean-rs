@@ -3,9 +3,9 @@
 #![allow(clippy::print_stdout, clippy::panic)]
 
 use lean_rs::LeanResult;
-use lean_rs::host_bridge::TrustedHostTerm;
 use lean_rs_host::LeanSession;
 use lean_rs_host::meta::{LeanMetaOptions, LeanMetaResponse, infer_type};
+use lean_rs_host_native::host_bridge::TrustedHostTerm;
 
 /// Elaborate an application-attested term and handle each response from Meta.inferType.
 ///

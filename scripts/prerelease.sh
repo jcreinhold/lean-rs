@@ -260,6 +260,7 @@ TOOLCHAIN_FILES=(
 	"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-host-shims/lean-toolchain"
 	"$REPO_ROOT/fixtures/lean/lean-toolchain"
 	"$REPO_ROOT/fixtures/interop-shims/lean-toolchain"
+	"$REPO_ROOT/examples/lean-calls-rust/lean-toolchain"
 	"$REPO_ROOT/templates/shipped-lean-crate/lean/lean-toolchain"
 )
 
@@ -504,6 +505,7 @@ if command -v actionlint >/dev/null 2>&1; then
 		actionlint \
 		"$REPO_ROOT/.github/workflows/ci.yml" \
 		"$REPO_ROOT/.github/workflows/release.yml" \
+		"$REPO_ROOT/.github/workflows/release-recover.yml" \
 		"$REPO_ROOT/.github/workflows/sanitizer.yml" \
 		"$REPO_ROOT/.github/workflows/compile-fail.yml"
 else
@@ -588,7 +590,7 @@ run_gate "cargo doc --no-deps --workspace (DOCS_RS=1)" \
 # Local runs almost always have uncommitted changes — the script's
 # whole point is to verify before tagging. CI's clean checkout doesn't
 # need this flag; the workflow omits it for that reason.
-run_gate "Package tarball docs.rs simulation" \
+run_gate "Packaged binding examples, detached host and docs.rs simulation" \
 	python3 "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
 
 if [[ "$RUN_PUBLIC_API" == 1 ]]; then
@@ -618,7 +620,8 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 		fi
 
 		local fail=0
-		for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs lean-rs-host \
+		for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
+			lean-rs-host-native lean-rs lean-rs-host \
 			lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
 			local baseline="$REPO_ROOT/docs/api-review/${crate}-public.txt"
 			if [[ ! -f "$baseline" ]]; then

@@ -116,7 +116,7 @@ fn bench_string_roundtrip(c: &mut Criterion, module: &LeanModule<'_, '_>) {
 // is a single small-object alloc.
 //
 // `ByteArray` is intentionally excluded—its `from_bytes` / `to_vec`
-// helpers (crates/lean-rs/src/abi/bytearray.rs:40, 69) are `pub(crate)`
+// helpers (crates/lean-rs-runtime/src/abi/bytearray.rs:40, 69) are `pub(crate)`
 // because `Vec<u8>` also names `Array UInt8` and overloading would
 // pick a Lean shape by accident (see the module comment for the
 // disambiguation rationale). The boxed-array path measured here covers

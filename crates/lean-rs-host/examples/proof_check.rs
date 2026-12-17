@@ -3,8 +3,8 @@
 #![allow(clippy::print_stdout, clippy::panic)]
 
 use lean_rs::LeanResult;
-use lean_rs::host_bridge::TrustedHostKernelRequest;
 use lean_rs_host::{EvidenceStatus, LeanKernelOutcome, LeanSession};
+use lean_rs_host_native::host_bridge::TrustedHostKernelRequest;
 
 /// Check the application-attested theorem in its originating session, then revalidate and summarize its evidence.
 ///

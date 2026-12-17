@@ -44,6 +44,8 @@ order=(
 	lean-rs-sys
 	lean-rs-host-contract
 	lean-toolchain
+	lean-rs-runtime
+	lean-rs-host-native
 	lean-rs
 	lean-rs-host
 	lean-rs-worker-protocol

@@ -1,4 +1,4 @@
-//! Safe Rust FFI primitive for embedding Lean 4 from a host application.
+//! Rust bindings for calling Lean 4 and implementing native Lean functions.
 //!
 //! `lean-rs` is the typed FFI binding to the Lean 4 runtime—the
 //! minimum surface a Rust crate needs to drive a compiled Lean library:
@@ -8,8 +8,13 @@
 //! `LeanCapabilities`, `LeanSession`, plus the evidence and meta surfaces)
 //! lives in the sibling
 //! [`lean-rs-host`](https://docs.rs/lean-rs-host) crate, with its own
-//! bundled `lean_rs_host_*` shim sources. This crate owns the closed native host
-//! bridge and the callback ABI that the generic interop shims call.
+//! bundled `lean_rs_host_*` shim sources. The default `host-compat` feature
+//! keeps the native host bridge and worker tokens available during migration.
+//! Direct bindings can disable default features.
+//!
+//! When Lean owns the executable, the generated native adapter uses
+//! [`entry::io`] to borrow the caller's runtime. The Rust implementation
+//! receives a Rust value and returns a `Result`. It does not initialize Lean.
 //!
 //! ## Happy Path
 //!
@@ -77,16 +82,15 @@
 //! - [`abi`]—unsafe native conversion contracts and sealed C representations,
 //!   plus safe owned-data inspection. Semantic handles cannot be created by
 //!   decoding arbitrary objects through a safe conversion trait.
-//! - [`host_bridge`]—concrete safe operations on explicitly attested host
+//! - `host_bridge` (with `host-compat`)—operations on explicitly attested host
 //!   capabilities and immutable import scopes.
 //!
 //! ## Layering
 //!
-//! `lean-rs-sys → lean-toolchain → lean-rs → lean-rs-host`. The first
-//! two crates expose raw FFI and toolchain metadata; this crate is the
-//! safe surface every direct typed-FFI consumer depends on. The
-//! standard Lean service layer lives in `lean-rs-host`, and worker
-//! process facades live in `lean-rs-worker-*`.
+//! This crate re-exports `lean-rs-runtime`, which owns the runtime and
+//! checked calls. The safe host and worker child use `lean-rs-host-native`
+//! directly for their attested operations. The default compatibility paths
+//! re-export those same types and share the same import lock.
 //! Embedders that genuinely need the raw `lean_*` symbols can depend
 //! on `lean-rs-sys` directly, accepting its full `unsafe` discipline.
 //!
@@ -98,57 +102,33 @@
 //! are free as long as those re-exports stay stable. The public-
 //! surface baseline lives at `docs/api-review/lean-rs-public.txt`.
 
-pub mod abi;
-pub mod callback;
-pub mod error;
-pub mod handle;
-pub mod host_bridge;
-pub mod module;
-pub mod runtime;
-
-/// **Internal extension point.** Not part of the public API; not covered
-/// by semver. Exists so the sibling `lean-rs-host` crate can construct
-/// `LeanError` values via the narrow constructor wrappers it
-/// uses without bypassing the structural bounding invariant: external
-/// callers cannot mint `LeanError` values with unbounded messages. The
-/// internal bridge stays narrow on purpose:
-/// every extra re-export here is interface surface external readers
-/// might mistake for a stable API. Add a wrapper only when a real call
-/// site needs it.
-///
-/// External crates must not depend on anything under this path.
-#[doc(hidden)]
-pub mod __host_internals {
-    use crate::runtime::LeanRuntime;
-    use crate::runtime::obj::Obj;
-
-    pub use crate::error::host_callback_panic;
-    pub use crate::error::host_cancelled;
-    pub use crate::error::host_internal;
-    pub use crate::error::host_module_init;
-    pub use crate::error::host_resource_exhausted;
-    pub use crate::error::host_resource_exhausted_with_facts;
-    pub use crate::error::host_unsupported;
-
-    /// Build a Lean `String` object without allocating an intermediate Rust
-    /// owned `String`.
-    #[must_use]
-    pub fn string_from_str<'lean>(runtime: &'lean LeanRuntime, value: &str) -> Obj<'lean> {
-        crate::abi::string::from_str(runtime, value)
-    }
-
-    /// Set Lean's process-global runtime memory limit for an isolated worker
-    /// or profiling process.
-    ///
-    /// This is a guardrail only. It can make Lean throw before the OS kills
-    /// the process, but it does not free retained runtime/import state.
-    pub fn set_runtime_memory_limit_bytes_for_guardrail(limit_bytes: usize) {
-        crate::runtime::memory::set_memory_limit_bytes_for_guardrail(limit_bytes);
-    }
-}
-
 #[cfg(feature = "fuzzing")]
-pub mod fuzz_entry;
+pub use lean_rs_runtime::fuzz_entry;
+pub use lean_rs_runtime::{abi, callback, entry, error, handle, runtime};
+
+#[cfg(feature = "host-compat")]
+pub use lean_rs_host_native::host_bridge;
+#[doc(hidden)]
+#[cfg(feature = "host-compat")]
+pub use lean_rs_host_native::support as __host_internals;
+
+/// Compiled libraries, typed exports and their runtime ownership.
+pub mod module {
+    #[cfg(feature = "host-compat")]
+    pub use lean_rs_host_native::module::{
+        AuthorizedWorkerSnapshot, HostImportIdentity, HostImportOptions, LoadedHostArtifacts, TrustedBracketedImports,
+        TrustedHostCapability, TrustedHostImports, TrustedWorkerCapability, WorkerBinaryBinding, WorkerBindingFailure,
+        WorkerExportContract, WorkerStringBinding, WorkerUnitBinding,
+    };
+    pub use lean_rs_runtime::module::{
+        BuiltCapabilityArtifact, DecodeCallResult, LeanAbi, LeanArgs, LeanBuildManifest, LeanBuiltCapability,
+        LeanBuiltCapabilityError, LeanCReprAbi, LeanCapability, LeanCheckedExportError, LeanExportAbiRepr,
+        LeanExportArgAbi, LeanExportOwnership, LeanExportResultConvention, LeanExportReturnAbi, LeanExportSignature,
+        LeanExportSymbolKind, LeanExported, LeanIo, LeanLibrary, LeanLibraryBundle, LeanLibraryDependency,
+        LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity, LeanModule,
+        LeanModuleInitializer, LeanType, LeanTypedArgs, LeanUncheckedExport,
+    };
+}
 
 pub use crate::abi::traits::{LeanAbi, LeanCReprAbi};
 pub use crate::callback::{
@@ -167,44 +147,5 @@ pub use crate::module::{
     LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity, LeanModule,
     LeanModuleInitializer, LeanType, LeanTypedArgs, LeanUncheckedExport,
 };
-pub use crate::runtime::obj::{Obj, ObjRef};
-pub use crate::runtime::{LeanRuntime, LeanThreadGuard};
-
-/// Version of the `lean-rs` crate, matching `Cargo.toml`.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-#[cfg(test)]
-extern crate self as lean_rs;
-
-#[cfg(test)]
-#[path = "../examples/support/scalar_fixture.rs"]
-mod scalar_fixture;
-
-#[cfg(test)]
-#[allow(clippy::expect_used, reason = "failed fixture admission is a test setup failure")]
-fn fixed_test_library() -> module::LeanLibrary<'static> {
-    static FIXTURE: std::sync::OnceLock<scalar_fixture::ScalarFixture> = std::sync::OnceLock::new();
-    // Admission needs the setup that `scripts/prerelease.sh` makes, so a failed solo run names it.
-    let fixture = FIXTURE.get_or_init(|| {
-        scalar_fixture::ScalarFixture::admit().expect(
-            "admit the reviewed fixture. Run these tests as scripts/prerelease.sh does: build fixtures/lean, set \
-             LEAN_SYSROOT to the Lean prefix of the build, leave LEAN_PATH unset, and build and run with the variables \
-             that scripts/select_test_fixtures.py prints",
-        )
-    });
-    let library = fixture
-        .open_owned(LeanRuntime::init().expect("paired runtime"))
-        .expect("load retained fixture");
-    library.pin_for_process();
-    library
-}
-
-#[cfg(test)]
-mod tests {
-    use super::VERSION;
-
-    #[test]
-    fn version_constant_matches_package() {
-        assert_eq!(VERSION, env!("CARGO_PKG_VERSION"));
-    }
-}
+pub use lean_rs_runtime::build_manifest;
+pub use lean_rs_runtime::{LeanRuntime, LeanThreadGuard, Obj, ObjRef, VERSION};

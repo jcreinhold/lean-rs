@@ -96,7 +96,7 @@ macro_rules! call_service {
     }};
     ($caps:ident, $session:ident, process_module_query,
         $source:expr, $query:expr, $options:expr, $cancel:expr $(; $policy_kind:ident)? $(,)?) => {{
-        let request = lean_rs::host_bridge::HostModuleQuery {
+        let request = HostModuleQuery {
             source: ($source).to_owned(),
             query: ($query).clone(),
         };
@@ -121,7 +121,7 @@ macro_rules! call_service {
     ($caps:ident, $session:ident, process_module_query_batch,
         $source:expr, $selectors:expr, $budgets:expr,
         $options:expr, $cancel:expr $(; $policy_kind:ident $(($profile:ident))?)? $(,)?) => {{
-        let batch = lean_rs::host_bridge::HostModuleBatch {
+        let batch = HostModuleBatch {
             source: ($source).to_owned(),
             selectors: ($selectors).to_vec(),
             budgets: ($budgets).clone(),
@@ -149,13 +149,13 @@ macro_rules! call_service {
     ($caps:ident, $session:ident, process_module_query_batch_cached,
         $source:expr, $selectors:expr, $budgets:expr,
         $options:expr, $policy:expr, $cancel:expr $(; $policy_kind:ident)? $(,)?) => {{
-        let batch = lean_rs::host_bridge::HostModuleBatch {
+        let batch = HostModuleBatch {
             source: ($source).to_owned(),
             selectors: ($selectors).to_vec(),
             budgets: ($budgets).clone(),
         };
         let p = $policy;
-        let request = lean_rs::host_bridge::HostCachedModuleBatch {
+        let request = HostCachedModuleBatch {
             batch,
             policy: format!(
                 "{}\n{}\n{}\n{}\n{}",
@@ -259,8 +259,10 @@ use std::process::Command;
 use std::time::Instant;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use lean_rs::LeanRuntime;
 use lean_rs::error::{HostStage, LeanError};
+use lean_rs::{LeanDiagnosticCode, LeanRuntime};
+use lean_rs_host_native::host_bridge::{HostCachedModuleBatch, HostModuleBatch, HostModuleQuery, HostShimBindings};
+use lean_rs_host_native::module::TrustedHostImports;
 use lean_toolchain::LEAN_VERSION;
 
 use lean_rs_host::host::meta::{
@@ -601,6 +603,37 @@ fn session_import_then_query_fixture_definition() {
     // Returned LeanDeclaration is opaque; the test passes if no error
     // surfaced. Render-checks happen via declaration_name.
     drop(decl);
+}
+
+#[test]
+fn declaration_lookup_requires_the_environment_import_scope() {
+    let host = LeanHost::from_lake_project(runtime(), fixture::native_fixture_root()).expect("host opens cleanly");
+    let caps = fixture::native_capabilities(&host).expect("load caps");
+    let shims = HostShimBindings::resolve(caps.shim_capability()).expect("resolve fixture shims");
+    let imports = fixture::native_imports(&caps, "LeanRsFixture.Handles");
+    let session = caps.session(&imports, None, None).expect("import Handles");
+    let (environment, retained) = session.source_context();
+
+    // Issuing the same request again creates a distinct receipt without importing a second environment.
+    let other = fixture::native_imports(&caps, "LeanRsFixture.Handles");
+    assert_eq!(imports.identity(), retained.identity());
+    assert_ne!(imports.identity(), other.identity());
+    for (name, present) in [
+        ("LeanRsFixture.Handles.nameAnonymous", true),
+        ("This.Name.Does.Not.Exist", false),
+    ] {
+        let handle = shims.name_from_string(name.to_owned()).expect("construct Lean name");
+        let original = shims.query_declaration(environment, handle.clone()).expect("lookup");
+        assert_eq!(original.is_some(), present, "{name}");
+        let scoped = shims
+            .query_declaration_in(retained, environment, handle.clone())
+            .expect("lookup with the session's receipt");
+        assert_eq!(scoped.is_some(), present, "{name}");
+        let error = shims
+            .query_declaration_in(&other, environment, handle)
+            .expect_err("another receipt cannot authorize this environment");
+        assert_eq!(error.code(), LeanDiagnosticCode::ModuleInit, "{name}");
+    }
 }
 
 #[test]
@@ -1159,7 +1192,7 @@ fn session_list_declarations_strings_matches_filtered_count() {
 fn fixture_service_imports<'lean, 'c>(
     caps: &'c lean_rs_host::LeanCapabilities<'lean, '_>,
     module: &str,
-) -> lean_rs::module::TrustedHostImports<'lean, 'c> {
+) -> TrustedHostImports<'lean, 'c> {
     assert!(matches!(
         module,
         "LeanRsHostShims.Elaboration" | "LeanRsFixture.SourceRanges"
@@ -1983,7 +2016,7 @@ enum ModuleQueryCase {
 }
 
 impl ModuleQueryCase {
-    fn request(self) -> (lean_rs::host_bridge::HostModuleQuery, LeanElabOptions) {
+    fn request(self) -> (HostModuleQuery, LeanElabOptions) {
         use lean_rs_host::host::process::ModuleQuery;
 
         let (source, query, options) = match self {
@@ -2019,7 +2052,7 @@ impl ModuleQueryCase {
             ),
         };
         (
-            lean_rs::host_bridge::HostModuleQuery {
+            HostModuleQuery {
                 source: source.into(),
                 query,
             },
@@ -2102,7 +2135,7 @@ enum ModuleBatchCase {
 }
 
 impl ModuleBatchCase {
-    fn request(self) -> lean_rs::host_bridge::HostModuleBatch {
+    fn request(self) -> HostModuleBatch {
         use lean_rs_host::host::process::{ModuleQueryOutputBudgets, ModuleQuerySelector};
 
         let (source, selectors, budgets) = match self {
@@ -2237,7 +2270,7 @@ end Outer
                 ModuleQueryOutputBudgets::default(),
             ),
         };
-        lean_rs::host_bridge::HostModuleBatch {
+        HostModuleBatch {
             source: source.into(),
             selectors,
             budgets,
@@ -2269,7 +2302,7 @@ fn fixture_module_batch<'lean>(
 fn strict_module_batch<'lean>(
     caps: &lean_rs_host::LeanCapabilities<'lean, '_>,
     session: &mut LeanSession<'lean, '_>,
-    request: &lean_rs::host_bridge::HostModuleBatch,
+    request: &HostModuleBatch,
 ) -> lean_rs::LeanResult<lean_rs_host::host::process::ModuleQueryBatchOutcome> {
     call_service!(
         caps,
@@ -3384,7 +3417,7 @@ def moduleSyntaxFoo : Nat := imported + internalSecret
     }
     let paths = fixture::native_module_syntax_source_paths(caps, session, &MODULE_SYNTAX_IMPORTS);
     let (env, scope) = session.source_context();
-    let request = lean_rs::host_bridge::HostModuleQuery {
+    let request = HostModuleQuery {
         source: SOURCE.into(),
         query: ModuleQuery::Diagnostics,
     };
@@ -3536,8 +3569,8 @@ fn module_syntax_cached_query<'lean>(
     };
     let paths = fixture::native_module_syntax_source_paths(caps, session, names);
     let (env, scope) = session.source_context();
-    let request = lean_rs::host_bridge::HostCachedModuleBatch {
-        batch: lean_rs::host_bridge::HostModuleBatch {
+    let request = HostCachedModuleBatch {
+        batch: HostModuleBatch {
             source,
             selectors: selectors.into(),
             budgets,

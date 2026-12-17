@@ -11,6 +11,7 @@ version = "0.1.0"
 [dependencies]
 lean-rs = { path = "../../../crates/lean-rs" }
 lean-rs-host = { path = "../../../crates/lean-rs-host" }
+lean-rs-host-native = { path = "../../../crates/lean-rs-host-native" }
 lean-rs-worker-child = { path = "../../../crates/lean-rs-worker-child", optional = true }
 lean-rs-worker-protocol = { path = "../../../crates/lean-rs-worker-protocol" }
 lean-toolchain = { path = "../../../crates/lean-toolchain" }

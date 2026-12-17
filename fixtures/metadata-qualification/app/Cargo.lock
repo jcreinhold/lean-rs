@@ -103,12 +103,8 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 name = "lean-rs"
 version = "0.16.0"
 dependencies = [
- "lean-rs-sys",
- "lean-toolchain",
- "libloading",
- "object",
- "serde_json",
- "tracing",
+ "lean-rs-host-native",
+ "lean-rs-runtime",
 ]
 
 [[package]]
@@ -124,6 +120,7 @@ version = "0.16.0"
 dependencies = [
  "lean-rs",
  "lean-rs-host-contract",
+ "lean-rs-host-native",
  "lean-toolchain",
  "serde",
  "serde_json",
@@ -137,6 +134,28 @@ dependencies = [
  "lean-rs-abi",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "lean-rs-host-native"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-host-contract",
+ "lean-rs-runtime",
+ "lean-toolchain",
+ "serde_json",
+]
+
+[[package]]
+name = "lean-rs-runtime"
+version = "0.16.0"
+dependencies = [
+ "lean-rs-sys",
+ "lean-toolchain",
+ "libloading",
+ "object",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -155,6 +174,7 @@ dependencies = [
  "lean-rs",
  "lean-rs-host",
  "lean-rs-host-contract",
+ "lean-rs-host-native",
  "lean-rs-worker-protocol",
  "lean-toolchain",
  "libc",
@@ -226,6 +246,7 @@ version = "0.1.0"
 dependencies = [
  "lean-rs",
  "lean-rs-host",
+ "lean-rs-host-native",
  "lean-rs-worker-child",
  "lean-rs-worker-protocol",
  "lean-toolchain",

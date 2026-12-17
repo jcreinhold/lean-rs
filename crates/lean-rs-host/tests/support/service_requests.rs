@@ -1,8 +1,8 @@
 //! Request admission for the closed host-services integration binary.
 //! Policy rows are installed by the reviewing build, independently of test inputs.
-use lean_rs::host_bridge::HostSourceOptions;
-use lean_rs::module::{HostImportOptions, TrustedBracketedImports, TrustedHostImports};
 use lean_rs_host::{LeanCapabilities, LeanSession, LeanSessionImportProfile};
+use lean_rs_host_native::host_bridge::HostSourceOptions;
+use lean_rs_host_native::module::{HostImportOptions, TrustedBracketedImports, TrustedHostImports};
 
 pub(super) fn imports<'lean, 'c>(
     caps: &'c LeanCapabilities<'lean, '_>,

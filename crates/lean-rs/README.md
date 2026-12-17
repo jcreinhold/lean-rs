@@ -6,9 +6,13 @@ and declarations, Lean-to-Rust callbacks, and one error type with stable diagnos
 [`lean-rs-host`](https://docs.rs/lean-rs-host) adds sessions, elaboration, kernel checks and `MetaM` on top, and
 [`lean-rs-sys`](https://docs.rs/lean-rs-sys) holds the raw bindings beneath.
 
-Binding a generic export and calling it needs `unsafe`, since only the caller knows what the native code does. A custom
-`LeanAbi` implementation must keep Lean's representation, ownership and runtime rules in both directions. Callbacks stay
-in one process.
+Use `LeanCapability::from_build_manifest` with `build_manifest!` and `exported` for a safe call to a compiled
+`@[export]`. The loader checks the recorded Lean type, library identity and symbol kind. An unchecked binding or custom
+native conversion needs `unsafe` and a complete representation and ownership contract. Callbacks stay in one process.
+
+For direct bindings, disable default features on both `lean-rs` and the `lean-toolchain` build dependency. The default
+`host-compat` feature keeps the prover bridge and worker contracts available to existing callers. See the
+[examples](https://github.com/jcreinhold/lean-rs#example) for both directions.
 
 The supported Lean releases are in the [version matrix](https://github.com/jcreinhold/lean-rs#version-matrix).
 

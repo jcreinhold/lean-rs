@@ -1,0 +1,1 @@
+../../../lean-rs/examples/support/fixture_inputs.rs
