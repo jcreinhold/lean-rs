@@ -118,18 +118,13 @@ jobs:
         run: |
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs-host/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs-host/shims/lean-rs-host-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/lean/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/interop-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > examples/lean-calls-rust/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > templates/shipped-lean-crate/lean/lean-toolchain
 
       - name: Build Lake packages
         run: |
           (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd crates/lean-rs-host/shims/lean-rs-interop-shims && lake -R -KleanRsGeneratedShims=true build)
-          (cd crates/lean-rs-host/shims/lean-rs-host-shims && lake build)
           (cd fixtures/lean && lake build)
           (cd fixtures/interop-shims && lake build)
           lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
@@ -137,8 +132,8 @@ jobs:
           lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
           echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
-      # The shared release script checks every publishable crate in both
-      # workspaces against the version verified above before any upload.
+      # The shared release script checks each publishable crate against
+      # the version verified above before any upload.
       - name: Verify packages without uploading
         if: inputs.dry_run == true
         run: scripts/publish-workspace.sh --dry-run

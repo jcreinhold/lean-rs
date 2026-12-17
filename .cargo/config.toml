@@ -13,34 +13,24 @@ debug = true
 inherits = "dev"
 
 [build]
-# Share artifacts when selecting either manifest from this checkout.
-target-dir = "target"
-
 # Keep cargo itself from multiplying rustc/link jobs while Lean-linked tests
-# are also spawning child worker processes.
+# are also running.
 jobs = 1
 
 [alias]
 # Cargo does not allow a workspace config to replace the built-in `cargo test`
-# subcommand. Use `cargo xtest` for the selected workspace. The full run
-# also needs the protected host fixtures selected by scripts/qualify_metadata.py.
+# subcommand. Use `cargo xtest` for the binding workspace.
 xtest = "nextest run --workspace"
 xtest-ci = "nextest run --workspace --profile ci"
 
 [env]
 # Give each Lean runtime one task-manager thread. Nextest limits test
-# processes separately, and one test may launch several Lean workers.
+# processes separately.
 # `LeanRuntime::init` reads this once at first init; later changes are ignored. Override locally (e.g. for a benchmark run
 # that legitimately wants Lean parallelism) with `LEAN_RS_NUM_THREADS=8
 # cargo bench ...`; `[env]` defaults are overridden by the process
 # environment unless they are marked `force = true`.
 LEAN_RS_NUM_THREADS = "1"
 
-# Make plain `cargo test` serialize libtest cases too. This does not make
-# broad same-process host suites safe, but it avoids multiplying heavy tests
-# inside one harness by default.
+# Make plain `cargo test` serialize libtest cases too.
 RUST_TEST_THREADS = "1"
-
-# Default local Lean memory cap for each worker child, not a total RSS cap.
-# This is a fail-fast limit, not reclamation; process exit is still the reset.
-LEAN_RS_LEAN_MAX_MEMORY_KIB = "1572864"

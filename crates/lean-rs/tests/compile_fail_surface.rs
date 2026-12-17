@@ -7,10 +7,9 @@
 //! 2. `LeanIo<T>` is an opaque type-level marker whose single field is private,
 //!    so downstream code cannot construct a value.
 //! 3. Native loading, raw decoding, unchecked binding and calls, and
-//!    artifact/contract trust require unsafe assertions. C representations are
+//!    artifact trust require unsafe assertions. C representations are
 //!    sealed; safe owned-data conversions cannot manufacture semantic handles
-//!    or authorize native container elements. Imports require an immutable
-//!    attested scope.
+//!    or authorize native container elements.
 //! 4. The typed path (a build-script manifest, `LeanCapability::exported`, and
 //!    `LeanExported::call`) compiles under `#![forbid(unsafe_code)]`.
 //!

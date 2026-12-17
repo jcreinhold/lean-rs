@@ -7,11 +7,9 @@
 #   scripts/test-all-toolchains.sh 4.37.0
 #   scripts/test-all-toolchains.sh -h
 #
-# The prerelease script owns the pins, fixtures and worker qualification.
-# Its workspace-tests step selects Cargo.toml and host/Cargo.toml in turn.
-# Run from a checkout with committed fixture sources and no concurrent
-# builds or cleans. The exit code counts failed versions. Missing releases
-# are listed separately and skipped.
+# The prerelease script owns the pins, fixture selection and binding tests.
+# Run with no concurrent builds or cleans. The exit code counts failed
+# versions. Missing releases are listed separately and skipped.
 
 set -euo pipefail
 

@@ -48,17 +48,6 @@ const INTEROP_PACKAGE: &str = "lean_rs_interop_shims";
 /// The lakefile option the lean-rs shim packages read to choose a versioned build directory.
 const GENERATED_SHIMS_OPTION: &str = "leanRsGeneratedShims";
 
-/// Select the host shim directory for callers using the 0.16 build API.
-///
-/// # Errors
-/// Returns the same diagnostics as [`checked_sysroot_version`].
-#[cfg(feature = "host-compat")]
-pub fn generated_output_key_for_sysroot(sysroot: &Path) -> Result<Option<&'static str>, LinkDiagnostics> {
-    Ok(lean_rs_host_contract::shim_output_key(&checked_sysroot_version(
-        sysroot,
-    )?))
-}
-
 /// Read a sysroot's exact Lean version and check its installed header digest.
 /// Does not run Lean or Lake or fall back to another sysroot.
 ///
@@ -1305,17 +1294,15 @@ mod tests {
         lake.calls.iter().map(|call| call.args.join(" ")).collect()
     }
 
-    #[cfg(feature = "host-compat")]
     #[test]
-    fn the_build_selected_sysroot_gives_its_versioned_directory() -> TestResult {
+    fn the_build_selected_sysroot_gives_the_checked_version() -> TestResult {
         let sysroot = Path::new(crate::LEAN_HEADER_PATH)
             .ancestors()
             .nth(3)
             .ok_or("the build-selected header has no sysroot")?;
-        let expected = (crate::LEAN_VERSION == "4.37.0").then_some("lean-4.37.0");
         assert_eq!(
-            super::generated_output_key_for_sysroot(sysroot).map_err(text)?,
-            expected
+            super::checked_sysroot_version(sysroot).map_err(text)?,
+            crate::LEAN_VERSION
         );
         Ok(())
     }

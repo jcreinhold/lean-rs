@@ -65,50 +65,47 @@ native executable imports `Labels`. Lean owns the runtime. The demo normalizes U
 returned error and an unwinding panic. A process abort is fatal. This example covers native executables only.
 Interpreter and editor loading remain untested.
 
-### Prover sessions
-
-Use [the host example](crates/lean-rs-worker-child/README.md#host-example) for elaboration in a supervised process. The
-application installs a `WorkerAuthority` to authorize each deployment. A worker started with `run_worker_child_stdio`
-alone refuses native sessions.
-
 ## Crates
-
-The binding examples set `default-features = false` on `lean-rs` and `lean-toolchain`. Their default `host-compat`
-features keep existing 0.16 imports working while the host moves. All crates currently share one release.
 
 | Crate | What it does |
 | --- | --- |
-| [`lean-rs`](crates/lean-rs/README.md) | Public binding API and compatibility imports |
+| [`lean-rs`](crates/lean-rs/README.md) | Public binding API |
 | [`lean-rs-runtime`](crates/lean-rs-runtime/README.md) | Runtime, ownership, conversions, checked calls, native entry and callbacks |
 | [`lean-toolchain`](crates/lean-toolchain/README.md) | Toolchain discovery, Lake builds, manifests and binding generation |
 | [`lean-rs-sys`](crates/lean-rs-sys/README.md) | Raw `lean.h` bindings |
 | [`lean-rs-abi`](crates/lean-rs-abi/README.md) | Static ABI metadata and export signatures |
-| [`lean-rs-host-contract`](crates/lean-rs-host-contract/README.md) | Link-free prover shim signatures, fingerprints and limits |
-| [`lean-rs-host-native`](crates/lean-rs-host-native/README.md) | Attested imports, native shim dispatch, worker contracts and one import lock |
-| [`lean-rs-host`](crates/lean-rs-host/README.md) | Imports, elaboration, kernel checks and queries in one process |
-| [`lean-rs-worker-protocol`](crates/lean-rs-worker-protocol/README.md) | Messages between parent and worker |
-| [`lean-rs-worker-parent`](crates/lean-rs-worker-parent/README.md) | Supervision with no Lean link |
-| [`lean-rs-worker-child`](crates/lean-rs-worker-child/README.md) | Lean-linked worker |
-
-See the [architecture](docs/architecture.md) for current guarantees and the [migration plan](docs/bindings-plan.md) for
-the remaining work.
 
 ## Building from source
 
-The [binding workspace](Cargo.toml) contains the first five crates above. The [host workspace](host/Cargo.toml) contains
-the other six and the private profiler. Both keep their sources under the existing paths. From the repository root,
-build the direct binding, check the default compatibility imports or build the host with its workers.
+Run these commands from the repository root. No host checkout or preinstalled binding crate is required.
 
 ```sh
-cargo build --locked --workspace --no-default-features
 cargo build --locked --workspace
-cargo build --locked --workspace --manifest-path host/Cargo.toml
+python3 -B scripts/check_package_docsrs.py
 ```
 
-Run `python3 -B scripts/package_workspaces.py` on a clean checkout to verify both sets of packages. It builds and
-packages each workspace with the other's dependencies supplied by a temporary local registry. This works before the new
-crates are published. Use `--allow-dirty` to check local edits to tracked files. See the
-[workspace boundaries](docs/architecture.md#cargo-workspaces) for the compatibility dependencies.
+The second command packages the five crates, runs both examples from the archives and checks their docs without Lean
+on the search path. Use `--allow-dirty` to check edits before committing. See the [architecture](docs/architecture.md)
+for the guarantees and their tests.
+
+## Upgrading from 0.16
+
+The 0.17 binding has no host dependencies. Existing 0.16 applications can keep their current pins. Upgrade all
+Lean-linked dependencies together because only one crate can own the native Lean link. Direct binding callers can
+keep their existing imports and remove any explicit `host-compat` feature selection.
+
+For prover sessions, use `lean-rs-host` from the separate host repository. Worker clients still use the
+`lean-rs-worker-*` crates. Applications that used lower-level host APIs must declare their owners directly.
+
+| Old import | 0.17 import |
+| --- | --- |
+| `lean_rs::host_bridge` | `lean_rs_host_native::host_bridge` |
+| Trusted host and worker tokens in `lean_rs::module` | `lean_rs_host_native::module` |
+| `lean_toolchain::host_shim_abi`, `host_shim_exports!` and heartbeat or diagnostic limits | Same names in `lean_rs_host_contract` |
+| `lean_toolchain::generated_output_key_for_sysroot(sysroot)?` | `lean_rs_host_contract::shim_output_key(&lean_toolchain::checked_sysroot_version(sysroot)?)` |
+
+Keep general library and initializer types in `lean_rs::module`. The hidden `__host_internals` re-export is gone.
+The host adapter owns its support code.
 
 ## Version matrix
 
@@ -121,9 +118,6 @@ crates are published. Use `--allow-dirty` to check local edits to tracked files.
 A Lean release not in the list is unsupported even if it builds. The build checks the active `lean.h` against
 [`SUPPORTED_TOOLCHAINS`](crates/lean-rs-abi/src/supported.rs), which lists one header, and 4.37.0 exports all 91 symbols
 lean-rs requires.
-
-The window holds one release. The SDK worker tests pin its binaries, the shims build into a directory named for that
-release, and the shipped template's worker requires those shims.
 
 Pushes, pull requests and release builds test 4.37.0, the whole window, on `ubuntu-latest` and `macos-latest`.
 

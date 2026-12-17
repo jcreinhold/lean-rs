@@ -12,10 +12,7 @@ import tarfile
 import tempfile
 import tomllib
 
-from package_workspaces import BINDINGS, HOST, ROOT, package_workspaces
-
-CRATES = BINDINGS + HOST
-COMPAT = {"lean-rs-host-contract", "lean-rs-host-native"}
+from package_workspaces import BINDINGS, ORDER as CRATES, ROOT, package_workspaces
 
 
 def crate_manifest(crate: str) -> pathlib.Path:
@@ -25,27 +22,6 @@ def crate_manifest(crate: str) -> pathlib.Path:
 def fail(message: str) -> None:
     print(f"package check: {message}", file=sys.stderr)
     raise SystemExit(1)
-
-
-def run(
-    command: list[str], *, env: dict[str, str] | None = None, capture: bool = False
-) -> subprocess.CompletedProcess[str]:
-    try:
-        return subprocess.run(
-            command,
-            cwd=ROOT,
-            env=env,
-            text=True,
-            stdout=subprocess.PIPE if capture else None,
-            stderr=subprocess.PIPE if capture else None,
-            check=True,
-        )
-    except subprocess.CalledProcessError as error:
-        if error.stdout:
-            sys.stdout.write(error.stdout)
-        if error.stderr:
-            sys.stderr.write(error.stderr)
-        raise
 
 
 def read_toml(path: pathlib.Path) -> dict:
@@ -91,12 +67,6 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
             "src/supported.rs",
             "tests/linkage.rs",
         ],
-        "lean-rs-host-contract": [
-            "Cargo.toml",
-            "README.md",
-            "src/lib.rs",
-            "src/host_shim_abi.rs",
-        ],
         "lean-toolchain": [
             "Cargo.toml",
             "README.md",
@@ -119,18 +89,6 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
             "src/module/preflight.rs",
             "src/runtime/init.rs",
         ],
-        "lean-rs-host-native": [
-            "Cargo.toml",
-            "LICENSE-APACHE",
-            "LICENSE-MIT",
-            "README.md",
-            "build.rs",
-            "src/lib.rs",
-            "src/host_bridge.rs",
-            "src/host_bridge/import_transaction.rs",
-            "src/module/trusted.rs",
-            "src/module/worker_bindings.rs",
-        ],
         "lean-rs": [
             "Cargo.toml",
             "README.md",
@@ -139,42 +97,6 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
             "benches/hot_paths.rs",
             "examples/interop_callback.rs",
             "examples/string_streaming.rs",
-        ],
-        "lean-rs-host": [
-            "Cargo.toml",
-            "README.md",
-            "build.rs",
-            "benches/session.rs",
-            "examples/tour.rs",
-            "shims/lean-rs-host-shims/LeanRsHostShims.lean",
-            "shims/lean-rs-host-shims/lakefile.lean",
-            "shims/lean-rs-interop-shims/LeanRsInterop.lean",
-            "src/host/mod.rs",
-            "tests/progress.rs",
-        ],
-        "lean-rs-worker-protocol": [
-            "Cargo.toml",
-            "README.md",
-            "src/lib.rs",
-            "src/protocol.rs",
-            "src/types.rs",
-        ],
-        "lean-rs-worker-parent": [
-            "Cargo.toml",
-            "README.md",
-            "src/capability.rs",
-            "src/lib.rs",
-        ],
-        "lean-rs-worker-child": [
-            "Cargo.toml",
-            "README.md",
-            "build.rs",
-            "examples/memory_cycling.rs",
-            "src/bin/lean-rs-worker-child.rs",
-            "src/child.rs",
-            "src/lib.rs",
-            "tests/host_handle.rs",
-            "tests/loader_regressions.rs",
         ],
     }
 
@@ -188,44 +110,15 @@ def package_contents(version: str, package_dir: pathlib.Path) -> None:
         for rel in required[crate]:
             if prefix + rel not in names:
                 fail(f"{crate} package is missing {rel}")
-        if crate in BINDINGS:
-            for name in names:
-                rel = name.removeprefix(prefix)
-                if rel.startswith("src/host_bridge/") or rel in {
-                    "src/host_bridge.rs", "src/host_shim_abi.rs",
-                    "src/module/trusted.rs", "src/module/worker_bindings.rs",
-                }:
-                    fail(f"{crate} still packages host code in {rel}")
-                if crate != "lean-rs-runtime" and rel.startswith("src/runtime/"):
-                    fail(f"{crate} still packages a runtime implementation in {rel}")
-
-
-def template_package_contents() -> None:
-    result = run(
-        [
-            "cargo",
-            "package",
-            "--manifest-path",
-            "templates/shipped-lean-crate/Cargo.toml",
-            "--allow-dirty",
-            "--list",
-        ],
-        capture=True,
-    )
-    sys.stdout.write(result.stderr)
-    template_files = set(result.stdout.splitlines())
-    for rel in [
-        "build.rs",
-        "examples/worker.rs",
-        "lean/ShipLeanDemo.lean",
-        "lean/lakefile.lean",
-        "lean/lean-toolchain",
-        "lean/lake-manifest.json",
-        "src/bin/shipped_lean_crate_worker.rs",
-        "src/main.rs",
-    ]:
-        if rel not in template_files:
-            fail(f"shipped-lean-crate package list is missing {rel}")
+        for name in names:
+            rel = name.removeprefix(prefix)
+            if rel.startswith("src/host_bridge/") or rel in {
+                "src/host_bridge.rs", "src/host_shim_abi.rs",
+                "src/module/trusted.rs", "src/module/worker_bindings.rs",
+            }:
+                fail(f"{crate} still packages host code in {rel}")
+            if crate != "lean-rs-runtime" and rel.startswith("src/runtime/"):
+                fail(f"{crate} still packages a runtime implementation in {rel}")
 
 
 def release_docs_exist() -> None:
@@ -268,7 +161,7 @@ def native_environment(target: pathlib.Path) -> dict[str, str]:
 
 
 def check_resolution(
-    label: str, graph: dict, expected: dict[str, pathlib.Path], *, compatibility: bool = False
+    label: str, graph: dict, expected: dict[str, pathlib.Path]
 ) -> None:
     """Reject registry fallbacks, duplicate runtime packages and extra native link owners."""
     actual = sorted(
@@ -286,16 +179,9 @@ def check_resolution(
     required = {
         "lean-rs": {"lean-rs-runtime"},
         "lean-rs-runtime": {"lean-rs-sys"},
-        "lean-rs-host-native": {"lean-rs-runtime", "lean-rs-host-contract"},
-        "lean-rs-host": {"lean-rs-host-native"},
-        "lean-rs-worker-child": {"lean-rs-host-native"},
     }
-    if compatibility:
-        required["lean-rs"].add("lean-rs-host-native")
     for node in graph["resolve"]["nodes"]:
         crate = names[node["id"]]
-        if crate in {"lean-rs", "lean-toolchain"} and ("host-compat" in node["features"]) != compatibility:
-            fail(f"{label} selected unexpected features for {crate}: {node['features']}")
         if crate in required:
             direct = {
                 names[dep["pkg"]] for dep in node["deps"]
@@ -361,84 +247,32 @@ def check_binding_packages(version: str, package_dir: pathlib.Path) -> None:
                 subprocess.run([sys.executable, "-B", "check.py"], cwd=app, env=env, check=True)
 
 
-def unpack_workspaces(
-    root: pathlib.Path, version: str, package_dir: pathlib.Path
-) -> dict[str, pathlib.Path]:
-    """Rehearse separate Cargo workspaces using only distribution inputs."""
-    groups = {"bindings": BINDINGS, "host": HOST}
-    owners = {crate: root / group for group, crates in groups.items() for crate in crates}
-    # Default feature builds need the two compatibility dependencies.
-    # Neither of them is present in the direct example builds.
-    for group, crates in groups.items():
-        workspace = root / group
-        workspace.mkdir()
-        patches = "\n".join(
-            f'{crate} = {{ path = "../{owner.name}/{crate}-{version}" }}'
-            for crate, owner in owners.items()
-            if group == "host" or crate in BINDINGS or crate in COMPAT
-        )
-        for crate in crates:
-            package = package_dir / f"{crate}-{version}.crate"
-            with tarfile.open(package) as tar:
-                tar.extractall(workspace, filter="data")
-        members = ",\n  ".join(f'"{crate}-{version}"' for crate in crates)
-        (workspace / "Cargo.toml").write_text(
-            f"""[workspace]
-resolver = "3"
-members = [
-  {members},
-]
-
-[patch.crates-io]
-{patches}
-""",
-            encoding="utf-8",
-        )
-    return owners
-
-
-def check_link_free(graph: dict) -> None:
-    packages = {pkg["id"]: pkg for pkg in graph["packages"]}
-    # Follow both build and normal edges. A feature enabled only by the
-    # child must never pull in the native link on the parent side.
-    nodes = {node["id"]: node for node in graph["resolve"]["nodes"]}
-    native = {"lean-rs", "lean-rs-runtime", "lean-rs-sys", "lean-rs-host-native", "lean-rs-host"}
-    link_free = {"lean-rs-worker-parent", "lean-rs-worker-protocol", "lean-rs-host-contract"}
-    pending = {key for key in graph["workspace_members"] if packages[key]["name"] in link_free}
-    if len(pending) != len(link_free):
-        fail("missing a link-free member of the host workspace")
-    seen = set()
-    while pending:
-        key = pending.pop()
-        seen.add(key)
-        if packages[key]["links"] == "leanshared" or packages[key]["name"] in native:
-            fail(f"native dependency in parent, protocol or contract: {key}")
-        for dep in nodes[key]["deps"]:
-            if dep["pkg"] not in seen and any(k["kind"] != "dev" for k in dep["dep_kinds"]):
-                pending.add(dep["pkg"])
+def unpack_workspace(root: pathlib.Path, version: str, package_dir: pathlib.Path) -> None:
+    patches = []
+    for crate in CRATES:
+        with tarfile.open(package_dir / f"{crate}-{version}.crate") as tar:
+            tar.extractall(root, filter="data")
+        patches.append(f'{crate} = {{ path = "{crate}-{version}" }}')
+    members = json.dumps([f"{name}-{version}" for name in CRATES])
+    (root / "Cargo.toml").write_text(
+        f'[workspace]\nresolver = "3"\nmembers = {members}\n\n[patch.crates-io]\n'
+        + "\n".join(patches) + "\n"
+    )
 
 
 def check_workspaces(version: str, package_dir: pathlib.Path, *, skip_docs: bool) -> None:
     with tempfile.TemporaryDirectory(dir=package_dir.parent, prefix="package-docsrs-") as tmp:
-        owners = unpack_workspaces(pathlib.Path(tmp), version, package_dir)
+        workspace = pathlib.Path(tmp)
+        unpack_workspace(workspace, version, package_dir)
         cargo_path = shutil.which("cargo")
         if not cargo_path:
             fail("could not locate cargo for packaged workspace checks")
         cargo = pathlib.Path(cargo_path)
         native = native_environment(package_dir.parent)
-        paths = {crate: owner / f"{crate}-{version}" for crate, owner in owners.items()}
+        paths = {crate: workspace / f"{crate}-{version}" for crate in CRATES}
         metadata = [str(cargo), "metadata", "--format-version", "1"]
-        bindings = owners["lean-rs"]
-        graph = json.loads(subprocess.check_output(metadata, cwd=bindings, env=native))
-        expected = {name: paths[name] for name in [*BINDINGS, *COMPAT]}
-        check_resolution("default bindings", graph, expected, compatibility=True)
-
-        host = owners["lean-rs-worker-child"]
-        graph = json.loads(subprocess.check_output(metadata, cwd=host, env=native))
-        check_resolution("detached host", graph, paths)
-        check_link_free(graph)
-        build_binary(host, native, "lean-rs-worker-child")
-        print("package check: detached host and worker built against one runtime")
+        graph = json.loads(subprocess.check_output(metadata, cwd=workspace, env=native))
+        check_resolution("packaged bindings", graph, paths)
         if skip_docs:
             return
 
@@ -478,7 +312,7 @@ def check_workspaces(version: str, package_dir: pathlib.Path, *, skip_docs: bool
             if name in os.environ:
                 env[name] = os.environ[name]
 
-        for crate, workspace in owners.items():
+        for crate in CRATES:
             subprocess.run(
                 [
                     str(cargo),
@@ -505,13 +339,12 @@ def main() -> None:
         help="pass --allow-dirty to cargo package; intended for local verification before committing",
     )
     parser.add_argument("--bindings-only", action="store_true", help="run just the native binding consumers")
-    parser.add_argument("--skip-docs", action="store_true", help="check both workspaces without building docs")
+    parser.add_argument("--skip-docs", action="store_true", help="check the workspace without building docs")
     args = parser.parse_args()
 
     version = check_docs_rs_metadata()
     package_dir = package_workspaces(args.allow_dirty)
     package_contents(version, package_dir)
-    template_package_contents()
     release_docs_exist()
     check_binding_packages(version, package_dir)
     print("package check: native consumers passed")

@@ -4,14 +4,6 @@
 set -eu
 compiler=$1
 shift
-# The host workspace root is host/, while dependency sources are still under
-# crates/. Let trybuild normalize those paths in rustc diagnostics on any machine.
-case "${RUN_TRYBUILD:-}:${CARGO_PKG_NAME:-}" in
-host:lean-rs-runtime | host:lean-rs-host-native)
-	root=${CARGO_MANIFEST_DIR%/crates/*}
-	exec "$compiler" "$@" "--remap-path-prefix=$root/crates=$root/host/../crates"
-	;;
-esac
 for arg in "$@"; do
 	case "$arg" in
 	*/tests/compile_pass/abi_native_container_contracts.rs | */tests/compile_pass/typed_export_path.rs)

@@ -27,9 +27,6 @@ mod diagnostics;
 mod discover;
 mod export_types;
 mod fingerprint;
-// Keep the 0.16 paths for applications that have not migrated their imports.
-#[cfg(feature = "host-compat")]
-pub use lean_rs_host_contract::{host_shim_abi, host_shim_exports};
 mod lake;
 mod loader;
 pub mod manifest_validation;
@@ -39,8 +36,6 @@ mod source_package;
 #[cfg(test)]
 mod test_dir;
 
-#[cfg(feature = "host-compat")]
-pub use build_helpers::generated_output_key_for_sysroot;
 pub use build_helpers::{
     BuiltLeanCapability, CAPABILITY_MANIFEST_SCHEMA_VERSION, CargoLeanCapability, checked_sysroot_version,
     emit_lean_link_directives_checked,
@@ -58,11 +53,6 @@ pub use lean_rs_abi::signature::{
     LeanExportSignature, LeanExportSymbolKind,
 };
 pub use lean_rs_abi::{SUPPORTED_TOOLCHAINS, SupportedToolchain, supported_by_digest, supported_for};
-#[cfg(feature = "host-compat")]
-pub use lean_rs_host_contract::{
-    LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT, LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX, LEAN_HEARTBEAT_LIMIT_DEFAULT,
-    LEAN_HEARTBEAT_LIMIT_MAX,
-};
 pub use loader::{
     LeanLibraryDependency, LeanLoaderCheck, LeanLoaderDiagnosticCode, LeanLoaderReport, LeanLoaderSeverity,
     LeanModuleInitializer,

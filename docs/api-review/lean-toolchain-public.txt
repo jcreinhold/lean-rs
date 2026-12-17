@@ -1,8 +1,4 @@
 pub mod lean_toolchain
-pub use lean_toolchain::LEAN_DIAGNOSTIC_BYTE_LIMIT_DEFAULT
-pub use lean_toolchain::LEAN_DIAGNOSTIC_BYTE_LIMIT_MAX
-pub use lean_toolchain::LEAN_HEARTBEAT_LIMIT_DEFAULT
-pub use lean_toolchain::LEAN_HEARTBEAT_LIMIT_MAX
 pub use lean_toolchain::LeanExportAbiRepr
 pub use lean_toolchain::LeanExportArgAbi
 pub use lean_toolchain::LeanExportOwnership
@@ -12,7 +8,6 @@ pub use lean_toolchain::LeanExportSignature
 pub use lean_toolchain::LeanExportSymbolKind
 pub use lean_toolchain::SUPPORTED_TOOLCHAINS
 pub use lean_toolchain::SupportedToolchain
-pub use lean_toolchain::host_shim_abi
 pub use lean_toolchain::supported_by_digest
 pub use lean_toolchain::supported_for
 pub mod lean_toolchain::manifest_validation
@@ -724,7 +719,6 @@ pub const lean_toolchain::VERSION: &str
 pub fn lean_toolchain::checked_sysroot_version(&std::path::Path) -> core::result::Result<alloc::string::String, lean_toolchain::LinkDiagnostics>
 pub fn lean_toolchain::discover_toolchain(&lean_toolchain::DiscoverOptions) -> core::result::Result<lean_toolchain::ToolchainInfo, lean_toolchain::LinkDiagnostics>
 pub fn lean_toolchain::emit_lean_link_directives_checked() -> core::result::Result<(), lean_toolchain::LinkDiagnostics>
-pub fn lean_toolchain::generated_output_key_for_sysroot(&std::path::Path) -> core::result::Result<core::option::Option<&'static str>, lean_toolchain::LinkDiagnostics>
 pub fn lean_toolchain::lean_options_json(&alloc::collections::btree::map::BTreeMap<alloc::string::String, lean_toolchain::LeanOptionValue>) -> alloc::string::String
 pub fn lean_toolchain::materialize_source_package(&lean_toolchain::SourcePackageMaterializationRequest) -> core::result::Result<lean_toolchain::MaterializedSourcePackage, lean_toolchain::SourcePackageError>
 pub fn lean_toolchain::with_materialized_source_package<T, E>(&lean_toolchain::SourcePackageMaterializationRequest, core::time::Duration, impl core::ops::function::Fn() -> bool, impl core::ops::function::FnOnce(lean_toolchain::MaterializedSourcePackage) -> core::result::Result<T, E>) -> core::result::Result<T, E> where E: core::convert::From<lean_toolchain::SourcePackageError>

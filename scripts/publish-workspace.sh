@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish both workspaces' crates to crates.io, idempotently, in
+# Publish this workspace's crates to crates.io, idempotently, in
 # dependency order. Shared by `release.yml` (tag-driven) and `release-recover.yml`
 # (manual gap-fill) so the publish algorithm lives here. package_workspaces.py owns
 # the verification and upload order.
@@ -45,18 +45,16 @@ fi
 
 version=$(python3 -B -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
 publishable=$(PYTHONPATH=scripts python3 -B - <<'PY'
-from package_workspaces import ORDER, WORKSPACES
-for name in ORDER:
-    manifest, = [path for path, members in WORKSPACES.items() if name in members]
-    print(name, manifest)
+from package_workspaces import ORDER
+print(*ORDER, sep="\n")
 PY
 )
 
-echo "Publishing both workspaces at version $version"
+echo "Publishing workspace at version $version"
 published=0
 skipped=0
 # Keep the remaining upload list out of the commands' standard input.
-while read -r c manifest <&3; do
+while read -r c <&3; do
 	status=$(curl --silent --show-error --retry 2 --max-time 30 --output /dev/null --write-out '%{http_code}' \
 		-H "User-Agent: lean-rs-release (github.com/jcreinhold/lean-rs)" \
 		"https://crates.io/api/v1/crates/$c/$version") || {
@@ -75,7 +73,7 @@ while read -r c manifest <&3; do
 		exit 1
 		;;
 	esac
-	cargo publish --manifest-path "$manifest" --registry crates-io --locked -p "$c"
+	cargo publish --registry crates-io --locked -p "$c"
 	published=$((published + 1))
 done 3<<<"$publishable"
 echo "Publish summary: published=$published skipped=$skipped"

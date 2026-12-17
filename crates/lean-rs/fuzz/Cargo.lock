@@ -145,15 +145,14 @@ dependencies = [
 
 [[package]]
 name = "lean-rs"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
- "lean-rs-host-native",
  "lean-rs-runtime",
 ]
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "serde_json",
 ]
@@ -169,27 +168,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "lean-rs-host-contract"
-version = "0.16.0"
-dependencies = [
- "lean-rs-abi",
- "serde_json",
- "sha2",
-]
-
-[[package]]
-name = "lean-rs-host-native"
-version = "0.16.0"
-dependencies = [
- "lean-rs-host-contract",
- "lean-rs-runtime",
- "lean-toolchain",
- "serde_json",
-]
-
-[[package]]
 name = "lean-rs-runtime"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "lean-rs-sys",
  "lean-toolchain",
@@ -201,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-sys"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "cc",
  "lean-rs-abi",
@@ -210,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "lean-toolchain"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "lean-rs-abi",
  "libc",

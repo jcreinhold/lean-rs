@@ -2,10 +2,10 @@
 # scripts/prerelease.sh — run every pre-release gate locally.
 #
 # This script is the local mirror of `.github/workflows/release.yml`'s
-# `verify` job: it pins both workspaces to a single Lean toolchain,
+# `verify` job: it pins the workspace to a single Lean toolchain,
 # builds the Lake packages, exports `LEAN_SYSROOT`, then runs the same
 # Rust gates CI runs (fmt, clippy, actionlint, nextest, doc tests,
-# loader regressions, rustdoc, the docs.rs simulation, the public-API
+# rustdoc, the docs.rs simulation, the public-API
 # baseline diff, and the ABI fuzz smoke on Linux).
 #
 # Two modes:
@@ -217,7 +217,6 @@ fi
 # -- host preflight ---------------------------------------------------------
 
 cd "$REPO_ROOT"
-manifests=(Cargo.toml host/Cargo.toml)
 
 require_cmd() {
 	if ! command -v "$1" >/dev/null 2>&1; then
@@ -259,12 +258,9 @@ export LEAN_SYSROOT
 TOOLCHAIN_FILES=(
 	"$REPO_ROOT/lean-toolchain"
 	"$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain"
-	"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-interop-shims/lean-toolchain"
-	"$REPO_ROOT/crates/lean-rs-host/shims/lean-rs-host-shims/lean-toolchain"
 	"$REPO_ROOT/fixtures/lean/lean-toolchain"
 	"$REPO_ROOT/fixtures/interop-shims/lean-toolchain"
 	"$REPO_ROOT/examples/lean-calls-rust/lean-toolchain"
-	"$REPO_ROOT/templates/shipped-lean-crate/lean/lean-toolchain"
 )
 
 declare -a BACKED_UP=()
@@ -320,7 +316,6 @@ done
 
 # -- LEAN_SYSROOT + LD_LIBRARY_PATH ----------------------------------------
 
-# The bundled host shims use keyed outputs loaded by manifest path.
 LAKE_LIB_DIRS=(
 	"$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
 	"$REPO_ROOT/fixtures/lean/.lake/build/lib"
@@ -450,7 +445,6 @@ for dir in "${FIXTURE_ROOTS[@]}"; do
 done
 
 log_step "Building Lake packages"
-# The required worker gate builds the two host shim packages in its private root.
 for dir in \
 	"$REPO_ROOT/crates/lean-rs/shims/lean-rs-interop-shims" \
 	"$REPO_ROOT/fixtures/lean" \
@@ -460,7 +454,7 @@ for dir in \
 done
 
 # Capture only checked KEY=VALUE data in memory; never eval shell output.
-fixture_selection=$(python3 "$REPO_ROOT/scripts/select_test_fixtures.py")
+fixture_selection=$(python3 -B "$REPO_ROOT/scripts/select_test_fixtures.py")
 while IFS='=' read -r key value; do
 	case "$key" in
 	LEAN_RS_TEST_SCALAR_PRIVATE_JOB | LEAN_RS_TEST_SCALAR_FIXTURE | LEAN_RS_PROFILE_FIXTURE_SHA256 | LEAN_RS_TEST_CALLBACK_PRIVATE_JOB | LEAN_RS_TEST_CALLBACK_INTEROP | LEAN_RS_INTEROP_IMAGE_SHA256 | LEAN_RS_TEST_CALLBACK_CONSUMER | LEAN_RS_CALLBACK_CONSUMER_SHA256)
@@ -474,20 +468,8 @@ while IFS='=' read -r key value; do
 done <<<"$fixture_selection"
 unset fixture_selection
 
-# The shipped-crate template (templates/shipped-lean-crate) is built lazily by
-# the worker loader-regression tests (cargo build -> build.rs -> lake), so the
-# loop above does not build it. Its .lake oleans and the cargo target that
-# embeds the toolchain digest must be wiped when we re-pin, or a previous
-# toolchain's artifacts linger and the worker bootstrap fails reading them with
-# an "incompatible header" Lean exception. The toolchain sweep also runs this gate.
-log_step "Wiping stale shipped-crate template artifacts"
-rm -rf "$REPO_ROOT/templates/shipped-lean-crate/lean/.lake" \
-	"$REPO_ROOT/templates/shipped-lean-crate/target"
-
-for manifest in "${manifests[@]}"; do
-	run_gate "cargo fmt --check ($manifest)" \
-		cargo fmt --manifest-path "$manifest" --all --check
-done
+run_gate "cargo fmt --check" \
+	cargo fmt --all --check
 
 # CI's `rust-line-width` job checks the Rust lines each push adds against
 # rustfmt.toml's max_width, which `cargo fmt` does not enforce in string
@@ -501,10 +483,8 @@ check_rust_line_width() {
 
 run_gate "Rust line width since the last release tag" check_rust_line_width
 
-for manifest in "${manifests[@]}"; do
-	run_gate "cargo clippy --all-targets -- -D warnings ($manifest)" \
-		cargo clippy --manifest-path "$manifest" --workspace --all-targets -- -D warnings
-done
+run_gate "cargo clippy --all-targets -- -D warnings" \
+	cargo clippy --workspace --all-targets -- -D warnings
 
 if command -v actionlint >/dev/null 2>&1; then
 	run_gate "actionlint workflows" \
@@ -519,34 +499,6 @@ else
 	SKIPPED+=("actionlint workflows")
 fi
 
-run_sdk_worker_tests() {
-	if [[ "$OS_KIND" == "Darwin" ]]; then
-		command -v gtimeout >/dev/null || {
-			log_err "GNU gtimeout is required"
-			return 1
-		}
-	else
-		command -v timeout >/dev/null || {
-			log_err "GNU timeout is required"
-			return 1
-		}
-	fi
-	cargo fetch --locked --manifest-path "$REPO_ROOT/fixtures/metadata-qualification/app/Cargo.toml" || return
-	local selection
-	selection=$(env -u LD_LIBRARY_PATH python3 "$REPO_ROOT/scripts/qualify_metadata.py" broken-import --emit-host-selection --run-typed --workspace-shims) || return
-	LEAN_RS_TEST_ORDINARY_HOST_SHIMS=$(printf '%s\n' "$selection" | sed -n 's/^LEAN_RS_TEST_ORDINARY_HOST_SHIMS=//p')
-	LEAN_RS_TEST_REMAINING_FILTER=$(printf '%s\n' "$selection" | sed -n 's/^LEAN_RS_TEST_REMAINING_FILTER=//p')
-	if [[ -z "$LEAN_RS_TEST_ORDINARY_HOST_SHIMS" || -z "$LEAN_RS_TEST_REMAINING_FILTER" ]]; then
-		log_err "Missing SDK worker test selections"
-		LEAN_RS_TEST_REMAINING_FILTER=
-		return 1
-	fi
-	export LEAN_RS_TEST_ORDINARY_HOST_SHIMS
-}
-
-LEAN_RS_TEST_REMAINING_FILTER=
-run_gate "Required SDK worker tests" run_sdk_worker_tests
-
 # nextest on Linux preloads libgcc_s.so.1 — Lean's `libleanshared.so`
 # statically links its own libstdc++ + `_Unwind_*` symbols, which shadow
 # glibc's libgcc_s when the dylib is dlopened. Rust panic unwinding
@@ -557,40 +509,29 @@ run_gate "Required SDK worker tests" run_sdk_worker_tests
 #
 # Keep Docker runs serial to stay within their VM memory limit.
 run_nextest() (
-	if [[ -z "$LEAN_RS_TEST_REMAINING_FILTER" ]]; then
-		log_err "Worker test setup failed; workspace tests did not start"
-		return 1
-	fi
 	local env_args=(env RUST_BACKTRACE=0)
 	if [[ "$OS_KIND" == "Linux" ]]; then
 		env_args+=("LD_PRELOAD=libgcc_s.so.1")
 	fi
 	if [[ -f /.dockerenv ]]; then
 		env_args+=("NEXTEST_TEST_THREADS=1")
-		# The default 8-iteration `session_create_drop_loop_small`
-		# accumulates enough per-import Lean residual to OOM-kill in
-		# a Docker cgroup; reduce to 4.
-		env_args+=("LEAN_RS_LEAK_LOOP_ITERS=4")
 	fi
-	"${env_args[@]}" python3 "$REPO_ROOT/scripts/qualify_metadata.py" workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
+	"${env_args[@]}" cargo xtest-ci
 )
 
-run_gate "cargo nextest run --workspace --profile ci (both workspaces)" \
-	run_nextest
+run_gate "cargo xtest-ci" run_nextest
 
-for manifest in "${manifests[@]}"; do
-	run_gate "cargo test --doc --workspace ($manifest)" \
-		cargo test --manifest-path "$manifest" --doc --workspace
-	run_gate "cargo doc --no-deps --workspace ($manifest)" \
-		env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace
-	run_gate "cargo doc --no-deps --workspace (DOCS_RS=1, $manifest)" \
-		env DOCS_RS=1 RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path "$manifest" --no-deps --workspace
-done
+run_gate "cargo test --doc --workspace" \
+	cargo test --doc --workspace
+run_gate "cargo doc --no-deps --workspace" \
+	env RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
+run_gate "cargo doc --no-deps --workspace (DOCS_RS=1)" \
+	env DOCS_RS=1 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 
 # Local runs almost always have uncommitted changes — the script's
 # whole point is to verify before tagging. CI's clean checkout doesn't
 # need this flag; the workflow omits it for that reason.
-run_gate "Packaged binding examples, detached host and docs.rs simulation" \
+run_gate "Packaged binding examples and docs.rs simulation" \
 	python3 -B "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
 
 if [[ "$RUN_PUBLIC_API" == 1 ]]; then
@@ -620,10 +561,8 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 		fi
 
 		mkdir -p target/tmp || return 1
-		local fail=0 manifest
-		for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
-			lean-rs-host-native lean-rs lean-rs-host \
-			lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
+		local fail=0
+		for crate in lean-rs-sys lean-toolchain lean-rs-runtime lean-rs; do
 			local baseline="$REPO_ROOT/docs/api-review/${crate}-public.txt"
 			if [[ ! -f "$baseline" ]]; then
 				log_err "Missing baseline: $baseline"
@@ -635,12 +574,8 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 				log_err "Could not create temporary API output for $crate"
 				return 1
 			fi
-			case "$crate" in
-			lean-rs-host* | lean-rs-worker-*) manifest=host/Cargo.toml ;;
-			*) manifest=Cargo.toml ;;
-			esac
 			if ! CARGO_INCREMENTAL=0 cargo "+${PUBLIC_API_NIGHTLY}" public-api \
-				--manifest-path "$manifest" --simplified -p "$crate" >"$actual"; then
+				--simplified -p "$crate" >"$actual"; then
 				log_err "Public-API generation failed for $crate"
 				fail=1
 			elif ! diff -u "$baseline" "$actual"; then

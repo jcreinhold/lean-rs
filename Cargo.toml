@@ -1,14 +1,4 @@
 [workspace]
-exclude = [
-  "crates/lean-rs-host",
-  "crates/lean-rs-host-contract",
-  "crates/lean-rs-host-native",
-  "crates/lean-rs-worker-child",
-  "crates/lean-rs-worker-parent",
-  "crates/lean-rs-worker-protocol",
-  "host",
-  "profiling",
-]
 members = [
   "crates/lean-rs",
   "crates/lean-rs-abi",
@@ -24,16 +14,13 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/jcreinhold/lean-rs"
 rust-version = "1.94"
-version = "0.16.0"
+version = "0.17.0"
 
 [workspace.dependencies]
-lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.16.0" }
-lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.16.0" }
-# Only the default host-compat features use these two dependencies.
-lean-rs-host-contract = { path = "crates/lean-rs-host-contract", version = "0.16.0" }
-lean-rs-host-native = { path = "crates/lean-rs-host-native", version = "0.16.0" }
-lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.16.0" }
-lean-toolchain = { default-features = false, path = "crates/lean-toolchain", version = "0.16.0" }
+lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.17.0" }
+lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.17.0" }
+lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.17.0" }
+lean-toolchain = { default-features = false, path = "crates/lean-toolchain", version = "0.17.0" }
 
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 serde = { version = "1", features = ["derive"] }

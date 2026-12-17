@@ -26,11 +26,8 @@ version.workspace = true
 
 [dependencies]
 lean-rs-runtime = { workspace = true }
-lean-rs-host-native = { workspace = true, optional = true }
 
 [features]
-default = ["host-compat"]
-host-compat = ["dep:lean-rs-host-native"]
 fuzzing = ["lean-rs-runtime/fuzzing"]
 
 [package.metadata.docs.rs]

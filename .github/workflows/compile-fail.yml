@@ -5,8 +5,8 @@ name: Compile-fail
 # `rustc` diagnostics whose wording/whitespace drifts across platforms and
 # toolchain versions, so they are gated behind `RUN_TRYBUILD=1` and run only
 # here—the per-PR `ci.yml` matrix does not. A stable-toolchain bump that
-# changes a diagnostic requires repeating the commands below for both
-# workspaces with `TRYBUILD=overwrite`.
+# changes a diagnostic requires repeating the command below
+# with `TRYBUILD=overwrite`.
 
 on:
   push:
@@ -71,6 +71,4 @@ jobs:
         env:
           RUN_TRYBUILD: "1"
           RUSTC_WRAPPER: ${{ github.workspace }}/scripts/trybuild-linked-fixture-rustc.sh
-        run: |
-          cargo test -p lean-rs-sys -p lean-rs --test compile_fail_surface
-          RUN_TRYBUILD=host cargo test --manifest-path host/Cargo.toml -p lean-rs-host --test compile_fail_surface
+        run: cargo test -p lean-rs-sys -p lean-rs --test compile_fail_surface

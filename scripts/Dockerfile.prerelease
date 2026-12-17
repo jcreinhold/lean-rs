@@ -28,9 +28,7 @@
 # same semantics CI would see on that arch. Pass `--docker-platform
 # linux/amd64` to the script for CI-exact reproduction on Apple
 # Silicon — that route emulates under QEMU, which is slow and can
-# subtly break timing-sensitive or syscall-sensitive tests (the
-# session-leak loops time out and `posix_spawn` defers ENOENT to the
-# child process instead of returning synchronously).
+# affect timing-sensitive tests.
 FROM ubuntu:24.04
 
 ARG LEAN_VERSION=4.37.0

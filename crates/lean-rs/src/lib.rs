@@ -6,11 +6,7 @@
 //! module, and call typed `@[export]` functions with first-class type
 //! marshalling. The standard Lean service layer (`LeanHost`,
 //! `LeanCapabilities`, `LeanSession`, plus the evidence and meta surfaces)
-//! lives in the sibling
-//! [`lean-rs-host`](https://docs.rs/lean-rs-host) crate, with its own
-//! bundled `lean_rs_host_*` shim sources. The default `host-compat` feature
-//! keeps the native host bridge and worker tokens available during migration.
-//! Direct bindings can disable default features.
+//! lives in [`lean-rs-host`](https://docs.rs/lean-rs-host).
 //!
 //! When Lean owns the executable, the generated native adapter uses
 //! [`entry::io`] to borrow the caller's runtime. The Rust implementation
@@ -82,15 +78,11 @@
 //! - [`abi`]—unsafe native conversion contracts and sealed C representations,
 //!   plus safe owned-data inspection. Semantic handles cannot be created by
 //!   decoding arbitrary objects through a safe conversion trait.
-//! - `host_bridge` (with `host-compat`)—operations on explicitly attested host
-//!   capabilities and immutable import scopes.
 //!
 //! ## Layering
 //!
 //! This crate re-exports `lean-rs-runtime`, which owns the runtime and
-//! checked calls. The safe host and worker child use `lean-rs-host-native`
-//! directly for their attested operations. The default compatibility paths
-//! re-export those same types and share the same import lock.
+//! checked calls. Applications that need attested imports use `lean-rs-host-native`.
 //! Embedders that genuinely need the raw `lean_*` symbols can depend
 //! on `lean-rs-sys` directly, accepting its full `unsafe` discipline.
 //!
@@ -106,20 +98,8 @@
 pub use lean_rs_runtime::fuzz_entry;
 pub use lean_rs_runtime::{abi, callback, entry, error, handle, runtime};
 
-#[cfg(feature = "host-compat")]
-pub use lean_rs_host_native::host_bridge;
-#[doc(hidden)]
-#[cfg(feature = "host-compat")]
-pub use lean_rs_host_native::support as __host_internals;
-
 /// Compiled libraries, typed exports and their runtime ownership.
 pub mod module {
-    #[cfg(feature = "host-compat")]
-    pub use lean_rs_host_native::module::{
-        AuthorizedWorkerSnapshot, HostImportIdentity, HostImportOptions, LoadedHostArtifacts, TrustedBracketedImports,
-        TrustedHostCapability, TrustedHostImports, TrustedWorkerCapability, WorkerBinaryBinding, WorkerBindingFailure,
-        WorkerExportContract, WorkerStringBinding, WorkerUnitBinding,
-    };
     pub use lean_rs_runtime::module::{
         BuiltCapabilityArtifact, DecodeCallResult, LeanAbi, LeanArgs, LeanBuildManifest, LeanBuiltCapability,
         LeanBuiltCapabilityError, LeanCReprAbi, LeanCapability, LeanCheckedExportError, LeanExportAbiRepr,

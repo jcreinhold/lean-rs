@@ -52,19 +52,6 @@ jobs:
           prefix=$(scripts/lean-release-prefix.sh "${{ env.LEAN_VERSION_HEAD }}")
           printf 'LEAN_SYSROOT=%s\n' "$prefix" >> "$GITHUB_ENV"
 
-      - name: Build Lake packages
-        run: |
-          (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd crates/lean-rs-host/shims/lean-rs-interop-shims && lake -R -KleanRsGeneratedShims=true build)
-          (cd crates/lean-rs-host/shims/lean-rs-host-shims && lake build)
-          (cd fixtures/lean && lake build)
-          (cd fixtures/interop-shims && lake build)
-
-      - name: Loader regression suite
-        run: |
-          cargo +nightly test --manifest-path host/Cargo.toml -p lean-rs-worker-child \
-            --test loader_regressions -- --nocapture --test-threads=1
-
       - name: ASan Rust-only helper tests
         env:
           RUSTFLAGS: "-Z sanitizer=address -Cdebug-assertions=on"
@@ -75,7 +62,7 @@ jobs:
 
       - name: In-process Lean ASan compatibility note
         run: |
-          echo "::notice::In-process Lean runtime tests are not ASan-instrumented in CI. Lean's shared runtime is uninstrumented and currently crashes Linux ASan before producing actionable Rust diagnostics. Loader regressions, normal workspace tests, worker containment tests, and release/manual ABI fuzzing remain the gates for those paths."
+          echo "::notice::In-process Lean runtime tests are not ASan-instrumented in CI. Lean's shared runtime is uninstrumented and currently crashes Linux ASan before producing actionable Rust diagnostics. Workspace tests and ABI fuzzing cover those paths."
 
   miri:
     name: Miri (pure-Rust FFI boundary)

@@ -51,3 +51,6 @@ crates/*/fuzz/target/
 .pi/node_modules/
 .pi/sessions/
 .pi/tasks/
+
+# Leave an existing local template build alone when switching from 0.16.
+/templates/shipped-lean-crate/Cargo.lock

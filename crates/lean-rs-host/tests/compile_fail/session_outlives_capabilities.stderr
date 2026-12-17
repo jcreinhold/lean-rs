@@ -1,8 +1,0 @@
-error[E0515]: cannot return value referencing function parameter `caps`
- --> tests/compile_fail/session_outlives_capabilities.rs:7:5
-  |
-7 |     caps.session(imports, None, None).expect("session")
-  |     ----^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |     |
-  |     returns a value referencing data owned by the current function
-  |     `caps` is borrowed here

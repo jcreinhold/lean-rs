@@ -10,8 +10,7 @@ Use `LeanCapability::from_build_manifest` with `build_manifest!` and `exported` 
 `@[export]`. The loader checks the recorded Lean type, library identity and symbol kind. An unchecked binding or custom
 native conversion needs `unsafe` and a complete representation and ownership contract. Callbacks stay in one process.
 
-For direct bindings, disable default features on both `lean-rs` and the `lean-toolchain` build dependency. The default
-`host-compat` feature keeps the prover bridge and worker contracts available to existing callers. See the
+The binding has no host dependencies. See the
 [examples](https://github.com/jcreinhold/lean-rs#example) for both directions.
 
 The supported Lean releases are in the [version matrix](https://github.com/jcreinhold/lean-rs#version-matrix).

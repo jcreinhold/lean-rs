@@ -97,12 +97,9 @@ jobs:
         run: |
           printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > crates/lean-rs-host/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > crates/lean-rs-host/shims/lean-rs-host-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > fixtures/lean/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > fixtures/interop-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > examples/lean-calls-rust/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > templates/shipped-lean-crate/lean/lean-toolchain
 
       - name: Build Lake packages
         run: |
@@ -147,14 +144,10 @@ jobs:
         run: cargo +nightly fuzz run abi_decode -- -runs=200000 -max_total_time=120
 
       - name: cargo fmt --check
-        run: |
-          cargo fmt --all --check
-          cargo fmt --manifest-path host/Cargo.toml --all --check
+        run: cargo fmt --all --check
 
       - name: cargo clippy --all-targets -- -D warnings
-        run: |
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo clippy --manifest-path host/Cargo.toml --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Lint workflows and their shell scripts
         if: matrix.os == 'ubuntu-latest'
@@ -162,41 +155,21 @@ jobs:
           actionlint
           shellcheck scripts/lean-release-prefix.sh scripts/publish-workspace.sh scripts/trybuild-linked-fixture-rustc.sh
 
-      - name: Required SDK worker tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = "macOS" ] && ! command -v gtimeout >/dev/null; then
-            brew install coreutils
-          fi
-          cargo fetch --locked --manifest-path fixtures/metadata-qualification/app/Cargo.toml
-          # Remove only the library path injected by this workflow's Lake setup.
-          # The qualifier still refuses inherited preloads and other loader overrides.
-          selection=$(env -u LD_LIBRARY_PATH python3 scripts/qualify_metadata.py broken-import --emit-host-selection --run-typed --workspace-shims)
-          printf '%s\n' "$selection" | grep '^LEAN_RS_TEST_ORDINARY_HOST_SHIMS=' >> "$GITHUB_ENV"
-          printf '%s\n' "$selection" | grep '^LEAN_RS_TEST_REMAINING_FILTER=' >> "$GITHUB_ENV"
-
       # See `ci.yml` for the rationale on `RUST_BACKTRACE=0` and
       # `LD_PRELOAD=libgcc_s.so.1` here.
-      - name: cargo nextest run
+      - name: cargo xtest-ci
         env:
           RUST_BACKTRACE: "0"
           LD_PRELOAD: ${{ matrix.os == 'ubuntu-latest' && '/usr/lib/x86_64-linux-gnu/libgcc_s.so.1' || '' }}
-        run: |
-          test -n "${LEAN_RS_TEST_REMAINING_FILTER-}"
-          python3 scripts/qualify_metadata.py workspace-tests "$LEAN_RS_TEST_REMAINING_FILTER"
+        run: cargo xtest-ci
 
       - name: cargo test --doc
-        run: |
-          cargo test --doc --workspace
-          cargo test --manifest-path host/Cargo.toml --doc --workspace
+        run: cargo test --doc --workspace
 
       - name: cargo doc --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
-        run: |
-          cargo doc --no-deps --workspace
-          cargo doc --manifest-path host/Cargo.toml --no-deps --workspace
+        run: cargo doc --no-deps --workspace
 
       # docs.rs builds only on Linux, so the docs.rs-mode build only
       # needs to run on the Ubuntu cell.
@@ -205,15 +178,13 @@ jobs:
         env:
           DOCS_RS: "1"
           RUSTDOCFLAGS: "-D warnings"
-        run: |
-          cargo doc --no-deps --workspace
-          cargo doc --manifest-path host/Cargo.toml --no-deps --workspace
+        run: cargo doc --no-deps --workspace
 
-      - name: Build both binding examples and the detached host from tarballs
+      - name: Build both binding examples from tarballs
         if: matrix.os == 'macos-latest'
         run: python3 -B scripts/check_package_docsrs.py --skip-docs
 
-      - name: Build both binding examples, the detached host and docs.rs from tarballs
+      - name: Build both binding examples and docs.rs from tarballs
         if: matrix.os == 'ubuntu-latest'
         run: python3 -B scripts/check_package_docsrs.py
 
@@ -304,18 +275,13 @@ jobs:
         run: |
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs-host/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs-host/shims/lean-rs-host-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/lean/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/interop-shims/lean-toolchain
           printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > examples/lean-calls-rust/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > templates/shipped-lean-crate/lean/lean-toolchain
 
       - name: Build Lake packages
         run: |
           (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd crates/lean-rs-host/shims/lean-rs-interop-shims && lake -R -KleanRsGeneratedShims=true build)
-          (cd crates/lean-rs-host/shims/lean-rs-host-shims && lake -R -KleanRsGeneratedShims=true build)
           (cd fixtures/lean && lake build)
           (cd fixtures/interop-shims && lake build)
           if [ "$RUNNER_OS" = "Linux" ]; then
@@ -332,20 +298,14 @@ jobs:
           mkdir -p target/tmp
           actual=$(mktemp target/tmp/public-api.XXXXXX)
           trap 'rm -f "$actual"' EXIT
-          for crate in lean-rs-sys lean-rs-host-contract lean-toolchain lean-rs-runtime \
-                       lean-rs-host-native lean-rs lean-rs-host \
-                       lean-rs-worker-protocol lean-rs-worker-parent lean-rs-worker-child; do
+          for crate in lean-rs-sys lean-toolchain lean-rs-runtime lean-rs; do
             baseline="docs/api-review/${crate}-public.txt"
             if [ ! -f "$baseline" ]; then
               echo "::error::Missing baseline: $baseline"
               fail=1
               continue
             fi
-            case "$crate" in
-              lean-rs-host*|lean-rs-worker-*) manifest=host/Cargo.toml ;;
-              *) manifest=Cargo.toml ;;
-            esac
-            cargo +nightly-2026-06-18 public-api --manifest-path "$manifest" --simplified -p "$crate" > "$actual"
+            cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > "$actual"
             if ! diff -u "$baseline" "$actual"; then
               echo "::error::Public-API drift for $crate. Regenerate $baseline in the same commit that bumps the version."
               fail=1

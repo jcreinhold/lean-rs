@@ -5,8 +5,8 @@ usage() {
 	cat <<'HELP'
 Usage: scripts/test_linux_docker.sh [--platform linux/amd64|linux/arm64]
        [--package NAME] [--test NAME | --lib] [--filter TEXT]
-Defaults: linux/amd64, lean-rs-worker-parent, --lib.
-Packages: lean-rs-worker-parent, lean-rs-worker-protocol, lean-rs-abi.
+Defaults: linux/amd64, lean-rs-abi, --lib.
+Packages: lean-rs-abi.
 Optional filters select libtest names; they are not shell or Cargo arguments.
 Requires Docker Desktop and GNU timeout (timeout or gtimeout).
 HELP
@@ -16,7 +16,7 @@ fail() {
 	exit 2
 }
 platform=linux/amd64
-package=lean-rs-worker-parent
+package=lean-rs-abi
 target=(--lib)
 filter=
 while (($#)); do
@@ -52,8 +52,7 @@ while (($#)); do
 done
 case "$platform" in linux/amd64 | linux/arm64) ;; *) fail 'Unsupported platform' ;; esac
 case "$package" in
-lean-rs-worker-parent | lean-rs-worker-protocol) manifest=host/Cargo.toml ;;
-lean-rs-abi) manifest=Cargo.toml ;;
+lean-rs-abi) ;;
 *) fail 'Only the documented link-free packages are supported' ;;
 esac
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
@@ -64,7 +63,7 @@ unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
 endpoint=$(docker --context desktop-linux context inspect desktop-linux --format '{{.Endpoints.docker.Host}}') ||
 	fail 'Docker Desktop context desktop-linux is unavailable'
 case "$endpoint" in unix:///*) ;; *) fail 'Docker Desktop must use a local Unix socket' ;; esac
-test_args=(--manifest-path "$manifest" -p "$package" "${target[@]}")
+test_args=(-p "$package" "${target[@]}")
 if [[ -n $filter ]]; then test_args+=("$filter"); fi
 if command -v timeout >/dev/null; then
 	timer=timeout
