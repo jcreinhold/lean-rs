@@ -20,6 +20,7 @@
 
 #![deny(unsafe_code)]
 
+mod bindings;
 mod build_helpers;
 mod built_capability;
 mod diagnostics;
