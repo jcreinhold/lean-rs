@@ -7,11 +7,24 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use lean_rs_sys::closure::lean_alloc_closure;
 use lean_rs_sys::external::{lean_alloc_external, lean_register_external_class};
 use lean_rs_sys::lean_object;
-use lean_rs_sys::object::lean_is_exclusive;
+use lean_rs_sys::object::{lean_is_exclusive, lean_object_byte_size, lean_object_data_byte_size};
 
 use super::{borrow, visit, wrap};
 use crate::abi::traits::IntoLean;
 use crate::{DecodeCallResult, LeanIo, LeanRuntime, Obj};
+
+#[test]
+#[allow(unsafe_code, reason = "check Lean's size queries on an owned external object")]
+fn resource_reports_its_native_allocation_size() {
+    let rt = LeanRuntime::init().expect("init");
+    let owner = wrap(rt, 42_u32);
+    // lean_external_object has an eight-byte header and two pointers.
+    let expected = size_of::<u64>() + 2 * size_of::<*mut c_void>();
+    let ptr = owner.as_raw_borrowed();
+    // SAFETY: owner keeps the fully initialized heap object live for both reads.
+    let sizes = unsafe { (lean_object_byte_size(ptr), lean_object_data_byte_size(ptr)) };
+    assert_eq!(sizes, (expected, expected));
+}
 
 #[test]
 #[allow(unsafe_code, reason = "construct an unrelated external class with inert callbacks")]

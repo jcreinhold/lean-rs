@@ -90,6 +90,9 @@ in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and sk
   Both native examples check all cases, nested fields and errors as data. `Ownership.lean` checks shared fields.
   `check.py` rejects renamed fields and variants, dependent fields, unsupported fields and recursion.
 - **Rust resources.** A native `LeanRs.Resource Tag` owns a Rust value through a Lean external object.
+  On the supported Lean 4.37 mimalloc builds, `lean-rs-sys` writes the aligned allocation size into the
+  external object's header. `resource_reports_its_native_allocation_size` checks both Lean size queries.
+  Recheck the allocator and header together when changing toolchains.
   [The resource adapter](../crates/lean-rs-runtime/src/entry/resource.rs) checks the heap tag and the private
   class identity before reading the payload, then downcasts to the Rust type named by `Tag`. The payload
   is a Rust-only leaf, so the traversal callback has no Lean children to visit. The type must be

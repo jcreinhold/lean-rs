@@ -4,7 +4,7 @@
 
 use core::ffi::c_void;
 
-use crate::consts::LEAN_EXTERNAL;
+use crate::consts::{LEAN_EXTERNAL, LEAN_MAX_SMALL_OBJECT_SIZE, LEAN_OBJECT_SIZE_DELTA};
 use crate::repr::LeanExternalObjectRepr;
 use crate::types::{lean_obj_res, lean_object};
 
@@ -24,7 +24,7 @@ unsafe extern "C" {
     ) -> *mut c_void;
 }
 
-/// Allocate an external-data wrapper (`lean.h:1307–1313`).
+/// Allocate an external-data wrapper (`lean.h:1659–1665`).
 ///
 /// # Safety
 ///
@@ -33,16 +33,28 @@ unsafe extern "C" {
 /// to the class's finalize and foreach callbacks.
 #[inline(always)]
 pub unsafe fn lean_alloc_external(cls: *mut c_void, data: *mut c_void) -> lean_obj_res {
-    // SAFETY: `lean_alloc_object` returns a fresh small-object allocation
-    // sized for `LeanExternalObjectRepr`; we initialize the header, class,
-    // and data fields before returning.
+    // In the supported mimalloc builds, lean_alloc_small_object writes
+    // the aligned byte count before lean_set_st_header. The exported
+    // lean_alloc_object leaves that part of the header to us.
+    const SIZE: usize = size_of::<LeanExternalObjectRepr>();
+    const {
+        assert!(SIZE.is_multiple_of(LEAN_OBJECT_SIZE_DELTA));
+        assert!(SIZE <= LEAN_MAX_SMALL_OBJECT_SIZE && SIZE <= u16::MAX as usize);
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the size fits u16 by the compile-time assertion"
+    )]
+    let header_size = SIZE as u16;
+    // SAFETY: the allocation holds a complete LeanExternalObjectRepr.
+    // Initialize its header, class and data before publishing the pointer.
     unsafe {
-        let raw = crate::object::lean_alloc_object(core::mem::size_of::<LeanExternalObjectRepr>());
+        let raw = crate::object::lean_alloc_object(SIZE);
         let repr = raw.cast::<LeanExternalObjectRepr>();
         (*repr).header.m_rc = core::sync::atomic::AtomicI32::new(1);
         (*repr).header.m_tag = LEAN_EXTERNAL;
         (*repr).header.m_other = 0;
-        (*repr).header.m_cs_sz = 0;
+        (*repr).header.m_cs_sz = header_size;
         (*repr).class = cls;
         (*repr).data = data;
         raw
