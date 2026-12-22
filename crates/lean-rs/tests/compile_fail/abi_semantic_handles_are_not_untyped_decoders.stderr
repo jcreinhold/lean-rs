@@ -8,11 +8,11 @@ error[E0277]: the trait bound `LeanName<'static>: TryFromLean<'_>` is not satisf
             ()
             (A, B)
             (A, B, C)
+            ByteArray
+            Nat
             Obj<'lean>
             Option<T>
             Result<T, E>
-            String
-            Vec<T>
           and $N others
 note: required by a bound in `safe_decoder`
  --> tests/compile_fail/abi_semantic_handles_are_not_untyped_decoders.rs:4:27
@@ -30,11 +30,11 @@ error[E0277]: the trait bound `LeanExpr<'static>: TryFromLean<'_>` is not satisf
             ()
             (A, B)
             (A, B, C)
+            ByteArray
+            Nat
             Obj<'lean>
             Option<T>
             Result<T, E>
-            String
-            Vec<T>
           and $N others
 note: required by a bound in `safe_decoder`
  --> tests/compile_fail/abi_semantic_handles_are_not_untyped_decoders.rs:4:27
@@ -52,11 +52,11 @@ error[E0277]: the trait bound `LeanLevel<'static>: TryFromLean<'_>` is not satis
             ()
             (A, B)
             (A, B, C)
+            ByteArray
+            Nat
             Obj<'lean>
             Option<T>
             Result<T, E>
-            String
-            Vec<T>
           and $N others
 note: required by a bound in `safe_decoder`
  --> tests/compile_fail/abi_semantic_handles_are_not_untyped_decoders.rs:4:27
@@ -74,11 +74,11 @@ error[E0277]: the trait bound `LeanDeclaration<'static>: TryFromLean<'_>` is not
              ()
              (A, B)
              (A, B, C)
+             ByteArray
+             Nat
              Obj<'lean>
              Option<T>
              Result<T, E>
-             String
-             Vec<T>
            and $N others
 note: required by a bound in `safe_decoder`
   --> tests/compile_fail/abi_semantic_handles_are_not_untyped_decoders.rs:4:27

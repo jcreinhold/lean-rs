@@ -88,7 +88,8 @@ def check_adapters(folder):
     def check_rust(adapters, *reject):
         path = folder / "adapters.rs"
         path.write_text(adapters)
-        run("cargo", "check", "--locked", "--lib", LEAN_RS_ADAPTERS=path, reject=reject)
+        # CI forces color, which inserts escape sequences inside types such as fn(u64).
+        run("cargo", "check", "--color=never", "--locked", "--lib", LEAN_RS_ADAPTERS=path, reject=reject)
 
     check_rust(expected)
     check_rust(generate("label : String", "label : UInt64"), "Labels.normalize", "fn(u64)", "mismatched types")

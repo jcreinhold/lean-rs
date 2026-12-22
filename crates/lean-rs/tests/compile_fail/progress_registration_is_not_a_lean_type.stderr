@@ -12,9 +12,9 @@ error[E0277]: the trait bound `&LeanProgressCallback<'_>: LeanAbi<'_>` is not sa
              ()
              (A, B)
              (A, B, C)
+             ByteArray
              LeanDeclaration<'lean>
              LeanExpr<'lean>
-             LeanLevel<'lean>
            and $N others
    = note: required for `(&LeanProgressCallback<'_>, u64)` to implement `LeanArgs<'_>`
 note: required by a bound in `LeanCapability::<'lean>::exported`
@@ -41,9 +41,9 @@ error[E0277]: the trait bound `&LeanProgressCallback<'_>: LeanType` is not satis
              ()
              (A, B)
              (A, B, C)
+             ByteArray
              LeanDeclaration<'_>
              LeanExpr<'_>
-             LeanIo<T>
            and $N others
    = note: required for `(&LeanProgressCallback<'_>, u64)` to implement `LeanTypedArgs`
 note: required by a bound in `LeanCapability::<'lean>::exported`
