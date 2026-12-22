@@ -2,6 +2,7 @@
 
 use super::except::Except;
 use super::traits::{IntoLean, LeanBoxedAbi, TryFromLean};
+use super::{ByteArray, Int, Nat};
 use crate::{LeanResult, LeanRuntime, Obj};
 
 /// Keep native element encoding independent of safely extensible `IntoLean`.
@@ -47,6 +48,32 @@ checked_leaves!(
     char,
     String
 );
+
+// These leaves use the same object representation as a direct argument,
+// a function result and a nested field. Scalars have separate unboxed slots.
+macro_rules! object_leaves {
+    ($($ty:ty),+ $(,)?) => {
+        checked_leaves!($($ty),+);
+        $(
+            // SAFETY: the checked codec builds and consumes one owned object of this Lean type.
+            #[allow(unsafe_code, reason = "transfer the owned object across the native call boundary")]
+            unsafe impl<'lean> crate::LeanAbi<'lean> for $ty {
+                type CRepr = *mut lean_rs_sys::lean_object;
+
+                fn into_c(self, runtime: &'lean LeanRuntime) -> Self::CRepr {
+                    self.into_lean(runtime).into_raw()
+                }
+
+                unsafe fn from_c(raw: Self::CRepr, runtime: &'lean LeanRuntime) -> LeanResult<Self> {
+                    // SAFETY: the native caller transfers one initialized object from this runtime.
+                    Self::try_from_lean(unsafe { Obj::from_owned_raw(runtime, raw) })
+                }
+            }
+        )+
+    };
+}
+
+object_leaves!(ByteArray, Nat, Int);
 
 // SAFETY: the identity decoder retains the original owned object and lifetime.
 #[allow(unsafe_code, reason = "native identity decoder retains object ownership")]

@@ -32,7 +32,8 @@ Only process exit resets Lean. Cross-process build scheduling and search ranking
 
 ### Dependency direction
 
-The five crates above are the entire release. Only `lean-rs-sys` declares the native link. The runtime owns one
+The five crates above are the entire Cargo release. The [Lake package](../lakefile.lean) ships as source in the
+same repository. Only `lean-rs-sys` declares the native link. The runtime owns one
 initialization cell and one callback registry. The separate host repository consumes these crates through Cargo's
 registry. It owns trust decisions, import transactions, shim signatures, sessions and workers. Even optional dependencies
 on the host or workers would prevent publishing the binding first. The package check rejects them.
@@ -48,17 +49,73 @@ in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and sk
 
 - **Packaging.** `scripts/check_package_docsrs.py` unpacks the five binding crates without a host package and checks the
   locked Cargo graph for each example. It runs both native applications without loader overrides. A separate Lake
-  package imports `Labels` by path and gets its static library through the library's link objects. This checks a local
-  dependency. The docs.rs simulation also checks that the default graph resolves exactly one runtime and one owner of
-  the native link.
+  package imports `Labels` by path and gets its static library through the library's link objects.
+  `check_fresh_extension` builds the [guide](lean-calls-rust.md) against a local Git revision containing only the
+  Lake sources, toolchain pin and licenses. It checks Rust edits, symbol changes and rejection of a borrowed
+  parameter after a successful build. `check_record_change` renames a field in the packaged Cargo example and
+  checks that the Rust caller fails to compile even though its wire type stayed the same.
+  The docs.rs simulation checks that the graph resolves exactly one runtime
+  and one owner of the native link.
 - **Rust calls Lean.** `CargoLeanCapability::interop(false)` skips callback discovery. The host requires that library
   with `interop(true)`. Existing build scripts retain discovery. `interop_selection_controls_both_build_and_probe`
   checks both choices. Generated methods borrow their capability and go through `exported`. The Cargo example checks
   nested IO, signed boundaries, errors and a mismatch between two pointer-shaped results.
-- **Lean calls Rust.** The native example checks a compiled interface before building its Rust archive. A scoped runtime
-  borrow in `entry::io` lets the adapter consume one owned argument. The adapter converts errors and unwinding panics to
-  bounded Lean IO errors. `Main.lean` checks repeated calls, Unicode, embedded NULs and recovery. This path covers the
-  native executable only.
+- **Lean calls Rust.** The `rustStatic` module facet takes the interface from Lake's `olean` job. The
+  [generator](../lake/Generate.lean) verifies the resolved path and reads only the selected module's own
+  `@[extern]` declarations. Each must be a safe, monomorphic opaque function with explicit owned arguments and
+  an `IO` result. Ordinary entries take one argument. Resource operations take the resource, an input and a
+  visitor. The final name component selects a Rust function. The external symbol names the native entry.
+  Both must be unique in the module. The library author reserves those symbols across the linked application.
+  [`check.py`](../examples/lean-calls-rust/check.py) checks regeneration, stale interfaces, ownership annotations,
+  names, unsupported types, excessive nesting and signature mismatches.
+- **First-order values.** Both generators accept [the same value types](lean-calls-rust.md#first-order-values)
+  up to depth 32. An outer `IO` uses one level. The Lake generator inspects each type constructor, then checks
+  the full Rust signature at compile time. `LeanAbi::CRepr` supplies the argument slot in both directions.
+  A scoped runtime borrow in `entry::run` lets each adapter consume its owned inputs. An outer Rust error or
+  unwinding panic becomes a bounded Lean IO error. An inner `Result<T, E>` represents an `Except E T` value.
+  `check_first_order` in the package check exercises direct scalar slots, boxed results and both branches of a
+  nested `Except`. `Main.lean` and `Ownership.lean` check repeated calls, Unicode, embedded NULs, recovery and
+  release of arrays, shared strings, packed bytes and heap integers in the native example.
+  Both examples compute on 201-bit values and pass `ByteArray × Nat × Int` as a nested result.
+  `check.py` and the Cargo example reject mismatched integer and byte array signatures before dispatch.
+- **Records and variants.** [The Lean commands](../LeanRs.lean) generate total conversions for each
+  `rust_type` and first-order wrappers for `rust_export` and `rust_extern`. Only Lean matches and constructs
+  application values. Empty payloads use `Unit`, single fields pass through directly and multiple fields
+  form right-nested products. Each variant except the last occupies the error arm of a nested `Except`.
+  The last case occupies the remaining payload. Each possible value therefore identifies one valid case.
+  [Shape](../LeanRs/Shape.lean) reads the elaborated field and constructor types.
+  [Rust](../LeanRs/Rust.lean) renders the reachable application types and checks the first-order wrapper
+  against the original function in both directions. A checked export handle still binds the actual
+  first-order signature. Entry conversions run inside the existing panic boundary. No new raw ABI is needed.
+  Both native examples check all cases, nested fields and errors as data. `Ownership.lean` checks shared fields.
+  `check.py` rejects renamed fields and variants, dependent fields, unsupported fields and recursion.
+- **Rust resources.** A native `LeanRs.Resource Tag` owns a Rust value through a Lean external object.
+  [The resource adapter](../crates/lean-rs-runtime/src/entry/resource.rs) checks the heap tag and the private
+  class identity before reading the payload, then downcasts to the Rust type named by `Tag`. The payload
+  is a Rust-only leaf, so the traversal callback has no Lean children to visit. The type must be
+  `Send + Sync + 'static`. Lean can share the object across tasks and finalize it on any thread. The last
+  reference drops the payload once. An unwinding destructor panic is contained. Checked by
+  `resource_checks_class_before_payload_and_checks_rust_type` and
+  `final_reference_contains_a_panicking_destructor_once` in [the runtime tests](../crates/lean-rs-runtime/src/entry/resource/tests.rs).
+- **Lean visitors.** An operation borrows the resource and a synchronous `P → IO D` visitor for one call.
+  The adapter holds the owning references across reentry. Each application consumes an additional closure
+  reference and a boxed input. On Lean 4.37 the boxed closure also takes the scalar world token, even though
+  the native entry omits it. The existing `LeanIo<D>` decoder consumes the result. Recheck both signatures
+  when updating Lean. The visitor stays on the calling Lean thread. No binding lock spans a callback.
+  [Search.lean](../examples/lean-calls-rust/Search.lean) checks nested searches, a concurrent query during
+  worker cancellation, error propagation, reuse and disposal. `Ownership.lean` checks reference release
+  on stop and error. `unwind_after_visitor_releases_inputs_and_returns_an_io_error` covers Rust unwind.
+  `check.py` rejects escaping borrows, cross-thread visitor calls, thread-local state and signature mismatches.
+- **Adapter dependency.** The export reader reports an import of the Lean adapter package. Lake names its
+  shared library. The build records its digest, symbol visibility and initializer before the importing module.
+  The read-only probe asks Lake with `--no-build` and rechecks the digest. Only selected adapted exports
+  invoke the Rust renderer in that Lake workspace. The manifest holds names and types, never Rust source.
+  Checked by `adapter_import_records_and_rechecks_the_initializer_dependency`, the ordinary build without
+  the package in `a_build_writes_the_manifest_for_the_library_lake_names` and the packaged Cargo example.
+- **Native archive.** Select one interface module per Rust static library. Lake checks the adapter on every
+  build and writes it only when it changes. Cargo tracks the included file and implementation under `--locked`
+  with Lake's `LEAN_SYSROOT`. The facet selects the static library reported for that package's manifest and
+  traces its contents. Lake owns the final link. Compiling the interface requires no Rust output.
 
 Put new code in the lowest crate that owns its inputs. When one Lake command answers the question, ask Lake. A crate
 never names a caller.
@@ -167,6 +224,17 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   owned references. Checked by the round-trip tests in `lean-rs-runtime/src/abi/tests.rs`, and
   `nested_native_containers_preserve_values_and_owned_references` and
   `boxed_float_decoding_preserves_initialized_bit_patterns` in `lean-rs/tests/abi_native_roundtrips.rs`.
+- **Packed bytes.** `abi::ByteArray` owns a Rust byte buffer. Its decoder checks for a scalar array with
+  one-byte elements before copying the initialized payload. `Vec<u8>` keeps the boxed `Array UInt8` layout.
+  Checked by the `bytearray_round_trips_*` tests, `bytearray_rejects_a_wider_scalar_array_even_when_empty`
+  and `byte_arrays_and_integers_reject_incompatible_payloads`.
+- **Lossless integers.** `abi::Nat` and `abi::Int` use `num-bigint`. Each crosses in a Lean object slot.
+  Machine-sized inputs use Lean's integer constructors. Larger inputs use canonical decimal numerals.
+  Decoding distinguishes tagged scalars from heap integers and uses Lean arithmetic to read the magnitude
+  in base `2^24` without depending on the MPZ layout. Checked narrowing rejects overflow before decoding the
+  magnitude. Some scalar encodings overlap, so only the declared type can distinguish a `Nat` from an `Int`.
+  Checked by `machine_bounds_and_heap_integers_preserve_every_bit`, `nat_succ_of_max_small_decodes_the_first_heap_value`
+  and `byte_arrays_and_integers_reject_incompatible_payloads`.
 - **Wrong shapes are errors.** A constructor of the wrong shape, or one without scalar storage, is an error and never a
   panic, and taking fields keeps their ownership. Checked by `malformed_object_shape_errors_without_panicking` and
   `take_ctor_objects_preserves_field_ownership` in `lean-rs-runtime/src/abi/structure.rs`, and
@@ -176,7 +244,8 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   `signed_scalar_arguments_cross_in_the_unsigned_slot` and `signed_scalar_results_keep_their_sign` in
   `lean-rs-runtime/src/abi/tests.rs`, and `typed_export_lookup_passes_signed_scalars_through_the_unsigned_slot` and
   `typed_export_lookup_boxes_negative_int8_and_int16` in `lean-rs-runtime/src/module/tests.rs`.
-- **Fuzzed decoding.** The `abi_decode` fuzz target decodes arbitrary bytes under AddressSanitizer without a finding.
+- **Fuzzed decoding.** The `abi_decode` target checks decoder errors under AddressSanitizer. It also round-trips
+  integers from arbitrary byte strings and compares `Nat` narrowing with Rust's checked conversion.
   Checked by the "ABI fuzz smoke" step in `.github/workflows/release.yml`, on Linux.
 
 ### Loading and exports

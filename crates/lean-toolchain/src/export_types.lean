@@ -4,7 +4,8 @@ List the `@[export]` declarations a built Lean library defines, with their Lean 
 `lean-toolchain` runs this file as `lake env lean --stdin --run - <root module> <library dir>`
 after Lake builds a capability. It imports the root module, keeps the modules whose `.olean`
 lies under the library's build directory, which drops dependency packages, and prints one JSON
-array of `{symbol, declaration, lean_type}` rows.
+array of `{symbol, declaration, lean_type}` rows. When the root imports LeanRs, wrap the
+rows so the builder also loads that package before running the root initializer.
 
 An `unsafe` export gets no row. Its type does not state all the rules a caller must keep, so
 a type check cannot make a call to it safe: Rust reaches it only through an unchecked binding.
@@ -52,6 +53,7 @@ def main (args : List String) : IO UInt32 := do
   initSearchPath sysroot
   let env ← importModules #[{ module := root.toName }] {} (trustLevel := 1024)
   let libraryDir := (← IO.FS.realPath libraryDir).toString ++ System.FilePath.pathSeparator.toString
+  let usesAdapters := (env.getModuleIdx? `LeanRs).isSome && (env.getModuleIdx? `LeanRs.Shape).isSome
   let mut rows : Array Json := #[]
   for h : i in [0:env.header.moduleNames.size] do
     let module := env.header.moduleNames[i]
@@ -62,9 +64,12 @@ def main (args : List String) : IO UInt32 := do
       let some symbol := getExportNameFor? env name | continue
       let some info := env.find? name | continue
       if info.isUnsafe then continue
-      rows := rows.push <| Json.mkObj [
+      let adapter := usesAdapters && (`leanRsWire).isSuffixOf name && env.contains name.getPrefix
+      rows := rows.push <| Json.mkObj <| [
         ("symbol", toJson symbol.toString),
         ("declaration", toJson name.toString),
-        ("lean_type", toJson (render info.type false))]
-  IO.println (Json.arr rows).compress
+        ("lean_type", toJson (render info.type false))] ++
+        (if adapter then [("rust_adapter", toJson true)] else [])
+  let output := if usesAdapters then Json.mkObj [("lean_rs_exports", .arr rows)] else .arr rows
+  IO.println output.compress
   return 0

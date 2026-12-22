@@ -28,9 +28,9 @@
 //! earned case: `LeanSession::elaborate`, `kernel_check`, `elaborate_bulk`,
 //! and `make_name` each accepted `&str` from callers and previously paid
 //! a `String::to_owned()` only to reach `LeanAbi<'lean> for String`.
-//! A borrowed-only read, such as the test-only `bytearray::borrow_bytes`,
-//! stays a free function because it is a zero-copy *return*-direction
-//! helper and never needs to satisfy the `LeanAbi` arg-tuple bound.
+//! `bytearray::borrow_bytes` ties a temporary view to its source object.
+//! The public [`ByteArray`](super::ByteArray) decoder copies that view
+//! into an owned buffer before the object drops.
 
 use lean_rs_sys::lean_object;
 use lean_toolchain::LeanExportAbiRepr;

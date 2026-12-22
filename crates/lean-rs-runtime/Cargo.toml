@@ -17,6 +17,7 @@ version.workspace = true
 lean-rs-sys = { workspace = true }
 lean-toolchain = { workspace = true }
 libloading = "0.8"
+num-bigint = "0.4"
 # Symbol-table walk in `module::library` distinguishes Lean nullary-constant
 # globals (compiled by Lake as persistent `lean_object*` data-section
 # symbols) from callable functions. One-shot at `LeanLibrary::open` so the

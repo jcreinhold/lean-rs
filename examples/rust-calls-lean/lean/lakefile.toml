@@ -1,4 +1,8 @@
 name = "demo"
 
+[[require]]
+name = "leanRs"
+path = "../../.."
+
 [[lean_lib]]
 name = "Demo"

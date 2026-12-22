@@ -17,6 +17,8 @@
 
 use arbitrary::{Arbitrary, Unstructured};
 use lean_rs::LeanRuntime;
+use lean_rs::abi::traits::{IntoLean, TryFromLean};
+use lean_rs::abi::{Int, Nat, nat};
 use lean_rs::fuzz_entry::{
     LeanError, decode_array_u64, decode_bytearray, decode_ctor_tag, decode_except, decode_nat_u64, decode_option_u64,
     decode_string,
@@ -60,6 +62,7 @@ enum DecoderInput {
     NatU64 {
         kind: NatShape,
     },
+    Integer(Vec<u8>),
     CtorTag {
         tag: u8,
         num_objs: u8,
@@ -193,6 +196,16 @@ fuzz_target!(|data: &[u8]| {
             // SAFETY: each branch owns one refcount.
             let result = unsafe { decode_nat_u64(runtime, raw) };
             assert_clean(result.map(|_| ()));
+        }
+        DecoderInput::Integer(mut bytes) => {
+            // Include dense magnitudes and both signs across the scalar and heap boundaries.
+            bytes.truncate(256);
+            let n = Nat::from_bytes_le(&bytes);
+            let obj = n.clone().into_lean(runtime);
+            assert_eq!(nat::try_to_u64(obj.clone()).ok(), u64::try_from(&n).ok());
+            assert_eq!(Nat::try_from_lean(obj).ok(), Some(n));
+            let i = Int::from_signed_bytes_le(&bytes);
+            assert_eq!(Int::try_from_lean(i.clone().into_lean(runtime)).ok(), Some(i));
         }
         DecoderInput::CtorTag {
             tag,

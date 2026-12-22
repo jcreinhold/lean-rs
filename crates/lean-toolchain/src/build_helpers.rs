@@ -45,6 +45,16 @@ const INTEROP_LIBRARY: &str = "LeanRsInterop";
 /// The Lake package of `lean-rs-interop-shims`, which its module initializer names.
 const INTEROP_PACKAGE: &str = "lean_rs_interop_shims";
 
+// Even a compile-time import contributes a call to the full module initializer.
+const ADAPTER_LIBRARY: &str = "LeanRs";
+const ADAPTER_PACKAGE: &str = "leanRs";
+
+fn adapter_dependency(path: PathBuf) -> LeanLibraryDependency {
+    LeanLibraryDependency::path(path)
+        .export_symbols_for_dependents()
+        .initializer(ADAPTER_PACKAGE, ADAPTER_LIBRARY)
+}
+
 /// The lakefile option the lean-rs shim packages read to choose a versioned build directory.
 const GENERATED_SHIMS_OPTION: &str = "leanRsGeneratedShims";
 
@@ -302,7 +312,9 @@ impl CargoLeanCapability {
     /// and emit `cargo:rustc-env` directives for the manifest and library.
     ///
     /// Lake runs `query <target>:shared`, then `query LeanRsInterop:shared`
-    /// unless disabled or building that library itself. Afterwards this prints `cargo:rerun-if-changed`
+    /// unless disabled or building that library itself. When the module imports
+    /// the Lean adapter package, Lake also builds its shared library so the
+    /// initializer resolves. Afterwards this prints `cargo:rerun-if-changed`
     /// for each regular file at the top of the project root and each `.lean`
     /// file below it, skipping directories whose names start with `.`.
     ///
@@ -349,7 +361,7 @@ impl CargoLeanCapability {
     }
 
     fn build_with_runner(
-        self,
+        mut self,
         runner: &mut impl LakeRunner,
         cargo_metadata: CargoMetadata,
     ) -> Result<BuiltLeanCapability, LinkDiagnostics> {
@@ -372,9 +384,13 @@ impl CargoLeanCapability {
         }
         self.check_slot_files(answers.libraries())?;
         let library_dir = self.library_dir(&answers)?;
-        let export_types = self
-            .workspace(false)
-            .export_types_with(runner, &self.names().module, library_dir)?;
+        let (export_types, uses_adapters) =
+            self.workspace(false)
+                .export_types_with(runner, &self.names().module, library_dir)?;
+        if uses_adapters && self.needs_adapter_library() {
+            let path = self.workspace(false).shared_library_with(runner, ADAPTER_LIBRARY)?;
+            self.dependencies.insert(0, adapter_dependency(path));
+        }
         let digests = dylib_digests(&answers, &self.dependencies)
             .map_err(|error| self.unresolved(format!("could not hash a dylib ({error})")))?;
         self.finish(
@@ -414,7 +430,28 @@ impl CargoLeanCapability {
         let Some(Ok(export_types)) = actual.get("export_types").map(export_types::rows_from_json) else {
             return Ok(None);
         };
-        let digests = match dylib_digests(&answers, &self.dependencies) {
+        let mut dependencies = self.dependencies.clone();
+        let uses_adapters = export_types.iter().any(|row| row.rust_adapter)
+            || actual
+                .get("dependencies")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|deps| {
+                    deps.iter().any(|dep| {
+                        dep.pointer("/initializer/module").and_then(serde_json::Value::as_str) == Some(ADAPTER_LIBRARY)
+                            && dep.pointer("/initializer/package").and_then(serde_json::Value::as_str)
+                                == Some(ADAPTER_PACKAGE)
+                    })
+                });
+        if uses_adapters && self.needs_adapter_library() {
+            let Some(path) = self
+                .workspace(false)
+                .built_shared_library_with(runner, ADAPTER_LIBRARY)?
+            else {
+                return Ok(None);
+            };
+            dependencies.insert(0, adapter_dependency(path));
+        }
+        let digests = match dylib_digests(&answers, &dependencies) {
             Ok(digests) => digests,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(self.unresolved(format!("could not hash a dylib ({error})"))),
@@ -436,7 +473,7 @@ impl CargoLeanCapability {
             &names,
             &answers,
             &self.export_signatures,
-            &self.dependencies,
+            &dependencies,
             selected.as_ref(),
             &export_types,
             &digests,
@@ -450,6 +487,7 @@ impl CargoLeanCapability {
             Err(error) => return Err(self.unresolved(error.to_string())),
         }
         Ok(Some(BuiltLeanCapability {
+            reader: ReaderSettings::from(self),
             dylib_path: answers.library,
             env_var: names.env_var,
             manifest_path,
@@ -476,22 +514,23 @@ impl CargoLeanCapability {
         })
     }
 
-    /// The workspace and settings each Lake command for this capability uses.
     fn workspace(&self, reconfigure: bool) -> LakeWorkspace {
-        let mut workspace = LakeWorkspace::new(&self.project_root);
-        if let Some(sysroot) = &self.lean_sysroot {
-            workspace = workspace.lean_sysroot(sysroot);
-        }
-        if let Some(threads) = self.lean_num_threads {
-            workspace = workspace.lean_num_threads(threads);
-        }
-        if self.generated_output_key.is_some() {
-            workspace = workspace.config_option(GENERATED_SHIMS_OPTION, "true");
-        }
+        let workspace = ReaderSettings::from(self).workspace(&self.project_root);
         if reconfigure {
-            workspace = workspace.reconfigure();
+            workspace.reconfigure()
+        } else {
+            workspace
         }
-        workspace
+    }
+
+    fn needs_adapter_library(&self) -> bool {
+        self.target_name != ADAPTER_LIBRARY
+            && !self.dependencies.iter().any(|dep| {
+                dep.exports_symbols_for_dependents()
+                    && dep.module_initializer().is_some_and(|init| {
+                        init.package_name() == ADAPTER_PACKAGE && init.module_name() == ADAPTER_LIBRARY
+                    })
+            })
     }
 
     /// Lake's answers when it may build what is out of date.
@@ -667,6 +706,7 @@ impl CargoLeanCapability {
             println!("cargo:rustc-env={}={}", names.manifest_env_var, manifest_path.display());
         }
         Ok(BuiltLeanCapability {
+            reader: ReaderSettings::from(&self),
             dylib_path: answers.library,
             env_var: names.env_var,
             manifest_path,
@@ -760,9 +800,44 @@ fn has_one_link(_metadata: &fs::Metadata) -> bool {
     true
 }
 
+// Adapter generation must use the same Lake settings as the export reader.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct ReaderSettings {
+    sysroot: Option<PathBuf>,
+    threads: Option<u32>,
+    generated_shims: bool,
+}
+
+impl From<&CargoLeanCapability> for ReaderSettings {
+    fn from(build: &CargoLeanCapability) -> Self {
+        Self {
+            sysroot: build.lean_sysroot.clone(),
+            threads: build.lean_num_threads,
+            generated_shims: build.generated_output_key.is_some(),
+        }
+    }
+}
+
+impl ReaderSettings {
+    fn workspace(&self, root: &Path) -> LakeWorkspace {
+        let mut workspace = LakeWorkspace::new(root);
+        if let Some(sysroot) = &self.sysroot {
+            workspace = workspace.lean_sysroot(sysroot);
+        }
+        if let Some(threads) = self.threads {
+            workspace = workspace.lean_num_threads(threads);
+        }
+        if self.generated_shims {
+            workspace = workspace.config_option(GENERATED_SHIMS_OPTION, "true");
+        }
+        workspace
+    }
+}
+
 /// Metadata produced by [`CargoLeanCapability`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuiltLeanCapability {
+    reader: ReaderSettings,
     dylib_path: PathBuf,
     env_var: String,
     manifest_path: PathBuf,
@@ -774,6 +849,10 @@ pub struct BuiltLeanCapability {
 }
 
 impl BuiltLeanCapability {
+    pub(crate) fn workspace(&self) -> LakeWorkspace {
+        self.reader.workspace(&self.project_root)
+    }
+
     /// Built shared-library path.
     #[must_use]
     pub fn dylib_path(&self) -> &Path {
@@ -1375,6 +1454,45 @@ mod tests {
         let required = plain.interop(true);
         assert!(required.probe_ready_with(&mut lake).is_err());
         assert!(required.build_with_runner(&mut lake, CargoMetadata::Suppress).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn adapter_import_records_and_rechecks_the_initializer_dependency() -> TestResult {
+        let (_dir, root, _) = fake_project("adapter")?;
+        let library = root.join("out/lib/demo.dylib");
+        let support = root.join("support/adapter.dylib");
+        write(&library, "")?;
+        write(&support, "")?;
+        let mut lake = FakeLake::new(|args: &[String]| {
+            if args.iter().any(|arg| arg == "--stdin") {
+                return answer(0, &format!(r#"{{"lean_rs_exports":{READER_ROWS}}}"#), "");
+            }
+            let path = match args.last().map(String::as_str) {
+                Some("Demo:shared") => &library,
+                Some("LeanRs:shared") => &support,
+                _ => return answer(1, "", "unknown target"),
+            };
+            answer(0, &format!("{}\n", path.display()), "")
+        });
+        let build = CargoLeanCapability::new(&root, "Demo").package("demo").interop(false);
+        let built = build
+            .clone()
+            .build_with_runner(&mut lake, CargoMetadata::Suppress)
+            .map_err(text)?;
+        let manifest = read_manifest(built.manifest_path())?;
+        let dep = field(&manifest, "/dependencies/0");
+        assert_eq!(field(&dep, "/dylib_path"), support.display().to_string());
+        assert_eq!(field(&dep, "/initializer/module"), "LeanRs");
+        assert_eq!(field(&dep, "/export_symbols_for_dependents"), true);
+        assert_eq!(build.probe_ready_with(&mut lake).map_err(text)?, Some(built));
+        assert!(
+            call_lines(&lake)
+                .iter()
+                .any(|line| line == "--no-build query LeanRs:shared")
+        );
+        write(&support, "changed")?;
+        assert!(build.probe_ready_with(&mut lake).map_err(text)?.is_none());
         Ok(())
     }
 

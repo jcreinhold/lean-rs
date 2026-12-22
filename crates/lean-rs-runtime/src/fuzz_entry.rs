@@ -115,14 +115,11 @@ pub unsafe fn decode_except(runtime: &LeanRuntime, raw: *mut lean_object) -> Lea
     Result::<u64, String>::try_from_lean(obj)
 }
 
-/// Decode a raw owned pointer as a `u64` interpreted as a Lean `Nat`
-/// (scalar fast path; bignum branch surfaces a typed `Conversion`
-/// error).
+/// Decode an owned Lean `Nat` as a `u64`, including heap integers.
 ///
 /// # Errors
 ///
-/// Returns `LeanError::Host { stage: Conversion, .. }` if the input
-/// is not a scalar-tagged `Nat` that fits a `u64` (bignum / wrong tag).
+/// Returns a conversion error for a wrong object shape or an out-of-range value.
 ///
 /// # Safety
 ///

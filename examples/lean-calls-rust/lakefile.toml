@@ -1,0 +1,22 @@
+name = "demo"
+defaultTargets = ["demo"]
+
+[[require]]
+name = "leanRs"
+path = "../.."
+
+[[lean_lib]]
+name = "Labels"
+moreLinkObjs = ["+Labels:rustStatic"]
+
+[[lean_exe]]
+name = "demo"
+root = "Main"
+
+[[lean_exe]]
+name = "ownership"
+root = "Ownership"
+
+[[lean_exe]]
+name = "search"
+root = "Search"

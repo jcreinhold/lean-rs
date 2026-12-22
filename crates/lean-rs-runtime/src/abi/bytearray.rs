@@ -1,51 +1,58 @@
-//! `ByteArray` ↔ Rust `&[u8]` / `Vec<u8>` conversions via free helpers.
-//!
-//! Lean's `ByteArray` is a scalar-array (`LeanScalarArray`-tagged
-//! `lean_sarray_object`) with `elem_size = 1`. The writers use the
-//! [`lean_rs_sys::array::lean_alloc_sarray`] mirror plus a single
-//! `copy_nonoverlapping`; readers borrow the byte view directly without
-//! a Rust-side allocation.
-//!
-//! Only the unit tests and the `fuzzing` entry points use these helpers.
-//! The fuzz entry points decode with [`to_vec`]; `from_bytes` and
-//! `borrow_bytes` exist only under `cfg(test)`.
-//!
-//! Unlike `String`, this module does **not** implement
-//! [`IntoLean`](crate::abi::traits::IntoLean) /
-//! [`TryFromLean`](crate::abi::traits::TryFromLean) on `Vec<u8>`. The
-//! same Rust type also names `Array UInt8` (a *boxed* element array,
-//! distinct Lean tag and ABI). Overloading the trait on `Vec<u8>` would
-//! pick one of two equally legitimate Lean shapes by accident; instead
-//! we mirror the `nat::from_u64` convention and expose `ByteArray`
-//! exclusively through the free helpers `from_bytes`, [`to_vec`], and
-//! `borrow_bytes`. Callers reach for `Vec<T>::into_lean` when they want
-//! `Array T` and for `from_bytes` when they want `ByteArray`; the type
-//! system disambiguates by API rather than by overload resolution.
+//! Packed Lean bytes. `Vec<u8>` continues to represent the boxed `Array UInt8`.
 
-#![allow(unsafe_code)]
+use core::{ptr, slice};
 
-#[cfg(test)]
-use core::ptr;
-use core::slice;
-
-#[cfg(test)]
-use lean_rs_sys::array::lean_alloc_sarray;
-use lean_rs_sys::array::{lean_sarray_cptr, lean_sarray_elem_size, lean_sarray_size};
+use lean_rs_sys::array::{lean_alloc_sarray, lean_sarray_cptr, lean_sarray_elem_size, lean_sarray_size};
 use lean_rs_sys::object::{lean_is_sarray, lean_is_scalar, lean_obj_tag};
 
-use crate::abi::traits::conversion_error;
-use crate::error::{LeanError, LeanResult};
-#[cfg(test)]
-use crate::runtime::LeanRuntime;
-use crate::runtime::obj::Obj;
-#[cfg(test)]
-use crate::runtime::obj::ObjRef;
+use super::traits::{IntoLean, TryFromLean, conversion_error};
+use crate::{LeanResult, LeanRuntime, Obj, ObjRef};
+
+/// Owned bytes for Lean's packed `ByteArray`.
+///
+/// Use `ByteArray::from(bytes)` and `Vec::from(array)` to move a Rust buffer
+/// without copying. Crossing the Lean boundary copies the payload once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ByteArray(Vec<u8>);
+
+impl From<Vec<u8>> for ByteArray {
+    fn from(value: Vec<u8>) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ByteArray> for Vec<u8> {
+    fn from(value: ByteArray) -> Self {
+        value.0
+    }
+}
+
+impl AsRef<[u8]> for ByteArray {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl<'lean> IntoLean<'lean> for ByteArray {
+    fn into_lean(self, runtime: &'lean LeanRuntime) -> Obj<'lean> {
+        from_bytes(runtime, &self.0)
+    }
+}
+
+impl<'lean> TryFromLean<'lean> for ByteArray {
+    fn try_from_lean(obj: Obj<'lean>) -> LeanResult<Self> {
+        to_vec(obj).map(Self)
+    }
+}
 
 /// Build a Lean `ByteArray` from a borrowed Rust `&[u8]`.
 ///
 /// One Lean-side allocation plus a single `memcpy`-equivalent copy. Works
 /// for any input including empty slices and bytes containing NUL.
-#[cfg(test)]
+#[allow(
+    unsafe_code,
+    reason = "initialize the entire newly allocated scalar array before publishing it"
+)]
 #[must_use]
 pub(crate) fn from_bytes<'lean>(runtime: &'lean LeanRuntime, bytes: &[u8]) -> Obj<'lean> {
     // SAFETY: `lean_alloc_sarray(1, len, len)` returns an owned
@@ -61,94 +68,36 @@ pub(crate) fn from_bytes<'lean>(runtime: &'lean LeanRuntime, bytes: &[u8]) -> Ob
     }
 }
 
-/// Decode an owned Lean `ByteArray` into a fresh `Vec<u8>`.
-///
-/// Consumes the [`Obj`]—even on failure, the refcount is released by
-/// `Obj`'s `Drop`. Allocates one Rust buffer of the payload size; the
-/// test-only `borrow_bytes` gives a zero-copy view tied to the source's
-/// lifetime instead.
-///
-/// # Errors
-///
-/// Returns `LeanError::Host { stage: Conversion, .. }` if `obj` is not a
-/// Lean `ByteArray` (a scalar array with `elem_size = 1`).
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "Obj is consumed by Drop on return; that releases the refcount"
+    reason = "consume the incoming reference on every path"
 )]
 pub(crate) fn to_vec(obj: Obj<'_>) -> LeanResult<Vec<u8>> {
-    require_byte_array(&obj)?;
-    // SAFETY: kind verified above; read the byte payload into a fresh
-    // `Vec<u8>` of the recorded `size`.
-    let owned = unsafe {
-        let ptr = obj.as_raw_borrowed();
-        let len = lean_sarray_size(ptr);
-        let data = lean_sarray_cptr(ptr);
-        let slice = slice::from_raw_parts(data, len);
-        slice.to_vec()
-    };
-    tracing::trace!(
-        target: "lean_rs",
-        shape = "bytes",
-        len = owned.len(),
-        "lean_rs.abi.decode",
-    );
+    let owned = borrow_bytes(&obj.borrow())?.to_vec();
+    tracing::trace!(target: "lean_rs", shape = "bytes", len = owned.len(), "lean_rs.abi.decode");
     Ok(owned)
 }
 
-/// Borrow a `&[u8]` view of a Lean `ByteArray` without copying.
-///
-/// The returned slice is tied to `obj`'s lifetime; it must not outlive
-/// the borrowed `ObjRef`. This is the zero-allocation read path.
-///
-/// # Errors
-///
-/// Returns `LeanError::Host { stage: Conversion, .. }` if `obj` is not a
-/// Lean `ByteArray` (a scalar array with `elem_size = 1`).
-#[cfg(test)]
+/// Borrow the initialized payload only while the source object is live.
+#[allow(
+    unsafe_code,
+    reason = "verify the tag and element width before borrowing the payload"
+)]
 pub(crate) fn borrow_bytes<'a>(obj: &'a ObjRef<'_, '_>) -> LeanResult<&'a [u8]> {
-    let ptr = obj.as_raw_borrowed();
-    // SAFETY: `lean_is_scalar` reads pointer bits only.
-    if unsafe { lean_is_scalar(ptr) } {
-        return Err(wrong_kind_scalar());
+    let raw = obj.as_raw_borrowed();
+    // SAFETY: the scalar check reads pointer bits only.
+    if unsafe { lean_is_scalar(raw) } {
+        return Err(conversion_error("expected Lean ByteArray, found scalar-tagged object"));
     }
-    // SAFETY: non-scalar branch; tag and `m_other` read on the borrowed
-    // source object.
-    if !unsafe { lean_is_sarray(ptr) } || unsafe { lean_sarray_elem_size(ptr) } != 1 {
-        // SAFETY: same branch.
-        let found_tag = unsafe { lean_obj_tag(ptr) };
-        return Err(wrong_kind_heap(found_tag));
+    // SAFETY: raw is a live heap object. Only a scalar array has an element width.
+    unsafe {
+        if !lean_is_sarray(raw) || lean_sarray_elem_size(raw) != 1 {
+            return Err(conversion_error(format!(
+                "expected Lean ByteArray, found object with tag {}",
+                lean_obj_tag(raw)
+            )));
+        }
+        // The initialized payload spans exactly size bytes and obj bounds the borrow.
+        Ok(slice::from_raw_parts(lean_sarray_cptr(raw), lean_sarray_size(raw)))
     }
-    // SAFETY: kind verified; slice borrows the payload for `'a`, bounded by
-    // the `ObjRef`'s lifetime.
-    let view = unsafe {
-        let len = lean_sarray_size(ptr);
-        let data = lean_sarray_cptr(ptr);
-        slice::from_raw_parts(data, len)
-    };
-    Ok(view)
-}
-
-fn require_byte_array(obj: &Obj<'_>) -> LeanResult<()> {
-    let ptr = obj.as_raw_borrowed();
-    // SAFETY: `lean_is_scalar` reads pointer bits only.
-    if unsafe { lean_is_scalar(ptr) } {
-        return Err(wrong_kind_scalar());
-    }
-    // SAFETY: non-scalar branch.
-    if unsafe { lean_is_sarray(ptr) } && unsafe { lean_sarray_elem_size(ptr) } == 1 {
-        Ok(())
-    } else {
-        // SAFETY: same branch.
-        let found_tag = unsafe { lean_obj_tag(ptr) };
-        Err(wrong_kind_heap(found_tag))
-    }
-}
-
-fn wrong_kind_scalar() -> LeanError {
-    conversion_error("expected Lean ByteArray, found scalar-tagged object")
-}
-
-fn wrong_kind_heap(found_tag: u32) -> LeanError {
-    conversion_error(format!("expected Lean ByteArray, found object with tag {found_tag}"))
 }

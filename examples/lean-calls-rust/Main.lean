@@ -15,6 +15,43 @@ def main : IO Unit := do
       throw (IO.userError "unexpected label error")
   let label ← Labels.normalize "  CAFÉ λ  "
   unless label == "café λ" do throw (IO.userError "unexpected Unicode label")
+  let rows : Array (UInt64 × Option String) := #[(7, some "  CAFÉ λ  "), (8, none), (9, some " Rust ")]
+  let .ok normalized ← Labels.normalize_batch rows | throw (IO.userError "unexpected invalid row")
+  unless normalized == #[(7, some "café λ"), (8, none), (9, some "rust")] do
+    throw (IO.userError "lost a row or an optional label")
+  let .error id ← Labels.normalize_batch (rows.push (42, some "  "))
+    | throw (IO.userError "expected a row error as data")
+  unless id == 42 do throw (IO.userError "wrong invalid row")
+  let bytes := ByteArray.mk #[0, 128, 255]
+  unless (← Labels.reverse_bytes bytes).data == #[255, 128, 0] do
+    throw (IO.userError "packed bytes changed")
+  unless (← Labels.reverse_bytes ByteArray.empty).isEmpty do
+    throw (IO.userError "expected empty bytes")
+  let wide : Nat := 2^200 + 17
+  for n in [0, 2^63 - 1, 2^63, 2^64 - 1, wide] do
+    unless (← Labels.next_nat n) == n + 1 do throw (IO.userError "incorrect successor")
+  let offset := -Int.ofNat wide
+  for n in [0, -2^31, 2^31, -2^63, 2^63, offset, -offset] do
+    unless (← Labels.negate n) == -n do throw (IO.userError "incorrect negation")
+  let (payload, count, total) ← Labels.packet (bytes, wide, offset)
+  unless payload.data == bytes.data && count == wide && total == 0 do
+    throw (IO.userError "nested packet changed")
+  let first : Labels.Item := ⟨"λ", wide, some bytes⟩
+  let last : Labels.Item := ⟨"end", 0, none⟩
+  let .ok checked ← Labels.check_item { first with label := "  Λ  " }
+    | throw (IO.userError "rejected valid item")
+  unless checked.label == "λ" && checked.quantity == wide do
+    throw (IO.userError "wrong normalized item")
+  let .error "empty label" ← Labels.check_item { first with label := "" }
+    | throw (IO.userError "lost validation error")
+  let .clear ← Labels.apply_change .clear | throw (IO.userError "lost nullary case")
+  let .put row ← Labels.apply_change (.put first) | throw (IO.userError "lost put case")
+  unless row.label == "λ" && row.quantity == wide + 1 && row.payload.map (·.data) == some bytes.data do
+    throw (IO.userError "wrong updated item")
+  let .batch #[a, b] 255 ← Labels.apply_change (.batch #[first, last] 255)
+    | throw (IO.userError "wrong batch case")
+  unless a.label == "end" && a.quantity == 1 && a.payload.isNone && b.quantity == wide + 1 do
+    throw (IO.userError "wrong batch fields")
   let failure ← expectError (Labels.unwind ("probe" ++ String.ofList (List.replicate 2048 'λ')))
   unless failure.contains "CallbackPanic" && failure.contains "probe" && failure.utf8ByteSize ≤ 4096 do
     throw (IO.userError "unexpected panic message")

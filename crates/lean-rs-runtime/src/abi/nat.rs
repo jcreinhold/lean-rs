@@ -1,100 +1,89 @@
-//! `Nat` ↔ Rust unsigned-integer conversions.
-//!
-//! Lean's `Nat` uses a scalar-tagged fast path for values `≤ LEAN_MAX_SMALL_NAT`
-//! and a heap MPZ bignum for anything larger. The writers in
-//! [`lean_rs_sys::scalar`] handle the dispatch; the readers in this module
-//! refuse heap-MPZ values with a `HostStage::Conversion` failure because
-//! the public API does not link MPZ readers that could faithfully decode
-//! a value wider than `u64` / `usize`.
-//!
-//! The trait impls in `crate::abi::scalar` for `u64` / `usize` handle
-//! *polymorphic-boxed* values (ctor-wrapped `UInt64` / `USize`). The
-//! helpers here handle values of Lean type `Nat`, which is a different
-//! object shape (scalar tag or heap MPZ). Use [`try_to_u64`] /
-//! [`try_to_usize`] when the Lean result type is `Nat`. Use [`from_usize`] to build a native `Nat` argument.
+//! Lean natural numbers. Use [`Nat`] for lossless values, or the checked
+//! readers here when a caller needs a machine-sized result.
 
-#![allow(unsafe_code)]
+use lean_rs_sys::nat_int::{lean_cstr_to_nat, lean_int_big_le, lean_int_big_nonneg};
+use lean_rs_sys::object::{lean_is_mpz, lean_is_scalar, lean_unbox};
+use lean_rs_sys::scalar::{lean_uint64_to_nat, lean_usize_to_nat};
 
-use lean_rs_sys::object::{lean_is_scalar, lean_obj_tag, lean_unbox};
-#[cfg(test)]
-use lean_rs_sys::scalar::lean_uint64_to_nat;
-use lean_rs_sys::scalar::lean_usize_to_nat;
+use super::traits::{IntoLean, TryFromLean, conversion_error};
+use super::{Nat, int};
+use crate::{LeanResult, LeanRuntime, Obj};
 
-use crate::abi::traits::conversion_error;
-use crate::error::{LeanError, LeanResult};
-use crate::runtime::LeanRuntime;
-use crate::runtime::obj::Obj;
-
-/// Construct a Lean `Nat` from a Rust `u64`.
-///
-/// Scalar-tagged for values up to `LEAN_MAX_SMALL_NAT`; falls back to a
-/// heap MPZ via `lean_big_uint64_to_nat` otherwise.
-#[cfg(test)]
-#[must_use]
+#[allow(
+    unsafe_code,
+    reason = "construct one owned Lean natural with the runtime's width dispatch"
+)]
 pub(crate) fn from_u64(runtime: &LeanRuntime, n: u64) -> Obj<'_> {
-    // SAFETY: `lean_uint64_to_nat` returns an owned `lean_obj_res` (refcount
-    // = 1)—scalar-tagged or heap-allocated as appropriate.
+    // SAFETY: every u64 is accepted and the result transfers one owned reference.
     unsafe { Obj::from_owned_raw(runtime, lean_uint64_to_nat(n)) }
 }
 
 /// Construct a Lean `Nat` from a Rust `usize`.
 #[must_use]
+#[allow(unsafe_code, reason = "construct one owned Lean natural from a machine word")]
 pub fn from_usize(runtime: &LeanRuntime, n: usize) -> Obj<'_> {
-    // SAFETY: `lean_usize_to_nat` returns an owned `lean_obj_res`.
+    // SAFETY: every usize is accepted and the result transfers one owned reference.
     unsafe { Obj::from_owned_raw(runtime, lean_usize_to_nat(n)) }
 }
 
-/// Decode a Lean `Nat` into a Rust `u64`.
+impl<'lean> IntoLean<'lean> for Nat {
+    #[allow(unsafe_code, reason = "pass a canonical decimal numeral to Lean")]
+    fn into_lean(self, runtime: &'lean LeanRuntime) -> Obj<'lean> {
+        if let Ok(n) = u64::try_from(&self) {
+            return from_u64(runtime, n);
+        }
+        let mut decimal = self.to_str_radix(10);
+        decimal.push('\0');
+        // SAFETY: the decimal digits contain no NUL. The terminated buffer
+        // outlives the call, which returns one owned Lean Nat.
+        unsafe { Obj::from_owned_raw(runtime, lean_cstr_to_nat(decimal.as_ptr().cast())) }
+    }
+}
+
+#[allow(unsafe_code, reason = "inspect only scalar-tagged payloads")]
+fn small(obj: &Obj<'_>) -> Option<usize> {
+    let raw = obj.as_raw_borrowed();
+    // SAFETY: only scalar pointers are unboxed.
+    unsafe { lean_is_scalar(raw).then(|| lean_unbox(raw)) }
+}
+
+impl<'lean> TryFromLean<'lean> for Nat {
+    fn try_from_lean(obj: Obj<'lean>) -> LeanResult<Self> {
+        if let Some(n) = small(&obj) {
+            return Ok(Self::from(n));
+        }
+        Self::try_from(int::decode_heap(obj)?).map_err(|_| conversion_error("negative Lean integer cannot be a Nat"))
+    }
+}
+
+/// Decode an owned Lean `Nat` into a Rust `u64`, including heap integers.
 ///
 /// # Errors
 ///
-/// Returns `LeanError::Host { stage: Conversion, .. }` if the `Nat` is a
-/// heap MPZ (which always exceeds `LEAN_MAX_SMALL_NAT` and therefore may
-/// exceed `u64::MAX` on 64-bit platforms—the safe API does not attempt
-/// the bignum read).
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "Obj is consumed by Drop on return; that releases the refcount"
-)]
+/// Returns a conversion error for a wrong object shape or an out-of-range value.
 pub fn try_to_u64(obj: Obj<'_>) -> LeanResult<u64> {
-    let ptr = obj.as_raw_borrowed();
-    // SAFETY: `lean_is_scalar` reads pointer bits only.
-    if unsafe { lean_is_scalar(ptr) } {
-        // SAFETY: scalar branch verified; payload fits `usize`.
-        let raw = unsafe { lean_unbox(ptr) };
-        Ok(raw as u64)
-    } else {
-        // SAFETY: non-scalar branch—heap MPZ. Read the tag for the diagnostic.
-        let found_tag = unsafe { lean_obj_tag(ptr) };
-        Err(bignum_nat(found_tag))
+    if let Some(n) = small(&obj) {
+        return Ok(n as u64);
     }
+    // Bound the work of decoding even if the input has millions of digits.
+    let raw = obj.as_raw_borrowed();
+    let max = from_u64(obj.runtime(), u64::MAX);
+    #[allow(unsafe_code, reason = "compare a checked heap integer before converting it")]
+    // SAFETY: small ruled out a scalar. Only a live MPZ reaches the sign and
+    // range checks. Both operations borrow their arguments.
+    unsafe {
+        if !lean_is_mpz(raw) || !lean_int_big_nonneg(raw) || !lean_int_big_le(raw, max.as_raw_borrowed()) {
+            return Err(conversion_error("expected a Lean Nat that fits Rust u64"));
+        }
+    }
+    u64::try_from(int::decode_heap(obj)?).map_err(|_| conversion_error("Lean Nat does not fit Rust u64"))
 }
 
-/// Decode a Lean `Nat` into a Rust `usize`.
+/// Decode an owned Lean `Nat` into a Rust `usize`, including heap integers.
 ///
 /// # Errors
 ///
-/// See [`try_to_u64`]; on 64-bit platforms `Nat` and `usize` share the
-/// scalar encoding, so a heap-MPZ value triggers the same failure.
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "Obj is consumed by Drop on return; that releases the refcount"
-)]
+/// Returns a conversion error for a wrong object shape or an out-of-range value.
 pub fn try_to_usize(obj: Obj<'_>) -> LeanResult<usize> {
-    let ptr = obj.as_raw_borrowed();
-    // SAFETY: pure pointer-bit math.
-    if unsafe { lean_is_scalar(ptr) } {
-        // SAFETY: scalar branch verified.
-        Ok(unsafe { lean_unbox(ptr) })
-    } else {
-        // SAFETY: non-scalar branch.
-        let found_tag = unsafe { lean_obj_tag(ptr) };
-        Err(bignum_nat(found_tag))
-    }
-}
-
-fn bignum_nat(found_tag: u32) -> LeanError {
-    conversion_error(format!(
-        "expected Lean Nat (scalar-fitting), found object with tag {found_tag}"
-    ))
+    usize::try_from(try_to_u64(obj)?).map_err(|_| conversion_error("Lean Nat does not fit Rust usize"))
 }

@@ -1,80 +1,100 @@
-//! `Int` ↔ Rust signed-integer conversions.
-//!
-//! Mirrors [`crate::abi::nat`] for signed values. The writers in
-//! [`lean_rs_sys::scalar`] dispatch between the scalar-tagged fast path
-//! (values fitting `[LEAN_MIN_SMALL_INT, LEAN_MAX_SMALL_INT]`) and the
-//! heap-MPZ slow path. The readers in this module refuse heap-MPZ values
-//! with a `HostStage::Conversion` failure because the safe API does not
-//! link MPZ readers.
+//! Owned Lean integers. Only Lean inspects the representation of a heap integer.
 
-#![allow(unsafe_code)]
-
-use lean_rs_sys::object::{lean_is_scalar, lean_obj_tag};
+use lean_rs_sys::nat_int::{
+    lean_cstr_to_int, lean_int_big_div, lean_int_big_mod, lean_int_big_neg, lean_int_big_nonneg,
+};
+use lean_rs_sys::object::{lean_is_mpz, lean_is_scalar, lean_unbox};
 use lean_rs_sys::scalar::{lean_int64_to_int, lean_scalar_to_int64};
+use num_bigint::Sign;
 
-use crate::abi::traits::conversion_error;
-use crate::error::{LeanError, LeanResult};
-use crate::runtime::LeanRuntime;
-use crate::runtime::obj::Obj;
+use super::Int;
+use super::traits::{IntoLean, TryFromLean, conversion_error};
+use crate::{LeanResult, LeanRuntime, Obj};
 
-/// Construct a Lean `Int` from a Rust `i64`.
-///
-/// Scalar-tagged for values in `[LEAN_MIN_SMALL_INT, LEAN_MAX_SMALL_INT]`;
-/// falls back to a heap MPZ via `lean_big_int64_to_int` otherwise.
-#[must_use]
+#[allow(
+    unsafe_code,
+    reason = "construct one owned Lean integer with the runtime's width dispatch"
+)]
 pub(crate) fn from_i64(runtime: &LeanRuntime, n: i64) -> Obj<'_> {
-    // SAFETY: `lean_int64_to_int` returns an owned `lean_obj_res`.
+    // SAFETY: every i64 is accepted and the result transfers one owned reference.
     unsafe { Obj::from_owned_raw(runtime, lean_int64_to_int(n)) }
 }
 
-/// Construct a Lean `Int` from a Rust `isize`.
-#[must_use]
-pub(crate) fn from_isize(runtime: &LeanRuntime, n: isize) -> Obj<'_> {
-    from_i64(runtime, n as i64)
-}
-
-/// Decode a Lean `Int` into a Rust `i64`.
-///
-/// # Errors
-///
-/// Returns `LeanError::Host { stage: Conversion, .. }` if the `Int` is a
-/// heap MPZ (the safe API does not link an MPZ reader for general `i64`
-/// decoding).
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "Obj is consumed by Drop on return; that releases the refcount"
-)]
-pub(crate) fn try_to_i64(obj: Obj<'_>) -> LeanResult<i64> {
-    let ptr = obj.as_raw_borrowed();
-    // SAFETY: `lean_is_scalar` reads pointer bits only.
-    if unsafe { lean_is_scalar(ptr) } {
-        // SAFETY: scalar branch verified; `lean_scalar_to_int64` reads the
-        // payload and sign-extends to `i64`.
-        Ok(unsafe { lean_scalar_to_int64(ptr) })
-    } else {
-        // SAFETY: non-scalar branch.
-        let found_tag = unsafe { lean_obj_tag(ptr) };
-        Err(bignum_int(found_tag))
+impl<'lean> IntoLean<'lean> for Int {
+    #[allow(unsafe_code, reason = "pass a canonical decimal numeral to Lean")]
+    fn into_lean(self, runtime: &'lean LeanRuntime) -> Obj<'lean> {
+        if let Ok(n) = i64::try_from(&self) {
+            return from_i64(runtime, n);
+        }
+        let mut decimal = self.to_str_radix(10);
+        decimal.push('\0');
+        // SAFETY: the optional minus and decimal digits contain no NUL. The terminated
+        // buffer outlives the call, which returns one owned Lean Int.
+        unsafe { Obj::from_owned_raw(runtime, lean_cstr_to_int(decimal.as_ptr().cast())) }
     }
 }
 
-/// Decode a Lean `Int` into a Rust `isize`.
-///
-/// # Errors
-///
-/// See [`try_to_i64`]; also returns `LeanError::Host { stage: Conversion }`
-/// if the scalar-fitting `i64` does not fit `isize` (32-bit targets only).
-pub(crate) fn try_to_isize(obj: Obj<'_>) -> LeanResult<isize> {
-    let value = try_to_i64(obj)?;
-    isize::try_from(value).map_err(|_| out_of_range_isize())
+impl<'lean> TryFromLean<'lean> for Int {
+    #[allow(
+        unsafe_code,
+        reason = "check the tagged payload before interpreting it as a signed integer"
+    )]
+    fn try_from_lean(obj: Obj<'lean>) -> LeanResult<Self> {
+        let raw = obj.as_raw_borrowed();
+        // SAFETY: only scalar pointers reach the two scalar projections. A Lean
+        // Int uses at most 32 payload bits, including the sign bit.
+        unsafe {
+            if lean_is_scalar(raw) {
+                if u32::try_from(lean_unbox(raw)).is_err() {
+                    return Err(conversion_error("invalid Lean Int scalar"));
+                }
+                return Ok(Self::from(lean_scalar_to_int64(raw)));
+            }
+        }
+        decode_heap(obj)
+    }
 }
 
-fn bignum_int(found_tag: u32) -> LeanError {
-    conversion_error(format!(
-        "expected Lean Int (scalar-fitting), found object with tag {found_tag}"
-    ))
-}
-
-fn out_of_range_isize() -> LeanError {
-    conversion_error("Lean Int value does not fit Rust isize")
+/// A heap `Nat` is a valid Lean `Int`. The heap branch of `lean_nat_to_int` is identity.
+/// Use Lean's arithmetic on positive magnitudes. A radix of 2^24 keeps both the
+/// divisor and every remainder in the small Int range and yields three bytes per step.
+#[allow(
+    unsafe_code,
+    reason = "read a checked MPZ through Lean's borrowing integer operations"
+)]
+pub(super) fn decode_heap(mut obj: Obj<'_>) -> LeanResult<Int> {
+    let runtime = obj.runtime();
+    let raw = obj.as_raw_borrowed();
+    // SAFETY: the scalar test precedes the header read. Only a live MPZ
+    // reaches the sign query and negation. Negation borrows its input.
+    let sign = unsafe {
+        if lean_is_scalar(raw) || !lean_is_mpz(raw) {
+            return Err(conversion_error("expected a Lean integer object"));
+        }
+        if lean_int_big_nonneg(raw) {
+            Sign::Plus
+        } else {
+            obj = Obj::from_owned_raw(runtime, lean_int_big_neg(raw));
+            Sign::Minus
+        }
+    };
+    let radix = from_i64(runtime, 1 << 24);
+    let mut bytes = Vec::new();
+    loop {
+        let n = obj.as_raw_borrowed();
+        // SAFETY: obj owns a nonnegative Int throughout. Scalar quotients terminate
+        // the loop. For MPZ quotients both operations borrow n and the nonzero
+        // radix. Their results are owned and the remainder fits a scalar.
+        unsafe {
+            if lean_is_scalar(n) {
+                bytes.extend_from_slice(&lean_scalar_to_int64(n).to_le_bytes());
+                break;
+            }
+            let divisor = radix.as_raw_borrowed();
+            let rem = Obj::from_owned_raw(runtime, lean_int_big_mod(n, divisor));
+            bytes.extend_from_slice(&lean_unbox(rem.as_raw_borrowed()).to_le_bytes()[..3]);
+            obj = Obj::from_owned_raw(runtime, lean_int_big_div(n, divisor));
+        }
+    }
+    Ok(Int::from_bytes_le(sign, &bytes))
 }

@@ -23,6 +23,7 @@ pub struct LeanExportType {
     symbol: String,
     declaration: String,
     lean_type: String,
+    pub(crate) rust_adapter: bool,
 }
 
 impl LeanExportType {
@@ -38,12 +39,22 @@ impl LeanExportType {
         &self.lean_type
     }
 
+    pub(crate) fn declaration(&self) -> &str {
+        &self.declaration
+    }
+
     pub(crate) fn to_json(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut row = serde_json::json!({
             "symbol": &self.symbol,
             "declaration": &self.declaration,
             "lean_type": &self.lean_type,
-        })
+        });
+        if self.rust_adapter
+            && let Some(fields) = row.as_object_mut()
+        {
+            fields.insert("rust_adapter".into(), true.into());
+        }
+        row
     }
 
     /// Read one row; `Err` names the first missing or empty field.
@@ -60,6 +71,7 @@ impl LeanExportType {
             symbol: field("symbol")?,
             declaration: field("declaration")?,
             lean_type: field("lean_type")?,
+            rust_adapter: value.get("rust_adapter").is_some_and(|marker| marker == true),
         })
     }
 }

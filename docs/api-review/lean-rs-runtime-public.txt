@@ -14,6 +14,8 @@ pub use lean_rs_runtime::LeanLoaderReport
 pub use lean_rs_runtime::LeanLoaderSeverity
 pub use lean_rs_runtime::LeanModuleInitializer
 pub mod lean_rs_runtime::abi
+pub use lean_rs_runtime::abi::Int
+pub use lean_rs_runtime::abi::Nat
 pub mod lean_rs_runtime::abi::nat
 pub fn lean_rs_runtime::abi::nat::from_usize(&lean_rs_runtime::LeanRuntime, usize) -> lean_rs_runtime::runtime::obj::Obj<'_>
 pub fn lean_rs_runtime::abi::nat::try_to_u64(lean_rs_runtime::runtime::obj::Obj<'_>) -> lean_rs_runtime::error::LeanResult<u64>
@@ -90,6 +92,12 @@ impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for lean_rs_runtime::L
 pub fn lean_rs_runtime::LeanExpr<'lean>::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for lean_rs_runtime::LeanName<'lean>
 pub fn lean_rs_runtime::LeanName<'lean>::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for num_bigint::bigint::BigInt
+pub fn num_bigint::bigint::BigInt::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for num_bigint::biguint::BigUint
+pub fn num_bigint::biguint::BigUint::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for u16
 pub fn u16::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for u32
@@ -144,10 +152,16 @@ impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::Le
 pub type lean_rs_runtime::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::LeanName<'lean>
 pub type lean_rs_runtime::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub type lean_rs_runtime::abi::ByteArray::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::callback::LeanProgressScope<'_>
 pub type lean_rs_runtime::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::runtime::obj::Obj<'lean>
 pub type lean_rs_runtime::runtime::obj::Obj<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::bigint::BigInt
+pub type num_bigint::bigint::BigInt::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::biguint::BigUint
+pub type num_bigint::biguint::BigUint::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u16
 pub type u16::CRepr = u16
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u32
@@ -218,9 +232,18 @@ pub fn lean_rs_runtime::LeanLevel<'lean>::into_boxed(self, &'lean lean_rs_runtim
 impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for lean_rs_runtime::LeanName<'lean>
 pub unsafe fn lean_rs_runtime::LeanName<'lean>::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 pub fn lean_rs_runtime::LeanName<'lean>::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub unsafe fn lean_rs_runtime::abi::ByteArray::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+pub fn lean_rs_runtime::abi::ByteArray::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for lean_rs_runtime::runtime::obj::Obj<'lean>
 pub unsafe fn lean_rs_runtime::runtime::obj::Obj<'lean>::from_boxed(Self) -> lean_rs_runtime::error::LeanResult<Self>
 pub fn lean_rs_runtime::runtime::obj::Obj<'lean>::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> Self
+impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for num_bigint::bigint::BigInt
+pub unsafe fn num_bigint::bigint::BigInt::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+pub fn num_bigint::bigint::BigInt::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for num_bigint::biguint::BigUint
+pub unsafe fn num_bigint::biguint::BigUint::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+pub fn num_bigint::biguint::BigUint::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for u16
 pub unsafe fn u16::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 pub fn u16::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
@@ -284,8 +307,14 @@ impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for i8
 pub fn i8::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for isize
 pub fn isize::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for lean_rs_runtime::runtime::obj::Obj<'lean>
 pub fn lean_rs_runtime::runtime::obj::Obj<'lean>::try_from_lean(Self) -> lean_rs_runtime::error::LeanResult<Self>
+impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for num_bigint::bigint::BigInt
+pub fn num_bigint::bigint::BigInt::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for num_bigint::biguint::BigUint
+pub fn num_bigint::biguint::BigUint::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for u16
 pub fn u16::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for u32
@@ -297,6 +326,40 @@ pub fn u8::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_r
 impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for usize
 pub fn usize::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
 pub fn lean_rs_runtime::abi::traits::conversion_error(impl core::convert::Into<alloc::string::String>) -> lean_rs_runtime::error::LeanError
+pub struct lean_rs_runtime::abi::ByteArray(_)
+impl core::clone::Clone for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::clone(&self) -> lean_rs_runtime::abi::ByteArray
+impl core::cmp::Eq for lean_rs_runtime::abi::ByteArray
+impl core::cmp::PartialEq for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::eq(&self, &lean_rs_runtime::abi::ByteArray) -> bool
+impl core::convert::AsRef<[u8]> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::as_ref(&self) -> &[u8]
+impl core::convert::From<alloc::vec::Vec<u8>> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::from(alloc::vec::Vec<u8>) -> Self
+impl core::convert::From<lean_rs_runtime::abi::ByteArray> for alloc::vec::Vec<u8>
+pub fn alloc::vec::Vec<u8>::from(lean_rs_runtime::abi::ByteArray) -> Self
+impl core::default::Default for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::default() -> lean_rs_runtime::abi::ByteArray
+impl core::fmt::Debug for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for lean_rs_runtime::abi::ByteArray
+impl lean_rs_runtime::LeanType for lean_rs_runtime::abi::ByteArray
+impl<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::into_lean(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub type lean_rs_runtime::abi::ByteArray::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub unsafe fn lean_rs_runtime::abi::ByteArray::from_boxed(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+pub fn lean_rs_runtime::abi::ByteArray::into_boxed(self, &'lean lean_rs_runtime::LeanRuntime) -> lean_rs_runtime::runtime::obj::Obj<'lean>
+impl<'lean> lean_rs_runtime::abi::traits::TryFromLean<'lean> for lean_rs_runtime::abi::ByteArray
+pub fn lean_rs_runtime::abi::ByteArray::try_from_lean(lean_rs_runtime::runtime::obj::Obj<'lean>) -> lean_rs_runtime::error::LeanResult<Self>
+impl core::marker::Freeze for lean_rs_runtime::abi::ByteArray
+impl core::marker::Send for lean_rs_runtime::abi::ByteArray
+impl core::marker::Sync for lean_rs_runtime::abi::ByteArray
+impl core::marker::Unpin for lean_rs_runtime::abi::ByteArray
+impl core::marker::UnsafeUnpin for lean_rs_runtime::abi::ByteArray
+impl core::panic::unwind_safe::RefUnwindSafe for lean_rs_runtime::abi::ByteArray
+impl core::panic::unwind_safe::UnwindSafe for lean_rs_runtime::abi::ByteArray
 pub fn lean_rs_runtime::abi::string_from_str<'lean>(&'lean lean_rs_runtime::LeanRuntime, &str) -> lean_rs_runtime::runtime::obj::Obj<'lean>
 pub mod lean_rs_runtime::callback
 pub enum lean_rs_runtime::callback::LeanCallbackFlow
@@ -441,6 +504,9 @@ pub trait lean_rs_runtime::callback::LeanCallbackPayload: lean_rs_runtime::callb
 impl lean_rs_runtime::callback::LeanCallbackPayload for lean_rs_runtime::callback::LeanProgressTick
 impl lean_rs_runtime::callback::LeanCallbackPayload for lean_rs_runtime::callback::LeanStringEvent
 pub mod lean_rs_runtime::entry
+pub mod lean_rs_runtime::entry::resource
+pub unsafe fn lean_rs_runtime::entry::resource::create<A, T, C>(C, fn(A) -> core::result::Result<T, alloc::string::String>) -> *mut lean_rs_sys::types::lean_object where A: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean, CRepr = C>, T: core::marker::Send + core::marker::Sync + 'static
+pub unsafe fn lean_rs_runtime::entry::resource::visit<T, A, P, D, R, C>(*mut lean_rs_sys::types::lean_object, C, *mut lean_rs_sys::types::lean_object, fn(&T, A, &dyn core::ops::function::Fn(P) -> core::result::Result<D, alloc::string::String>) -> core::result::Result<R, alloc::string::String>) -> *mut lean_rs_sys::types::lean_object where T: core::marker::Send + core::marker::Sync + 'static, A: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean, CRepr = C>, P: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean>, D: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::LeanBoxedAbi<'lean>, R: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean>
 pub unsafe fn lean_rs_runtime::entry::io<A, R, C>(C, fn(A) -> core::result::Result<R, alloc::string::String>) -> *mut lean_rs_sys::types::lean_object where A: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean, CRepr = C>, R: lean_rs_runtime::LeanType + for<'lean> lean_rs_runtime::abi::traits::IntoLean<'lean>
 pub mod lean_rs_runtime::error
 pub enum lean_rs_runtime::error::HostStage
@@ -987,10 +1053,16 @@ impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::Le
 pub type lean_rs_runtime::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::LeanName<'lean>
 pub type lean_rs_runtime::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub type lean_rs_runtime::abi::ByteArray::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::callback::LeanProgressScope<'_>
 pub type lean_rs_runtime::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::runtime::obj::Obj<'lean>
 pub type lean_rs_runtime::runtime::obj::Obj<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::bigint::BigInt
+pub type num_bigint::bigint::BigInt::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::biguint::BigUint
+pub type num_bigint::biguint::BigUint::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u16
 pub type u16::CRepr = u16
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u32
@@ -1060,7 +1132,10 @@ impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanDeclaration<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanExpr<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanLevel<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanName<'_>
+impl lean_rs_runtime::LeanType for lean_rs_runtime::abi::ByteArray
 impl lean_rs_runtime::LeanType for lean_rs_runtime::callback::LeanProgressScope<'_>
+impl lean_rs_runtime::LeanType for num_bigint::bigint::BigInt
+impl lean_rs_runtime::LeanType for num_bigint::biguint::BigUint
 impl lean_rs_runtime::LeanType for u16
 impl lean_rs_runtime::LeanType for u32
 impl lean_rs_runtime::LeanType for u64
@@ -1881,10 +1956,16 @@ impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::Le
 pub type lean_rs_runtime::LeanLevel<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::LeanName<'lean>
 pub type lean_rs_runtime::LeanName<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::abi::ByteArray
+pub type lean_rs_runtime::abi::ByteArray::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::callback::LeanProgressScope<'_>
 pub type lean_rs_runtime::callback::LeanProgressScope<'_>::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for lean_rs_runtime::runtime::obj::Obj<'lean>
 pub type lean_rs_runtime::runtime::obj::Obj<'lean>::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::bigint::BigInt
+pub type num_bigint::bigint::BigInt::CRepr = *mut lean_rs_sys::types::lean_object
+impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for num_bigint::biguint::BigUint
+pub type num_bigint::biguint::BigUint::CRepr = *mut lean_rs_sys::types::lean_object
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u16
 pub type u16::CRepr = u16
 impl<'lean> lean_rs_runtime::abi::traits::LeanAbi<'lean> for u32
@@ -1957,7 +2038,10 @@ impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanDeclaration<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanExpr<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanLevel<'_>
 impl lean_rs_runtime::LeanType for lean_rs_runtime::LeanName<'_>
+impl lean_rs_runtime::LeanType for lean_rs_runtime::abi::ByteArray
 impl lean_rs_runtime::LeanType for lean_rs_runtime::callback::LeanProgressScope<'_>
+impl lean_rs_runtime::LeanType for num_bigint::bigint::BigInt
+impl lean_rs_runtime::LeanType for num_bigint::biguint::BigUint
 impl lean_rs_runtime::LeanType for u16
 impl lean_rs_runtime::LeanType for u32
 impl lean_rs_runtime::LeanType for u64

@@ -223,6 +223,8 @@ impl<Args, R> core::fmt::Debug for LeanExported<'_, '_, Args, R> {
 /// | `i8`, `i16`, `i32`, `i64` | `Int8`, `Int16`, `Int32`, `Int64` |
 /// | `bool`, `char`, `f64`, `()` | `Bool`, `Char`, `Float`, `Unit` |
 /// | `String`, and `&str` as an argument | `String` |
+/// | [`crate::abi::ByteArray`] | `ByteArray` |
+/// | [`crate::abi::Nat`], [`crate::abi::Int`] | `Nat`, `Int` |
 /// | `Vec<T>` | `Array T` |
 /// | `Option<T>` | `Option T` |
 /// | `Result<T, E>` | `Except E T` |
@@ -314,6 +316,9 @@ lean_type_constants!(
     f64 => "Float",
     () => "Unit",
     String => "String",
+    crate::abi::ByteArray => "ByteArray",
+    crate::abi::Nat => "Nat",
+    crate::abi::Int => "Int",
     &str => "String",
     LeanName<'_> => "Lean.Name",
     LeanLevel<'_> => "Lean.Level",

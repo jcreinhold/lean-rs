@@ -14,6 +14,8 @@ impl BuiltLeanCapability {
     /// Names must be ASCII identifiers. Methods take owned first-order
     /// arguments and return `LeanResult<T>`. An outer Lean `IO` is decoded by
     /// the call, while `Except E T` remains a `Result<T, E>` value.
+    /// For `rust_export` declarations, the Lean package generates the
+    /// corresponding structs and enums in the module's `lean_types`.
     ///
     /// # Errors
     ///
@@ -45,7 +47,10 @@ impl BuiltLeanCapability {
         manifest
             .check_dylib_digests()
             .map_err(|check| error(check.message().into()))?;
-        let source = bindings(&manifest.export_types, exports).map_err(error)?;
+        let (mut source, adapters) = bindings(&manifest.export_types, exports).map_err(error)?;
+        if !adapters.is_empty() {
+            source.push_str(&self.workspace().adapter_methods(self.module(), &adapters)?);
+        }
         std::fs::write(&path, source).map_err(|err| error(format!("could not write {} ({err})", path.display())))
     }
 }
@@ -62,7 +67,7 @@ fn rust_identifier(name: &str) -> bool {
     identifier(name) && !KEYWORDS.split_ascii_whitespace().any(|word| word == name)
 }
 
-fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<String, String> {
+fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<(String, Vec<String>), String> {
     if exports.is_empty() {
         return Err("select at least one Lean export".into());
     }
@@ -80,17 +85,13 @@ fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<String,
             .find(|row| row.symbol() == symbol)
             .ok_or_else(|| format!("no checked Lean type for export {symbol:?}"))?;
         let signature = signature(row.lean_type()).map_err(|why| {
-            let metadata = row.to_json();
-            let declaration = metadata
-                .get("declaration")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or(symbol);
+            let declaration = row.declaration();
             format!(
                 "cannot bind {declaration} ({symbol}) of type `{}`: {why}",
                 row.lean_type()
             )
         })?;
-        methods.insert(method, (symbol, signature));
+        methods.insert(method, (row, signature));
     }
 
     let mut source = String::from(
@@ -113,11 +114,23 @@ fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<String,
     source.push_str("}\nimpl<'lean, 'lib> Bindings<'lean, 'lib> {\n");
     source.push_str("    pub fn bind(cap: &'lib ::lean_rs::LeanCapability<'lean>)\n");
     source.push_str("        -> ::std::result::Result<Self, ::lean_rs::LeanCheckedExportError> {\n        Ok(Self {\n");
-    for (method, (symbol, _)) in &methods {
+    for (method, (row, _)) in &methods {
+        let symbol = row.symbol();
         let _ = writeln!(source, "            {method}: cap.exported({symbol:?})?,");
     }
     source.push_str("        })\n    }\n");
-    for (method, (_, sig)) in &methods {
+    let mut adapters = Vec::new();
+    for (method, (row, sig)) in &methods {
+        // Only the method surface changes. The handle above always checks
+        // the actual first-order export, including its IO convention.
+        let decl = row.declaration();
+        if row.rust_adapter {
+            if !decl.split('.').all(identifier) {
+                return Err(format!("invalid adapter name {decl:?}"));
+            }
+            adapters.push(format!("{}:{decl}:{method}", row.symbol()));
+            continue;
+        }
         let _ = write!(source, "    pub fn {method}(&self");
         for (i, ty) in sig.args.iter().enumerate() {
             let _ = write!(source, ", arg{i}: {ty}");
@@ -127,7 +140,7 @@ fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<String,
         let _ = writeln!(source, "        self.{method}.call({})\n    }}", args.join(", "));
     }
     source.push_str("}\n");
-    Ok(source)
+    Ok((source, adapters))
 }
 
 struct Signature {
@@ -205,6 +218,7 @@ fn read_value(input: &mut &str, depth: u8) -> Result<String, String> {
     let rust = match head {
         "Unit" => "()".into(),
         "String" => "::std::string::String".into(),
+        "ByteArray" | "Nat" | "Int" => format!("::lean_rs::abi::{head}"),
         "Array" => format!("::std::vec::Vec<{}>", arg()?),
         "Option" => format!("::std::option::Option<{}>", arg()?),
         "Prod" => format!("({}, {})", arg()?, arg()?),
@@ -244,7 +258,7 @@ mod tests {
         let source = bindings(&original, &selection)?;
         original.reverse();
         assert_eq!(source, bindings(&original, &[selection[1], selection[0]])?);
-        assert!(!source.contains("other"));
+        assert!(!source.0.contains("other"));
         for changed in [
             "Array UInt8 → Array UInt8",
             "String → String",
@@ -277,8 +291,8 @@ mod tests {
     fn unsupported_types_identify_the_export_and_offending_part() -> Result<(), String> {
         for (ty, reason) in [
             ("?(dependent)", "unsupported"),
-            ("Nat → UInt64", "argument"),
-            ("String → ByteArray", "result"),
+            ("Fin 5 → UInt64", "argument"),
+            ("String → List UInt8", "result"),
             ("IO Unit → Unit", "argument"),
             ("IO (Array (IO String))", "result"),
             ("String → Array (Option UInt8", "expected ')'"),

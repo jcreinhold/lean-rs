@@ -254,15 +254,32 @@ impl LakeWorkspace {
         runner: &mut impl LakeRunner,
         module: &str,
         library_dir: &Path,
-    ) -> Result<Vec<LeanExportType>, LinkDiagnostics> {
+    ) -> Result<(Vec<LeanExportType>, bool), LinkDiagnostics> {
         let call = LakeCall::ExportTypes { module, library_dir };
         let mut command = self.command(call)?;
         let output = runner
             .output_with_stdin(&mut command, export_types::READER.as_bytes())
             .map_err(|error| self.unavailable(call, &error))?;
-        let value = serde_json::from_slice(self.answer(call, &output)?)
+        let value: serde_json::Value = serde_json::from_slice(self.answer(call, &output)?)
             .map_err(|error| self.answer_invalid(call, format!("the reader printed invalid JSON ({error})")))?;
-        export_types::rows_from_json(&value).map_err(|reason| self.answer_invalid(call, reason))
+        let wrapped = value.get("lean_rs_exports");
+        let rows = export_types::rows_from_json(wrapped.unwrap_or(&value))
+            .map_err(|reason| self.answer_invalid(call, reason))?;
+        Ok((rows, wrapped.is_some()))
+    }
+
+    /// Ask the same Lake package that elaborated the selected adapters to
+    /// render their Rust types. Plain exports never require this package.
+    pub(crate) fn adapter_methods(&self, module: &str, requests: &[String]) -> Result<String, LinkDiagnostics> {
+        let call = LakeCall::Adapters { module, requests };
+        let mut command = self.command(call)?;
+        let reader = b"import LeanRs.Rust\ndef main := LeanRs.exportMethods\n";
+        let output = RealLakeRunner
+            .output_with_stdin(&mut command, reader)
+            .map_err(|error| self.unavailable(call, &error))?;
+        std::str::from_utf8(self.answer(call, &output)?)
+            .map(str::to_owned)
+            .map_err(|error| self.answer_invalid(call, format!("invalid Rust adapter source ({error})")))
     }
 
     /// The Lake command for `call`, after checking that the root has a lakefile.
@@ -310,6 +327,11 @@ impl LakeWorkspace {
                 }
                 args.push("query".to_owned());
                 args.push(format!("{target}:shared"));
+            }
+            LakeCall::Adapters { module, requests } => {
+                args.extend(["env", "lean", "--stdin", "--run", "-"].map(str::to_owned));
+                args.push(module.to_owned());
+                args.extend_from_slice(requests);
             }
             LakeCall::ExportTypes { module, library_dir } => {
                 args.extend(["env", "lean", "--stdin", "--run", "-"].map(str::to_owned));
@@ -378,6 +400,7 @@ impl LakeWorkspace {
 enum LakeCall<'a> {
     Env,
     Query { target: &'a str, build: bool },
+    Adapters { module: &'a str, requests: &'a [String] },
     ExportTypes { module: &'a str, library_dir: &'a Path },
 }
 

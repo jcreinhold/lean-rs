@@ -57,3 +57,63 @@ fn boxed_float_decoding_preserves_initialized_bit_patterns() {
         assert_eq!(decoded.to_bits(), bits);
     }
 }
+
+#[test]
+fn machine_bounds_and_heap_integers_preserve_every_bit() {
+    use lean_rs::abi::{Int, Nat, nat};
+
+    let runtime = LeanRuntime::init().expect("runtime initialization");
+    for n in [0_u64, (1 << 63) - 1, 1 << 63, u64::MAX] {
+        let obj = Nat::from(n).into_lean(runtime);
+        assert_eq!(nat::try_to_u64(obj.clone()).expect("fits u64"), n);
+        assert_eq!(nat::try_to_usize(obj.clone()).expect("fits usize"), n as usize);
+        assert_eq!(Nat::try_from_lean(obj).expect("Nat"), Nat::from(n));
+    }
+    for n in [
+        i64::MIN,
+        i64::from(i32::MIN) - 1,
+        i64::from(i32::MIN),
+        -1,
+        0,
+        i64::from(i32::MAX),
+        i64::from(i32::MAX) + 1,
+        i64::MAX,
+    ] {
+        let obj = Int::from(n).into_lean(runtime);
+        assert_eq!(Int::try_from_lean(obj).expect("Int"), Int::from(n));
+    }
+    for bits in [64_usize, 128, 257, 4096] {
+        let value = (Nat::from(1_u8) << bits) + 0xaabb_ccdd_u32;
+        let obj = value.clone().into_lean(runtime);
+        assert!(nat::try_to_u64(obj.clone()).is_err());
+        assert!(nat::try_to_usize(obj.clone()).is_err());
+        assert_eq!(Nat::try_from_lean(obj).expect("large Nat"), value);
+        let positive = Int::from(value);
+        for n in [-&positive, positive] {
+            let obj = n.clone().into_lean(runtime);
+            assert_eq!(Int::try_from_lean(obj.clone()).expect("large Int"), n);
+            assert_eq!(Int::try_from_lean(obj).expect("retained Int"), n);
+            assert!(i64::try_from(n).is_err());
+        }
+    }
+}
+
+#[test]
+fn byte_arrays_and_integers_reject_incompatible_payloads() {
+    use lean_rs::abi::{ByteArray, Int, Nat, nat};
+
+    let runtime = LeanRuntime::init().expect("runtime initialization");
+    let bytes = vec![0_u8, 255, 128, 0];
+    let packed = ByteArray::from(bytes.clone()).into_lean(runtime);
+    let boxed = bytes.clone().into_lean(runtime);
+    assert!(Vec::<u8>::try_from_lean(packed.clone()).is_err());
+    assert!(ByteArray::try_from_lean(boxed.clone()).is_err());
+    assert!(Int::try_from_lean(packed.clone()).is_err());
+    assert!(nat::try_to_u64(packed.clone()).is_err());
+    assert!(Nat::try_from_lean(boxed).is_err());
+    assert_eq!(ByteArray::try_from_lean(packed).expect("packed bytes").as_ref(), bytes);
+    let negative = Int::from(i64::MIN).into_lean(runtime);
+    assert!(Nat::try_from_lean(negative.clone()).is_err());
+    assert!(nat::try_to_u64(negative).is_err());
+    assert!(Int::try_from_lean(Nat::from(1_u64 << 32).into_lean(runtime)).is_err());
+}

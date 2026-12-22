@@ -9,7 +9,9 @@ Use Rust to call a compiled Lean library, or use Lean to call Rust from a native
 supervised workers are separate services for applications that need to import, elaborate or check Lean code.
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
-examples build from this checkout. Binding generation and Lean-owned entry require lean-rs 0.17 or later.
+examples build from this checkout. The 0.17 crates support generated Rust calls and Lean-owned entry.
+The reusable Lake build step, packed bytes, arbitrary-precision integers and generated record and variant
+adapters require the sources in this checkout.
 
 ## Example
 
@@ -45,7 +47,8 @@ assert_eq!(sum.call(5, 20)?, "25");
 The [application](examples/rust-calls-lean/src/main.rs) uses generated bindings for the same call.
 `demo::Bindings::bind(&capability)?` resolves the selected exports once. Then `demo.sum_as_string(5, 20)?` returns
 `"25"`. The example also reverses an `Array (Option String)` in Lean `IO`, handles `Except` and verifies that requesting
-an `Array UInt8` result for the string function fails before dispatch.
+an `Array UInt8` result for the string function fails before dispatch. It appends a byte to a packed
+`lean_rs::abi::ByteArray` and computes with 201-bit `Nat` and `Int` values.
 
 ### Lean calls Rust
 
@@ -57,13 +60,39 @@ export CARGO_TARGET_DIR="$PWD/target"
 cd examples/lean-calls-rust
 lake build
 lake exe demo
+lake exe search
 ```
 
-Lake compiles [the interface](examples/lean-calls-rust/Labels.lean) first. Its generator checks owned, unary `UInt64`
-and `String` arguments and `IO` results. Cargo builds a static library. The `Labels` library supplies it to Lake when a
-native executable imports `Labels`. Lean owns the runtime. The demo normalizes Unicode text and calls Rust again after a
-returned error and an unwinding panic. A process abort is fatal. This example covers native executables only.
-Interpreter and editor loading remain untested.
+To build your own library, follow the [five-file example](docs/lean-calls-rust.md). Declare
+`@[extern "normalize"] opaque normalize (label : String) : IO String` in Lean and implement
+`fn normalize(label: String) -> Result<String, String>` in Rust.
+
+The [demo configuration](examples/lean-calls-rust/lakefile.toml) selects `+Labels:rustStatic`. The
+[`leanRs` Lake dependency](lakefile.lean) checks [the compiled interface](examples/lean-calls-rust/Labels.lean),
+generates the Rust entry points and asks Cargo to build the archive. A native executable gets the archive by
+importing `Labels`. Lean owns the runtime.
+
+Ordinary entries take one owned argument and return an `IO` result. Both can carry
+[first-order values](docs/lean-calls-rust.md#first-order-values), including nested arrays, options, pairs and `Except`.
+The demo normalizes a batch of optional labels, returns an invalid row ID as data and passes a
+`ByteArray × Nat × Int` through Rust. It recovers from a Rust error and an unwinding panic. A process abort is fatal.
+This path covers native executables only. Interpreter and editor loading remain untested.
+
+The [search example](examples/lean-calls-rust/Search.lean) builds a [Rust index](examples/lean-calls-rust/src/search.rs)
+once. Lean can query it from multiple tasks and decide when to stop receiving matches.
+See [Rust resources and Lean visitors](docs/lean-calls-rust.md#rust-resources-and-lean-visitors) for the
+generated signatures and ownership rules.
+
+### Records and variants
+
+Use [the Lean commands](docs/lean-calls-rust.md#records-and-variants) to share an ordinary Lean `structure`
+or `inductive` type with Rust. Mark each type with `rust_type`, then use `rust_export` to call a Lean function
+from Rust or `rust_extern` to implement a Lean function in Rust. Both generate Rust structs and enums in
+`lean_types`. Lean handles the native representation of its constructors.
+
+Both examples update an `Item` with a large quantity and optional packed bytes and handle all three cases of
+`Change`. Compare the [Lean implementation](examples/rust-calls-lean/lean/Demo.lean) with the
+[Rust implementation](examples/lean-calls-rust/src/labels.rs).
 
 ## Crates
 
@@ -84,9 +113,9 @@ cargo build --locked --workspace
 python3 -B scripts/check_package_docsrs.py
 ```
 
-The second command packages the five crates, runs both examples from the archives and checks their docs without Lean
-on the search path. Use `--allow-dirty` to check edits before committing. See the [architecture](docs/architecture.md)
-for the guarantees and their tests.
+The second command packages the five crates, runs both examples from the archives, builds the guide against a
+pinned Lake dependency and checks the crate docs without Lean on the search path. Use `--allow-dirty` to check
+edits before committing. See the [architecture](docs/architecture.md) for the guarantees and their tests.
 
 ## Upgrading from 0.16
 

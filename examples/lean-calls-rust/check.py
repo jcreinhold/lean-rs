@@ -15,36 +15,115 @@ def run(*args, reject=(), **env):
 
 
 def check_adapters(folder):
+    reader = ("lean", "--run", "../../lake/Generate.lean", "Labels")
     source = Path("Labels.lean").read_text()
+    search = run("lake", "env", "printenv", "LEAN_PATH").strip()
+    local = os.pathsep.join([str(folder), search])
     interface = folder / "Labels.olean"
     lean_file = folder / "Labels.lean"
 
     def generate(old="", new="", *reject):
         lean_file.write_text(source.replace(old, new, 1))
-        run("lean", f"--root={folder}", "-o", interface, lean_file)
-        return run("lean", "--run", "Generate.lean", interface, LEAN_PATH=folder, reject=reject)
+        run("lean", f"--root={folder}", "-o", interface, lean_file, LEAN_PATH=search)
+        return run(*reader, interface, LEAN_PATH=local, reject=reject)
 
-    expected = Path(run("lake", "query", "adapters").strip()).read_text()
+    original = Path(run("lake", "query", "+Labels:olean").strip())
+    expected = run(*reader, original, LEAN_PATH=search)
     if generate() != expected:
         raise RuntimeError("regenerating the same interface changed the adapters")
-    original = run("lake", "query", "+Labels:olean").strip()
-    run("lean", "--run", "Generate.lean", original, LEAN_PATH=folder, reject=("different compiled interface",))
+    run(*reader, original, LEAN_PATH=local, reject=("different compiled interface",))
     generate("label : String", "label : @& String", "Labels.normalize", "owned parameter")
-    generate("label : String", "label : Nat", "Labels.normalize", "parameter", "Nat")
+    generate("label : String", "label : Array (Option (List Nat))", "Labels.normalize", "parameter", "List")
+    generate("label : String", "label : @& (Array String)", "Labels.normalize", "owned parameter")
+    generate("label : String", "label : (UInt8 → UInt8)", "Labels.normalize", "unsupported parameter")
+    generate("IO String", "IO (Array (IO UInt8))", "Labels.normalize", "result", "IO")
+    too_deep = "Option (" * 32 + "String" + ")" * 32
+    generate("IO String", f"IO ({too_deep})", "Labels.normalize", "result type nesting exceeds 32")
     generate("IO String", "IO (Fin label.length)", "Labels.normalize", "dependent result")
     generate("IO String", "Except String String", "Labels.normalize", "expected an IO result")
     generate("demo_labels_unwind", "demo_labels_next", "both define demo_labels_next")
+    generate("demo_labels_unwind", "bad-name", "Labels.unwind", "invalid or reserved")
+    generate("demo_labels_unwind", "lean_inc", "Labels.unwind", "invalid or reserved")
+    generate("opaque next", "unsafe opaque next", "Labels.next", "safe, monomorphic")
+    generate("opaque next", "opaque «bad-name»", "expected simple ASCII names")
+    for name, typ in [
+        ("index", "LeanRs.Resource Index"),
+        ("query", "String"),
+        ("visit", "UInt64 × String → IO Bool"),
+    ]:
+        generate(f"{name} : {typ}", f"{name} : @& ({typ})", "Labels.search", "owned parameter")
+    generate("→ IO Bool", "→ Bool", "Labels.search", "expected an IO result")
+    generate("→ IO Bool", "→ IO (List Bool)", "Labels.search", "callback result")
+    generate("visit : UInt64", "visit : List UInt64", "Labels.search", "callback parameter")
+    generate("Resource Index", "Resource (Option Index)", "concrete named resource tag")
+    generate(
+        "end Labels",
+        'structure Other.Index where\n@[extern "other"] opaque other (s : String) : '
+        'IO (LeanRs.Resource Other.Index)\nend Labels',
+        "both name the same Rust resource",
+    )
+    generate(
+        "end Labels",
+        '@[extern "other"] opaque Extra.next (s : String) : IO String\nend Labels',
+        "both map to Rust function next",
+    )
+    generate(source, "def other := 1", "no @[extern]")
     renamed = generate("demo_labels_normalize", "demo_labels_changed")
-    if "demo_labels_changed" not in renamed or "demo_labels_normalize" in renamed:
+    if '"demo_labels_changed"' not in renamed or '"demo_labels_normalize"' in renamed:
         raise RuntimeError("generator ignored a changed symbol")
+
+    # The field and constructor are identified before any Rust source is produced.
+    for edit, details in [
+        ("quantity : List Nat", ("Item.mk.quantity", "List")),
+        ("quantity : Fin payloadSize", ("dependent",)),
+    ]:
+        changed = source.replace("quantity : Nat", edit)
+        if "payloadSize" in edit:
+            changed = changed.replace("label : String", "payloadSize : Nat")
+        lean_file.write_text(changed)
+        run("lean", f"--root={folder}", lean_file, LEAN_PATH=search, reject=details)
+    lean_file.write_text("import LeanRs\ninductive Tree where | leaf | node (child : Tree)\nrust_type Tree\n")
+    run("lean", f"--root={folder}", lean_file, LEAN_PATH=search, reject=("Tree", "nonrecursive"))
 
     def check_rust(adapters, *reject):
         path = folder / "adapters.rs"
         path.write_text(adapters)
-        run("cargo", "check", "--locked", "--lib", DEMO_LABELS_ADAPTERS=path, reject=reject)
+        run("cargo", "check", "--locked", "--lib", LEAN_RS_ADAPTERS=path, reject=reject)
 
     check_rust(expected)
     check_rust(generate("label : String", "label : UInt64"), "Labels.normalize", "fn(u64)", "mismatched types")
+    check_rust(generate("IO String", "IO UInt64"), "Labels.normalize", "Result<u64", "mismatched types")
+    # An Int64 and a UInt64 use the same native slot. So do all arrays.
+    check_rust(generate("value : UInt64", "value : Int64"), "Labels.next", "fn(i64)", "mismatched types")
+    check_rust(
+        generate("rows : Array (UInt64 × Option String)", "rows : Array (UInt64 × Option Int8)"),
+        "Labels.normalize_batch", "Option<i8>", "mismatched types",
+    )
+    check_rust(generate("bytes : ByteArray", "bytes : Array UInt8"), "Labels.reverse_bytes", "Vec<u8>", "mismatched types")
+    check_rust(generate("n : Nat", "n : Int"), "Labels.next_nat", "mismatched types")
+    check_rust(generate("quantity : Nat", "amount : Nat"), "no field", "quantity")
+    check_rust(generate("| clear", "| empty"), "Clear", "Change")
+    check_rust(generate("visit : UInt64", "visit : Int64"), "Labels.search", "mismatched types")
+    check_rust(generate("→ IO Bool", "→ IO UInt8"), "Labels.search", "mismatched types")
+    # Try to retain the actual handler arguments or call Lean from a Rust thread.
+    for statement, diagnostic in [
+        ("let _: &'static Index = index;", "lifetime may not live long enough"),
+        ("let _: &'static dyn Fn((u64, String)) -> Result<bool, String> = visit;",
+         "lifetime may not live long enough"),
+        ("std::thread::scope(|s| { s.spawn(|| visit((0, String::new()))); });", "Sync"),
+    ]:
+        check_rust(expected.replace("super::r#search;", "super::escape;") + """
+fn escape(index: &Index, _: String, visit: &dyn Fn((u64, String)) -> Result<bool, String>)
+    -> Result<u64, String> {
+    """ + statement + """
+    Ok(0)
+}
+""", diagnostic)
+    check_rust(expected + """
+fn thread_local_state() {
+    let _entry = lean_rs::entry::resource::create::<(), std::rc::Rc<()>, _>;
+}
+""", "Send", "Sync")
     # A handler cannot turn a scoped Lean name into a permanent one.
     check_rust(expected + """
 fn escape() {
@@ -57,5 +136,6 @@ if __name__ == "__main__":
     os.chdir(Path(__file__).resolve().parent)
     subprocess.run(["lake", "exe", "demo"], check=True)
     subprocess.run(["lake", "exe", "ownership"], check=True)
+    subprocess.run(["lake", "exe", "search"], check=True)
     with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
         check_adapters(Path(directory))

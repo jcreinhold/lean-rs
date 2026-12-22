@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -128,6 +129,127 @@ def release_docs_exist() -> None:
             fail(f"release documentation is missing {rel}")
 
 
+def stage_lake_package(root: pathlib.Path) -> str:
+    """Pin only the distributable Lake sources. No checkout or demo is visible at this revision."""
+    files = [
+        "lakefile.lean", "lake-manifest.json", "lake/Generate.lean", "lean-toolchain",
+        "LeanRs.lean", "LeanRs/Shape.lean", "LeanRs/Rust.lean",
+        "LICENSE-MIT", "LICENSE-APACHE",
+    ]
+    for name in files:
+        (root / name).parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(ROOT / name, root / name)
+
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            ["git", "-c", "core.hooksPath=/dev/null", *args], cwd=root, text=True
+        ).strip()
+
+    git("init", "-q")
+    git("add", "--", *files)
+    git("-c", "user.name=Package check", "-c", "user.email=check@example.invalid",
+        "commit", "--no-gpg-sign", "-qm", "Lake package candidate")
+    return git("rev-parse", "HEAD")
+
+
+def check_first_order(app: pathlib.Path, env: dict[str, str]) -> None:
+    """Exercise every scalar slot and boxed IO result in the disposable guide package."""
+    interface = []
+    rust = ['#![deny(unsafe_code)]', 'include!(env!("LEAN_RS_ADAPTERS"));']
+    main = ["import TextAPI", "def main : IO Unit := do"]
+    for lean_type, rust_type, value in [
+        ("UInt8", "u8", "255"),
+        ("UInt16", "u16", "65535"),
+        ("UInt32", "u32", "4294967295"),
+        ("UInt64", "u64", "18446744073709551615"),
+        ("Int8", "i8", "-128"),
+        ("Int16", "i16", "-32768"),
+        ("Int32", "i32", "-2147483648"),
+        ("Int64", "i64", "-9223372036854775808"),
+        ("Bool", "bool", "true"),
+        ("Char", "char", "'𝄞'"),
+        ("Float", "f64", "-0.25"),
+        ("Unit", "()", "()"),
+    ]:
+        name = f"roundtrip_{lean_type.lower()}"
+        interface.append(f'@[extern "words_{name}"] opaque {name} (x : {lean_type}) : IO {lean_type}')
+        # Check the value on both sides. Two inverse conversion mistakes can cancel.
+        rust.append(f"pub fn {name}(x: {rust_type}) -> Result<{rust_type}, String> {{ "
+                    f"assert_eq!(x, {value}); Ok(x) }}")
+        main.append(f'  unless (← {name} ({value})) == ({value}) do throw (IO.userError "{lean_type}")')
+
+    # Both branches of an Except are ordinary data inside an IO success.
+    ty = "Except Int8 (Array (Option (Char × Float)))"
+    interface.append(f'@[extern "words_echo"] opaque echo (x : {ty}) : IO ({ty})')
+    rust.extend([
+        "type Payload = Result<Vec<Option<(char, f64)>>, i8>;",
+        "pub fn echo(x: Payload) -> Result<Payload, String> { Ok(x) }",
+    ])
+    main.extend([
+        "  let values : Array (Option (Char × Float)) := #[none, some ('λ', -0.25)]",
+        '  let .ok xs ← echo (.ok values) | throw (IO.userError "lost success")',
+        '  unless xs == values do throw (IO.userError "changed nested value")',
+        '  let .error code ← echo (.error (-128)) | throw (IO.userError "lost error")',
+        '  unless code == -128 do throw (IO.userError "changed error")',
+    ])
+    for name, lines in [("TextAPI.lean", interface), ("src/lib.rs", rust), ("Main.lean", main)]:
+        (app / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    subprocess.run(["lake", "exe", "words"], cwd=app, env=env, check=True)
+
+
+def check_fresh_extension(
+    root: pathlib.Path, rev: str, version: str, env: dict[str, str]
+) -> None:
+    """Build a new library using just a pinned Lake dependency and the packaged bindings."""
+    app = root / "words"
+    (app / "src").mkdir(parents=True)
+    # Use the guide itself as the new package. Substitute only the dependency
+    # sources and isolate the project from the enclosing Cargo workspace.
+    guide = (ROOT / "docs/lean-calls-rust.md").read_text(encoding="utf-8")
+    files = dict(re.findall(r"^### `([^`]+)`\n\n```\w+\n(.*?)^```$", guide, re.M | re.S))
+    if set(files) != {"TextAPI.lean", "Main.lean", "lakefile.toml", "Cargo.toml", "src/lib.rs"}:
+        fail("expected the five example files in docs/lean-calls-rust.md")
+    files["lakefile.toml"] = files["lakefile.toml"].replace(
+        'path = "../lean-rs"', f'git = "{root.as_uri()}"\nrev = "{rev}"'
+    )
+    if tomllib.loads(files["lakefile.toml"])["require"][0].get("rev") != rev:
+        fail("the guide must build with the pinned Lake package")
+    dependencies = tomllib.loads(files["Cargo.toml"])["dependencies"]
+    pin = dependencies["lean-rs"]["version"]
+    if not pin.startswith("=") or dependencies["lean-rs-sys"] != pin:
+        fail("the guide must pin both Rust dependencies to one release")
+    manifest = files["Cargo.toml"].replace(f'"{pin}"', f'"={version}"')
+    files["Cargo.toml"] = manifest + "\n[workspace]\n\n[patch.crates-io]\n" + "".join(
+        f'{crate} = {{ path = "../crates/{crate}" }}\n' for crate in BINDINGS
+    )
+    for name, contents in files.items():
+        (app / name).write_text(contents, encoding="utf-8")
+    graph = json.loads(subprocess.check_output(
+        ["cargo", "metadata", "--format-version", "1", "--offline"], cwd=app, env=env,
+    ))
+    check_resolution("fresh extension", graph, {crate: root / "crates" / crate for crate in BINDINGS})
+
+    def check(expected: str) -> None:
+        subprocess.run(["lake", "build"], cwd=app, env=env, check=True)
+        result = subprocess.check_output(["lake", "exe", "words"], cwd=app, env=env, text=True)
+        if result.strip() != expected:
+            fail(f"expected {expected!r} after building the extension, got {result!r}")
+
+    check("café λ")
+    (app / "src/lib.rs").write_text(files["src/lib.rs"].replace("to_lowercase", "to_uppercase"))
+    check("CAFÉ Λ")
+    interface = app / "TextAPI.lean"
+    declaration = files["TextAPI.lean"]
+    interface.write_text(declaration.replace('"normalize"', '"words_normalize"'))
+    check("CAFÉ Λ")
+    interface.write_text(declaration.replace("label : String", "label : @& String"))
+    rejected = subprocess.run(["lake", "build"], cwd=app, env=env, capture_output=True, text=True)
+    output = rejected.stdout + rejected.stderr
+    if not rejected.returncode or "normalize: expected an owned parameter" not in output:
+        fail(f"expected rejection of a borrowed parameter\n{output}")
+    check_first_order(app, env)
+
+
 def check_lake_import(root: pathlib.Path, env: dict[str, str]) -> None:
     """The importing application needs neither a Cargo manifest nor linker flags."""
     app = root / "consumer"
@@ -207,8 +329,19 @@ def build_binary(workspace: pathlib.Path, env: dict[str, str], name: str) -> pat
     return binaries[0]
 
 
+def check_record_change(app: pathlib.Path, env: dict[str, str]) -> None:
+    """A rename preserves the wire type but must invalidate a Rust caller using the old field."""
+    module = app / "lean" / "Demo.lean"
+    module.write_text(module.read_text(encoding="utf-8").replace("quantity", "amount"), encoding="utf-8")
+    changed = subprocess.run(
+        ["cargo", "build", "--locked"], cwd=app, env=env, capture_output=True, text=True,
+    )
+    if not changed.returncode or not all(part in changed.stderr for part in ("no field", "quantity", "Item")):
+        fail(f"expected a Rust field error after changing Item.quantity\n{changed.stderr}")
+
+
 def check_binding_packages(version: str, package_dir: pathlib.Path) -> None:
-    """Build two independent consumers from the five unmodified binding tarballs."""
+    """Build independent consumers from the five unmodified binding tarballs."""
     target = package_dir.parent.resolve()
     env = native_environment(target)
 
@@ -220,7 +353,8 @@ def check_binding_packages(version: str, package_dir: pathlib.Path) -> None:
                 tar.extractall(crates, filter="data")
             (crates / f"{name}-{version}").rename(crates / name)
 
-        shutil.copyfile(ROOT / "lean-toolchain", root / "lean-toolchain")
+        revision = stage_lake_package(root)
+        check_fresh_extension(root, revision, version, env)
         for name in ("rust-calls-lean", "lean-calls-rust"):
             app = root / "examples" / name
             shutil.copytree(
@@ -241,6 +375,7 @@ def check_binding_packages(version: str, package_dir: pathlib.Path) -> None:
             check_resolution(name, graph, {crate: crates / crate for crate in BINDINGS})
             if name == "rust-calls-lean":
                 subprocess.run([build_binary(app, env, name)], cwd=app, env=env, check=True)
+                check_record_change(app, env)
             else:
                 check_lake_import(root, env)
                 subprocess.run(["lake", "build"], cwd=app, env=env, check=True)

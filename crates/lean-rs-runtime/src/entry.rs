@@ -10,7 +10,9 @@ use lean_rs_sys::lean_object;
 use crate::abi::structure::alloc_ctor_with_objects;
 use crate::abi::traits::IntoLean;
 use crate::error::{bound_message, panic::catch_callback_panic};
-use crate::{LeanAbi, LeanRuntime, LeanType, Obj};
+use crate::{LeanAbi, LeanResult, LeanRuntime, LeanType, Obj};
+
+pub mod resource;
 
 /// Implement a unary Lean `@[extern]` returning `IO` with a Rust function.
 ///
@@ -35,12 +37,25 @@ where
     A: LeanType + for<'lean> LeanAbi<'lean, CRepr = C>,
     R: LeanType + for<'lean> IntoLean<'lean>,
 {
-    let call = |runtime: &LeanRuntime| {
-        let result = catch_callback_panic(|| {
-            // SAFETY: the adapter transfers an owned A from this Lean runtime.
-            let value = unsafe { A::from_c(arg, runtime)? };
+    // SAFETY: the adapter transfers an owned A on an initialized Lean thread.
+    unsafe {
+        run(|runtime| {
+            let value = A::from_c(arg, runtime)?;
             Ok(implementation(value).map(|output| output.into_lean(runtime)))
-        });
+        })
+    }
+}
+
+/// # Safety
+///
+/// The caller must keep this Lean thread attached and the runtime live
+/// until the returned owned IO result is transferred back to Lean.
+#[allow(unsafe_code, reason = "borrow the calling Lean thread for one native entry")]
+unsafe fn run(
+    operation: impl for<'lean> FnOnce(&'lean LeanRuntime) -> LeanResult<Result<Obj<'lean>, String>>,
+) -> *mut lean_object {
+    let call = |runtime: &LeanRuntime| {
+        let result = catch_callback_panic(|| operation(runtime));
         match result {
             Ok(Ok(output)) => alloc_ctor_with_objects(runtime, 0, [output]),
             Ok(Err(message)) => user_error(runtime, message),

@@ -10,12 +10,11 @@
 //! handles. Native adapters must supply that contract.
 
 pub(crate) mod array;
-// Only the unit tests and the `fuzzing` entry points build or read a `ByteArray`.
-#[cfg(any(test, feature = "fuzzing"))]
 pub(crate) mod bytearray;
+pub use bytearray::ByteArray;
+/// Arbitrary-precision signed and nonnegative Lean integers.
+pub use num_bigint::{BigInt as Int, BigUint as Nat};
 pub(crate) mod except;
-// Only the unit tests convert Lean `Int` values.
-#[cfg(test)]
 pub(crate) mod int;
 pub mod nat;
 mod native;

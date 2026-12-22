@@ -30,7 +30,7 @@ use crate::fixed_test_library as fixture_library;
 use crate::abi::except::Except;
 use crate::abi::structure::{alloc_ctor_with_objects, ctor_tag, take_ctor_objects};
 use crate::abi::traits::{IntoLean, TryFromLean};
-use crate::abi::{bytearray, int, nat, string};
+use crate::abi::{Int, bytearray, int, nat, string};
 use crate::error::{HostStage, LeanError, LeanExceptionKind};
 use crate::module::LeanIo;
 use crate::runtime::LeanRuntime;
@@ -352,15 +352,7 @@ fn unit_round_trip_via_fixture() {
     .expect("Unit round-trips");
 }
 
-// -- Nat / Int (scalar fast path + bignum diagnostic) --------------------
-//
-// The `Nat`/`Int` Lean encoding uses scalar-tagged pointers for values
-// that fit in `LEAN_MAX_SMALL_NAT`; bignums are heap-allocated. Our
-// `nat::*` / `int::*` helpers handle the scalar path; bignum decodes
-// surface as `HostStage::Conversion`. Since these helpers do not match
-// any `IntoLean`/`TryFromLean` blanket impl for `u64` (which would route
-// through the polymorphic-`UInt64` boxing instead), the tests build the
-// Lean argument by hand and decode the response with the helper.
+// -- Nat and Int across the native scalar and heap representations ---------
 
 #[test]
 fn nat_identity_round_trips_small_values() {
@@ -401,7 +393,7 @@ fn nat_succ_of_zero_round_trips_through_u64() {
 }
 
 #[test]
-fn nat_succ_of_max_small_returns_bignum_that_does_not_fit_u64() {
+fn nat_succ_of_max_small_decodes_the_first_heap_value() {
     let runtime = runtime();
     let library = fixture_library();
     let module = library
@@ -415,17 +407,10 @@ fn nat_succ_of_max_small_returns_bignum_that_does_not_fit_u64() {
         unsafe { succ.call(input) }
     )
     .expect("call");
-    match nat::try_to_u64(echoed) {
-        Err(LeanError::Host(host)) => {
-            assert_eq!(host.stage(), HostStage::Conversion);
-            assert!(
-                host.message().contains("Nat (scalar-fitting)"),
-                "unexpected message: {:?}",
-                host.message()
-            );
-        }
-        other => panic!("expected Host(Conversion) for bignum, got {other:?}"),
-    }
+    assert_eq!(
+        nat::try_to_u64(echoed).expect("the first heap Nat fits u64"),
+        lean_rs_sys::nat_int::LEAN_MAX_SMALL_NAT as u64 + 1
+    );
 }
 
 #[test]
@@ -445,7 +430,7 @@ fn int_identity_round_trips_signed_values() {
             unsafe { identity.call(input) }
         )
         .expect("call");
-        assert_eq!(int::try_to_i64(echoed).expect("scalar Int decodes"), n);
+        assert_eq!(Int::try_from_lean(echoed).expect("Int decodes"), Int::from(n));
     }
 }
 
@@ -473,10 +458,10 @@ fn isize_and_usize_helpers_round_trip_through_int_and_nat_fixtures() {
     for &v in &[0_isize, 1, -1, 42, -42] {
         let echoed = (
             // SAFETY: the retained fixture receives the declared object representation built in this test.
-            unsafe { int_identity.call(int::from_isize(runtime, v)) }
+            unsafe { int_identity.call(Int::from(v).into_lean(runtime)) }
         )
         .expect("call");
-        assert_eq!(int::try_to_isize(echoed).expect("scalar Int decodes"), v);
+        assert_eq!(Int::try_from_lean(echoed).expect("Int decodes"), Int::from(v));
     }
 }
 
@@ -495,8 +480,8 @@ fn int_neg_round_trips_through_fixture() {
             unsafe { neg.call(int::from_i64(runtime, n)) }
         )
         .expect("call");
-        let decoded = int::try_to_i64(echoed).expect("scalar Int decodes");
-        assert_eq!(decoded, n.wrapping_neg());
+        let decoded = Int::try_from_lean(echoed).expect("Int decodes");
+        assert_eq!(decoded, -Int::from(n));
     }
 }
 
@@ -592,10 +577,7 @@ fn string_length_returns_utf8_codepoint_count_as_nat() {
 
 // -- ByteArray -----------------------------------------------------------
 
-/// `ByteArray` fixtures take/return `Obj<'_>` here because `Vec<u8>` has
-/// no `IntoLean` / `TryFromLean` impl (overload ambiguity with
-/// `Array UInt8`). Round trips build the input through the `bytearray`
-/// free helpers and decode the output the same way.
+/// Exercise both the borrowed view and the owned byte decoder on one native result.
 fn bytearray_identity_helper(bytes: &[u8]) {
     let runtime = runtime();
     let library = fixture_library();
@@ -620,6 +602,14 @@ fn bytearray_identity_helper(bytes: &[u8]) {
 #[test]
 fn bytearray_round_trips_empty() {
     bytearray_identity_helper(&[]);
+}
+
+#[test]
+fn bytearray_rejects_a_wider_scalar_array_even_when_empty() {
+    // SAFETY: an empty FloatArray has eight-byte elements, no payload to
+    // initialize and one owned reference transferred directly to Obj.
+    let floats = unsafe { Obj::from_owned_raw(runtime(), lean_rs_sys::array::lean_alloc_sarray(8, 0, 0)) };
+    assert!(crate::abi::ByteArray::try_from_lean(floats).is_err());
 }
 
 #[test]
