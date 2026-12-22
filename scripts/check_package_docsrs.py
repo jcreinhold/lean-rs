@@ -210,16 +210,16 @@ def check_fresh_extension(
     if set(files) != {"TextAPI.lean", "Main.lean", "lakefile.toml", "Cargo.toml", "src/lib.rs"}:
         fail("expected the five example files in docs/lean-calls-rust.md")
     files["lakefile.toml"] = files["lakefile.toml"].replace(
-        'path = "../lean-rs"', f'git = "{root.as_uri()}"\nrev = "{rev}"'
+        'git = "https://github.com/jcreinhold/lean-rs.git"\n' + f'rev = "v{version}"',
+        f'git = "{root.as_uri()}"\nrev = "{rev}"',
     )
     if tomllib.loads(files["lakefile.toml"])["require"][0].get("rev") != rev:
         fail("the guide must build with the pinned Lake package")
     dependencies = tomllib.loads(files["Cargo.toml"])["dependencies"]
     pin = dependencies["lean-rs"]["version"]
-    if not pin.startswith("=") or dependencies["lean-rs-sys"] != pin:
+    if pin != f"={version}" or dependencies["lean-rs-sys"] != pin:
         fail("the guide must pin both Rust dependencies to one release")
-    manifest = files["Cargo.toml"].replace(f'"{pin}"', f'"={version}"')
-    files["Cargo.toml"] = manifest + "\n[workspace]\n\n[patch.crates-io]\n" + "".join(
+    files["Cargo.toml"] += "\n[workspace]\n\n[patch.crates-io]\n" + "".join(
         f'{crate} = {{ path = "../crates/{crate}" }}\n' for crate in BINDINGS
     )
     for name, contents in files.items():

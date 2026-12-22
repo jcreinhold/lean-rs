@@ -7,7 +7,7 @@ inside `pub(crate)` modules are not part of the public API and are excluded from
 The README's [version matrix](README.md#version-matrix) lists the Lean releases, Rust version and platforms that the
 current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes how to cut a release.
 
-## [Unreleased]
+## [0.18.0]
 
 ### Added
 
@@ -15,7 +15,7 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
   interface module to generate checked entry points and link Cargo's static library into importing executables.
   The generator supports the same first-order values as Rust-to-Lean calls, including nested arrays, options,
   products and `Except`, with one owned argument and an `IO` result.
-  See [Call Rust from a native Lean executable](docs/lean-calls-rust.md).
+  See [Call Rust from a native Lean executable](https://github.com/jcreinhold/lean-rs/blob/v0.18.0/docs/lean-calls-rust.md).
 - Both generators and checked calls support `lean_rs::abi::{ByteArray, Nat, Int}`, including nested values.
   `ByteArray` stores packed bytes. `Vec<u8>` still maps to `Array UInt8`. `Nat` and `Int` preserve arbitrary
   precision using `num-bigint`.
@@ -23,13 +23,14 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
   package supplies `rust_type`, `rust_export` and `rust_extern`. The Cargo build helper loads the support
   library before initializing a module that imports it.
 - Native Lean applications can own a `LeanRs.Resource` and pass a typed Lean visitor to Rust. The
-  [search example](examples/lean-calls-rust/Search.lean) reuses one index across tasks, calls back into
+  [search example](https://github.com/jcreinhold/lean-rs/blob/v0.18.0/examples/lean-calls-rust/Search.lean) reuses one index across tasks, calls back into
   Lean for each match and stops on request.
 
 ### Fixed
 
 - `abi::nat::try_to_u64` and `try_to_usize` accept heap integers that fit the destination, including
   `2^63` on 64-bit platforms. Both reject overflow.
+- Lean's size queries now report the allocation size of external objects created by `lean-rs-sys`.
 
 ## [0.17.0]
 

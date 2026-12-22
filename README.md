@@ -9,9 +9,8 @@ Use Rust to call a compiled Lean library, or use Lean to call Rust from a native
 supervised workers are separate services for applications that need to import, elaborate or check Lean code.
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
-examples build from this checkout. The 0.17 crates support generated Rust calls and Lean-owned entry.
-The reusable Lake build step, packed bytes, arbitrary-precision integers and generated record and variant
-adapters require the sources in this checkout.
+examples build from this checkout. For a new package, use the [Lake dependency and Rust crates](docs/lean-calls-rust.md)
+from the same 0.18.0 release.
 
 ## Example
 
@@ -116,6 +115,12 @@ python3 -B scripts/check_package_docsrs.py
 The second command packages the five crates, runs both examples from the archives, builds the guide against a
 pinned Lake dependency and checks the crate docs without Lean on the search path. Use `--allow-dirty` to check
 edits before committing. See the [architecture](docs/architecture.md) for the guarantees and their tests.
+
+## Upgrading from 0.17
+
+Use the `v0.18.0` Lake tag and update all Lean-linked Rust dependencies together. Cargo permits only one
+`lean-rs-sys` with `links = "leanshared"` in a build. Applications that depend on a host or worker pinned
+to 0.17 can stay on 0.17 until those dependencies support the same binding version.
 
 ## Upgrading from 0.16
 

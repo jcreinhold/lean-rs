@@ -1,8 +1,8 @@
 # Call Rust from a native Lean executable
 
-This example uses the Lake support in this checkout and the published 0.17.0 Rust crates. The 0.17.0 Git tag
-predates the Lake support. Use the [toolchains in the version matrix](../README.md#version-matrix).
-Start in an empty directory next to the `lean-rs` checkout and create these files.
+This example pins the Lake package and Rust crates to 0.18.0. Use the
+[toolchains in the version matrix](../README.md#version-matrix).
+Start in an empty directory and create these files.
 
 ### `TextAPI.lean`
 
@@ -29,7 +29,8 @@ defaultTargets = ["words"]
 
 [[require]]
 name = "leanRs"
-path = "../lean-rs"
+git = "https://github.com/jcreinhold/lean-rs.git"
+rev = "v0.18.0"
 
 [[lean_lib]]
 name = "TextAPI"
@@ -56,8 +57,8 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-lean-rs = { version = "=0.17.0", default-features = false }
-lean-rs-sys = "=0.17.0"
+lean-rs = { version = "=0.18.0", default-features = false }
+lean-rs-sys = "=0.18.0"
 ```
 
 ### `src/lib.rs`
@@ -82,16 +83,15 @@ put the functions in a [separate Rust module](../examples/lean-calls-rust/src/la
 ## Build and run
 
 ```sh
-cp ../lean-rs/lean-toolchain .
+echo 'leanprover/lean4:v4.37.0' > lean-toolchain
 cargo generate-lockfile
 lake build
 lake exe words
 ```
 
 Expect `café λ`. Commit `Cargo.lock`, `lean-toolchain` and `lake-manifest.json`. After setup, run `lake build`
-for changes in either language. Lake sets `LEAN_RS_ADAPTERS` and calls Cargo with `--locked`. To distribute the
-library, replace the local `path` with `git = "https://github.com/jcreinhold/lean-rs.git"` and `rev` set to a
-commit containing the Lake support. Run `lake update` and commit the resulting manifest.
+for changes in either language. Lake sets `LEAN_RS_ADAPTERS` and calls Cargo with `--locked`. When upgrading,
+change the Lake revision and both crate versions together. Run `lake update` and refresh the Cargo lockfile.
 
 ## First-order values
 
@@ -125,13 +125,7 @@ functions and nested `IO`.
 
 ### Packed bytes and arbitrary-precision integers
 
-These three types require the matching Rust crates from this checkout. To use them in the example above,
-replace the two version dependencies and run `cargo generate-lockfile` again.
-
-```toml
-lean-rs = { path = "../lean-rs/crates/lean-rs", default-features = false }
-lean-rs-sys = { path = "../lean-rs/crates/lean-rs-sys" }
-```
+Import `lean_rs::abi::{ByteArray, Nat, Int}` with the dependencies above.
 
 Use `ByteArray::from(vec![0, 255])` for a packed Lean byte buffer. Read it with `bytes.as_ref()` or recover
 the Rust vector with `Vec::from(bytes)`. Each crossing copies the packed bytes once. A plain `Vec<u8>`
@@ -148,7 +142,7 @@ The [Cargo demo](../examples/rust-calls-lean/src/main.rs) calls Lean with the sa
 
 ## Records and variants
 
-Use the matching Lake and Cargo sources from this checkout. The commands below work with the same
+The commands below work with the same
 `leanRs` Lake dependency as the string example. Import `LeanRs` in the module containing the declarations.
 Define the inner types first and put `rust_type` after each one.
 
@@ -204,8 +198,8 @@ Rust-to-Lean functions take 1 to 12 arguments and can return a pure value or an 
 
 ## Rust resources and Lean visitors
 
-Run `lake exe search` in [the example package](../examples/lean-calls-rust). This feature requires the Lake
-package **and** Rust crates from this checkout. The 0.17.0 crates lack the resource adapters.
+Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the 0.18.0
+Lake package and crates together for the resource adapters.
 
 The [Rust index](../examples/lean-calls-rust/src/search.rs) normalizes and sorts labels once. The
 [Lean caller](../examples/lean-calls-rust/Search.lean) can query it repeatedly without copying the index

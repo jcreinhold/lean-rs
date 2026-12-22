@@ -107,21 +107,21 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "lean-rs"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "lean-rs-runtime",
 ]
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "lean-rs-runtime"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "lean-rs-sys",
  "lean-toolchain",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-sys"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "cc",
  "lean-rs-abi",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "lean-toolchain"
-version = "0.17.0"
+version = "0.18.0"
 dependencies = [
  "lean-rs-abi",
  "libc",
