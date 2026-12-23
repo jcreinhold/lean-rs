@@ -9,6 +9,11 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Fixed
+
+- Both binding generators now reject a record or variant encoder whose declared representation disagrees
+  with its constructor fields. The diagnostic names the type before Rust compilation.
+
 ## [0.18.0]
 
 ### Added

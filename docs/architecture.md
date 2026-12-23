@@ -78,14 +78,21 @@ in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and sk
   release of arrays, shared strings, packed bytes and heap integers in the native example.
   Both examples compute on 201-bit values and pass `ByteArray × Nat × Int` as a nested result.
   `check.py` and the Cargo example reject mismatched integer and byte array signatures before dispatch.
+- **Boundary types.** [Shape](../LeanRs/Shape.lean) reads elaborated types into a tree of primitives and
+  containers. Application trees can also refer to a named adapter. Its representation is a tree with
+  no named leaves. An external signature must already have that first-order form. The generators compare
+  these trees before rendering source, including the error and success arms of `Except` in Lean order.
+  The [Lean commands](../LeanRs.lean) and [Rust renderer](../LeanRs/Rust.lean) produce their own syntax.
+  [The generator checks](../examples/lean-calls-rust/check.py) type-check both directions on the same nested
+  record and reject an encoder whose integer type disagrees with its field. The separate Cargo export
+  reader and the runtime still use the recorded Lean type spelling for checked calls.
 - **Records and variants.** [The Lean commands](../LeanRs.lean) generate total conversions for each
   `rust_type` and first-order wrappers for `rust_export` and `rust_extern`. Only Lean matches and constructs
   application values. Empty payloads use `Unit`, single fields pass through directly and multiple fields
   form right-nested products. Each variant except the last occupies the error arm of a nested `Except`.
   The last case occupies the remaining payload. Each possible value therefore identifies one valid case.
-  [Shape](../LeanRs/Shape.lean) reads the elaborated field and constructor types.
-  [Rust](../LeanRs/Rust.lean) renders the reachable application types and checks the first-order wrapper
-  against the original function in both directions. A checked export handle still binds the actual
+  Both generators check each encoder against the representation derived from its constructor fields and
+  each first-order wrapper against the original function. A checked export handle still binds the actual
   first-order signature. Entry conversions run inside the existing panic boundary. No new raw ABI is needed.
   Both native examples check all cases, nested fields and errors as data. `Ownership.lean` checks shared fields.
   `check.py` rejects renamed fields and variants, dependent fields, unsupported fields and recursion.

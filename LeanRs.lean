@@ -22,11 +22,52 @@ private meta def emit (text : String) : CommandElabM Unit := do
   let cmd ← checked (Parser.runParserCategory (← getEnv) `command text)
   elabCommand cmd
 
+private meta def Primitive.leanName : Primitive → Name
+  | .uint8 => ``UInt8
+  | .uint16 => ``UInt16
+  | .uint32 => ``UInt32
+  | .uint64 => ``UInt64
+  | .int8 => ``Int8
+  | .int16 => ``Int16
+  | .int32 => ``Int32
+  | .int64 => ``Int64
+  | .bool => ``Bool
+  | .char => ``Char
+  | .float => ``Float
+  | .unit => ``Unit
+  | .string => ``String
+  | .bytes => ``ByteArray
+  | .nat => ``Nat
+  | .int => ``Int
+
+private meta def Shape.leanType : BoundaryType → String
+  | .primitive p => s!"_root_.{p.leanName}"
+  | .named d => nomatch d
+  | .array a => s!"(_root_.Array {a.leanType})"
+  | .option a => s!"(_root_.Option {a.leanType})"
+  | .prod a b => s!"(_root_.Prod {a.leanType} {b.leanType})"
+  | .except e a => s!"(_root_.Except {e.leanType} {a.leanType})"
+
+-- Only traverse containers that hold application data.
+private meta def convert (method : Name) (v : Value) (x : String) : String :=
+  if v.names.isEmpty then x else
+  match v with
+  | .primitive _ => x
+  | .named d => s!"(_root_.{d.name}.{method} {x})"
+  | .array a => s!"(_root_.Array.map (fun v => {convert method a "v"}) {x})"
+  | .option a => s!"(_root_.Option.map (fun v => {convert method a "v"}) {x})"
+  | .prod a b =>
+    s!"(_root_.Prod.map (fun l => {convert method a "l"}) (fun r => {convert method b "r"}) {x})"
+  | .except a b =>
+    let err := if a.names.isEmpty then x else s!"(_root_.Except.mapError (fun e => {convert method a "e"}) {x})"
+    if b.names.isEmpty then err else s!"(_root_.Except.map (fun v => {convert method b "v"}) {err})"
+
+private meta def Shape.encode := convert `leanRsEncode
+private meta def Shape.decode := convert `leanRsDecode
+
 private meta def dataCommands (data : Data) : CommandElabM Unit := do
   let ty := s!"_root_.{data.name}"
-  let payloads := data.cases.map fun c =>
-    product "_root_.Unit" (fun a b => s!"(_root_.Prod {a} {b})") (c.fields.map (·.val.wire))
-  let wire := product "_root_.Unit" (fun a b => s!"(_root_.Except {a} {b})") payloads
+  let wire := data.wire.leanType
   let mut enc := s!"def {ty}.leanRsEncode : {ty} → {wire}"
   let mut dec := s!"def {ty}.leanRsDecode : {wire} → {ty}"
   for c in data.cases, i in [:data.cases.length] do
@@ -61,10 +102,10 @@ elab "rust_export " symbol:ident fn:ident : command => do
   unless info.isDefinition && !info.isUnsafe && info.levelParams.isEmpty do
     throwErrorAt fn "{name}: expected a safe monomorphic definition"
   let sig ← checked (signature (← getEnv) name info.type)
-  let params := sig.args.zipIdx.map fun (a, i) => s!"(x{i} : {a.wire})"
+  let params := sig.args.zipIdx.map fun (a, i) => s!"(x{i} : {a.wire.leanType})"
   let args := sig.args.zipIdx.map fun (a, i) => a.decode s!"x{i}"
   let call := s!"(_root_.{name} {" ".intercalate args})"
-  let result := if sig.effect then s!"_root_.IO {sig.result.wire}" else sig.result.wire
+  let result := if sig.effect then s!"_root_.IO {sig.result.wire.leanType}" else sig.result.wire.leanType
   let body := if sig.effect then s!"(do let v ← {call}; pure {sig.result.encode "v"})"
               else sig.result.encode call
   emit s!"@[export {← symbolName symbol}] def _root_.{name}.leanRsWire {" ".intercalate params} : {result} := {body}"
@@ -81,7 +122,7 @@ elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
   let [arg] := sig.args | throwErrorAt fn "{name}: expected one owned argument"
   unless sig.effect do throwErrorAt fn "{name}: expected an IO result"
   let wire := s!"_root_.{name}.leanRsWire"
-  emit s!"@[extern \"{← symbolName symbol}\"] opaque {wire} : {arg.wire} → _root_.IO {sig.result.wire}"
+  emit s!"@[extern \"{← symbolName symbol}\"] opaque {wire} : {arg.wire.leanType} → _root_.IO {sig.result.wire.leanType}"
   let body := s!"(fun x => do let v ← {wire} {arg.encode "x"}; pure {sig.result.decode "v"})"
   let term ← checked (Parser.runParserCategory (← getEnv) `term body)
   elabCommand (← `(def $fn : $type := $(⟨term⟩)))

@@ -8,28 +8,28 @@ private structure Tag where
   rust : String
 
 private inductive Operation where
-  | unary (wireResult : String) (input result : Value)
+  | unary (result : BoundaryType) (adapter : Option (Value × Value))
   | create (tag : Tag)
-  | visit (tag : Tag) (payload decision result : String)
+  | visit (tag : Tag) (payload decision result : BoundaryType)
 
 private structure Entry where
   decl : Name
   symbol : String
   implementation : String
-  argument : String
+  argument : BoundaryType
   operation : Operation
 
 private def Operation.names : Operation → List Name
-  | .unary _ input result => input.names ++ result.names
+  | .unary _ (some (input, result)) => input.names ++ result.names
   | _ => []
 
 private def Operation.tag? : Operation → Option Tag
   | .create tag | .visit tag .. => some tag
   | _ => none
 
-private def wireType (env : Environment) (decl : Name) (part : String) (type : Expr) (fuel : Nat) :
-    IO Value := do
-  match value env type false fuel with
+private def wireType (decl : Name) (part : String) (type : Expr) (fuel : Nat) :
+    IO BoundaryType := do
+  match readBoundary type fuel with
   | .ok v => return v
   | .error "type nesting exceeds 32" => throw (IO.userError s!"{decl}: {part} type nesting exceeds 32")
   | .error _ => throw (IO.userError s!"{decl}: unsupported {part} type {type}")
@@ -74,45 +74,49 @@ private def readEntry (env : Environment) (decl : Name) : IO Entry := do
     let (input, rest) ← owned decl body
     let (visitor, output) ← owned decl rest
     let (hit, response) ← owned decl visitor
-    let arg ← wireType env decl "parameter" input 33
-    let payload ← wireType env decl "callback parameter" hit 33
-    let decision ← wireType env decl "callback result" (← ioResult decl response) 32
-    let result ← wireType env decl "result" (← ioResult decl output) 32
-    return ⟨decl, symbol, implementation, arg.rust, .visit tag payload.rust decision.rust result.rust⟩
+    let arg ← wireType decl "parameter" input 33
+    let payload ← wireType decl "callback parameter" hit 33
+    let decision ← wireType decl "callback result" (← ioResult decl response) 32
+    let result ← wireType decl "result" (← ioResult decl output) 32
+    return ⟨decl, symbol, implementation, arg, .visit tag payload decision result⟩
   let result ← ioResult decl body
-  let arg ← wireType env decl "parameter" domain 33
+  let arg ← wireType decl "parameter" domain 33
   if let some tag ← resource? env decl result then
-    return ⟨decl, symbol, implementation, arg.rust, .create tag⟩
-  let payload ← wireType env decl "result" result 32
+    return ⟨decl, symbol, implementation, arg, .create tag⟩
+  let payload ← wireType decl "result" result 32
   if adapted then
     let sig ← IO.ofExcept (original env decl)
     let [input] := sig.args | throw (IO.userError s!"{decl}: expected one argument")
-    return ⟨decl, symbol, implementation, arg.rust, .unary payload.rust input sig.result⟩
-  return ⟨decl, symbol, implementation, arg.rust, .unary payload.rust arg payload⟩
+    return ⟨decl, symbol, implementation, arg, .unary payload (some (input, sig.result))⟩
+  return ⟨decl, symbol, implementation, arg, .unary payload none⟩
 
 private def Entry.render (entry : Entry) : String :=
   let handler := s!"r#{entry.implementation}"
   let ptr := "*mut ::lean_rs_sys::lean_object"
-  let arg := s!"        arg: <{entry.argument} as ::lean_rs::LeanAbi<'static>>::CRepr,"
+  let argument := entry.argument.nativeRust
+  let arg := s!"        arg: <{argument} as ::lean_rs::LeanAbi<'static>>::CRepr,"
   let bind := fun (ty : String) => [
     s!"        type Handler = {ty};",
     s!"        let f: Handler = /* {entry.decl} */ super::{handler};"]
   let (params, code, call) := match entry.operation with
-    | .unary result input output =>
-      let wire := s!"fn({entry.argument}) -> Result<{result}, String>"
-      let signature := s!"fn({input.rust}) -> Result<{output.rust}, String>"
+    | .unary result adapter =>
+      let wire := s!"fn({argument}) -> Result<{result.nativeRust}, String>"
+      let (signature, unpacked, packed) := match adapter with
+        | none => (wire, "input", "output")
+        | some (input, output) =>
+          (s!"fn({input.rust}) -> Result<{output.rust}, String>", input.unpack "input", output.pack "output")
       let code := [s!"        let implementation: {wire} = |input| " ++ "{"] ++
         (bind signature).map ("    " ++ ·) ++ [
-        s!"            let output = f({input.unpack "input"})?;",
-        s!"            Ok({output.pack "output"})",
+        s!"            let output = f({unpacked})?;",
+        s!"            Ok({packed})",
         "        };"]
       ([arg], code, "io(arg, implementation)")
     | .create tag =>
-      let signature := s!"fn({entry.argument}) -> Result<super::r#{tag.rust}, String>"
+      let signature := s!"fn({argument}) -> Result<super::r#{tag.rust}, String>"
       ([arg], bind signature, "resource::create(arg, f)")
     | .visit tag payload decision result =>
-      let visitor := s!"&dyn Fn({payload}) -> Result<{decision}, String>"
-      let signature := s!"fn(&super::r#{tag.rust}, {entry.argument}, {visitor}) -> Result<{result}, String>"
+      let visitor := s!"&dyn Fn({payload.nativeRust}) -> Result<{decision.nativeRust}, String>"
+      let signature := s!"fn(&super::r#{tag.rust}, {argument}, {visitor}) -> Result<{result.nativeRust}, String>"
       ([s!"        state: {ptr},", arg, s!"        callback: {ptr},"], bind signature,
         "resource::visit(state, arg, callback, f)")
   "\n".intercalate ([

@@ -32,6 +32,40 @@ def check_adapters(folder):
     if generate() != expected:
         raise RuntimeError("regenerating the same interface changed the adapters")
     run(*reader, original, LEAN_PATH=local, reject=("different compiled interface",))
+    # All leaves pass through both command elaborators. Check the exact Lean
+    # signatures against the declared fields, independently of the renderers.
+    generate(
+        source,
+        """import LeanRs
+structure Packet where
+  small : UInt8 × UInt16 × UInt32 × UInt64
+  signed : Int8 × Int16 × Int32 × Int64
+  misc : Bool × Char × Float × Unit × String
+  large : ByteArray × Nat × Int
+rust_type Packet
+abbrev Wire := (UInt8 × UInt16 × UInt32 × UInt64) × (Int8 × Int16 × Int32 × Int64) ×
+  (Bool × Char × Float × Unit × String) × (ByteArray × Nat × Int)
+def echo (xs : Except (Option Packet) (Array Packet)) := xs
+rust_export test_export echo
+rust_extern test_import fetch : Except (Option Packet) (Array Packet) → IO (Array Packet)
+example : Except (Option Wire) (Array Wire) → Except (Option Wire) (Array Wire) := echo.leanRsWire
+example : Except (Option Wire) (Array Wire) → IO (Array Wire) := fetch.leanRsWire
+""",
+    )
+    # Both integers occupy object slots. A hand-written encoder must still
+    # agree with the representation derived from the fields.
+    generate(
+        source,
+        """import LeanRs
+structure Counter where
+  count : Nat
+def Counter.leanRsEncode (c : Counter) : Int := c.count
+def Counter.leanRsDecode (i : Int) : Counter := ⟨i.toNat⟩
+rust_extern test_bump bump : Counter → IO Counter
+""",
+        "Counter",
+        "incompatible encoder representation",
+    )
     generate("label : String", "label : @& String", "Labels.normalize", "owned parameter")
     generate("label : String", "label : Array (Option (List Nat))", "Labels.normalize", "parameter", "List")
     generate("label : String", "label : @& (Array String)", "Labels.normalize", "owned parameter")

@@ -7,6 +7,81 @@ public section
 namespace LeanRs
 open Lean
 
+private def Primitive.rust : Primitive → String
+  | .uint8 => "u8"
+  | .uint16 => "u16"
+  | .uint32 => "u32"
+  | .uint64 => "u64"
+  | .int8 => "i8"
+  | .int16 => "i16"
+  | .int32 => "i32"
+  | .int64 => "i64"
+  | .bool => "bool"
+  | .char => "char"
+  | .float => "f64"
+  | .unit => "()"
+  | .string => "String"
+  | .bytes => "::lean_rs::abi::ByteArray"
+  | .nat => "::lean_rs::abi::Nat"
+  | .int => "::lean_rs::abi::Int"
+
+private def Adapter.rust (d : Adapter) := "lean_types::r#" ++ d.name.getString!
+
+private def renderType {α : Type} (named : α → String) : Shape α → String
+  | .primitive p => p.rust
+  | .named d => named d
+  | .array a => s!"Vec<{renderType named a}>"
+  | .option a => s!"Option<{renderType named a}>"
+  | .prod a b => s!"({renderType named a}, {renderType named b})"
+  | .except e a => s!"Result<{renderType named a}, {renderType named e}>"
+
+def Shape.rust : Value → String := renderType Adapter.rust
+
+def Shape.nativeRust : BoundaryType → String := renderType Empty.elim
+
+-- Nested conversions use closures. A direct method can be passed to map as-is.
+private inductive RustMap where
+  | identity
+  | method (path : String)
+  | expr (ty : String) (body : String → String)
+
+private def RustMap.apply (m : RustMap) (x : String) : String :=
+  match m with
+  | .identity => x
+  | .method path => s!"{path}({x})"
+  | .expr _ body => body x
+
+private def RustMap.mapper (m : RustMap) (op := "map") : String :=
+  match m with
+  | .identity => ""
+  | .method path => s!".{op}({path})"
+  | .expr ty body => s!".{op}(|v: {ty}| {body "v"})"
+
+private def conversion (method : String) : Value → RustMap
+  | .primitive _ => .identity
+  | .named d => .method s!"{d.rust}::{method}"
+  | .array a =>
+    match conversion method a with
+    | .identity => .identity
+    | f => .expr "Vec<_>" fun x => s!"{x}.into_iter(){f.mapper}.collect::<Vec<_>>()"
+  | .option a =>
+    match conversion method a with
+    | .identity => .identity
+    | f => .expr "Option<_>" fun x => s!"{x}{f.mapper}"
+  | .prod a b =>
+    match conversion method a, conversion method b with
+    | .identity, .identity => .identity
+    | f, g => .expr "(_, _)" fun x =>
+      "{ let (l, r) = " ++ x ++ "; (" ++ f.apply "l" ++ ", " ++ g.apply "r" ++ ") }"
+  | .except a b =>
+    match conversion method a, conversion method b with
+    | .identity, .identity => .identity
+    | f, g => .expr "Result<_, _>" fun x => s!"{x}{f.mapper "map_err"}{g.mapper}"
+
+def Shape.pack (v : Value) := (conversion "into_wire" v).apply
+
+def Shape.unpack (v : Value) := (conversion "from_wire" v).apply
+
 private def caseName (c : Case) := c.ctor.getString!.capitalize
 
 private def nativeCtor (record : Bool) (c : Case) (values : List String) : String :=
@@ -74,30 +149,31 @@ def rustTypes (env : Environment) (roots : List Name) : Except String String := 
       for f in c.fields do pending := f.val.names ++ pending
     let some info := env.find? (name ++ `leanRsEncode) | throw s!"{name}: missing encoder"
     let .forallE _ _ ty _ := info.type | throw s!"{name}: malformed encoder"
-    let wire ← value env ty false 33
-    defs := defs.push (← renderData data wire.rust)
+    let wire ← readBoundary ty 33
+    unless wire == data.wire do throw s!"{name}: incompatible encoder representation"
+    defs := defs.push (← renderData data wire.nativeRust)
   return "\n".intercalate [
     "#[allow(non_snake_case, non_camel_case_types, dead_code, clippy::type_complexity)]",
     "pub mod lean_types {", "    #[allow(unused_imports)] use super::lean_types;",
     "\n".intercalate defs.toList, "}\n"]
 
-def Signature.names (sig : Signature) : List Name :=
+def Signature.names (sig : Signature Adapter) : List Name :=
   (sig.result :: sig.args).flatMap (·.names)
 
-def original (env : Environment) (wire : Name) : Except String Signature := do
+def original (env : Environment) (wire : Name) : Except String (Signature Adapter) := do
   let name := wire.getPrefix
   let some info := env.find? name | throw s!"{wire}: missing original definition {name}"
   unless info.isDefinition && !info.isUnsafe && info.levelParams.isEmpty do
     throw s!"{name}: expected a safe monomorphic definition"
   let sig ← signature env name info.type
   let some bound := env.find? wire | throw s!"missing adapter {wire}"
-  let actual ← signature env wire bound.type
-  unless sig.effect == actual.effect && sig.args.map (·.wire) == actual.args.map (·.wire) &&
-      sig.result.wire == actual.result.wire do
+  let actual ← boundarySignature wire bound.type
+  unless sig.effect == actual.effect && sig.args.map (·.wire) == actual.args &&
+      sig.result.wire == actual.result do
     throw s!"{name}: incompatible adapter signature"
   return sig
 
-private def methodSource (method : String) (sig : Signature) : String :=
+private def methodSource (method : String) (sig : Signature Adapter) : String :=
   let params := sig.args.zipIdx.map fun (a, i) => s!"x{i}: {a.rust}"
   let args := sig.args.zipIdx.map fun (a, i) => a.pack s!"x{i}"
   "\n".intercalate [
