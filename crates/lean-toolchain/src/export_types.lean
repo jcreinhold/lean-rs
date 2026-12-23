@@ -1,10 +1,10 @@
 /-
 List the `@[export]` declarations a built Lean library defines, with their Lean types.
 
-`lean-toolchain` runs this file as `lake env lean --stdin --run - <root module> <library dir>`
+`lean-toolchain` prepends LeanRs.Shape and runs this file as `lake env lean --stdin --run - <root module> <library dir>`
 after Lake builds a capability. It imports the root module, keeps the modules whose `.olean`
 lies under the library's build directory, which drops dependency packages, and prints one JSON
-array of `{symbol, declaration, lean_type}` rows. When the root imports LeanRs, wrap the
+array of export rows with an additive, versioned binding description. When the root imports LeanRs, wrap the
 rows so the builder also loads that package before running the root initializer.
 
 An `unsafe` export gets no row. Its type does not state all the rules a caller must keep, so
@@ -18,11 +18,23 @@ Metadata is dropped, including a `@&` mark. Lean refuses `@&` on an `@[export]` 
 under `compiler.ignoreBorrowAnnotation` it keeps the mark in the type but compiles the
 parameter as owned, so the mark never describes the native symbol.
 -/
-import Lean.Compiler.ExportAttr
-import Lean.Util.Path
-import Lean.Data.Json
+open Lean LeanRs
 
-open Lean
+private def valueJson : BoundaryType → Json :=
+  Shape.fold Empty.elim fun name args =>
+    Json.mkObj [("name", toJson name.toString), ("args", toJson args)]
+
+-- Keep unsupported declarations inspectable. Only selecting one for generation fails.
+private def binding (mod decl : Name) (type : Expr) : Json :=
+  let signature := match exportSignature decl type with
+    | .error reason => Json.mkObj [("kind", toJson "unsupported"), ("reason", toJson reason)]
+    | .ok sig =>
+      let args := sig.args.map fun a =>
+        Json.mkObj [("ownership", toJson "owned"), ("type", valueJson a)]
+      Json.mkObj [("kind", toJson "call"), ("args", toJson args),
+        ("effect", toJson (if sig.effect then "io" else "pure")), ("result", valueJson sig.result)]
+  Json.mkObj [("version", toJson 1), ("module", toJson mod.toString),
+    ("direction", toJson "rust_to_lean"), ("signature", signature)]
 
 /-- Render `e`, adding brackets when it is not atomic and `atom` asks for an atom. -/
 partial def render (e : Expr) (atom : Bool) : String :=
@@ -68,6 +80,7 @@ def main (args : List String) : IO UInt32 := do
       rows := rows.push <| Json.mkObj <| [
         ("symbol", toJson symbol.toString),
         ("declaration", toJson name.toString),
+        ("binding", binding module name info.type),
         ("lean_type", toJson (render info.type false))] ++
         (if adapter then [("rust_adapter", toJson true)] else [])
   let output := if usesAdapters then Json.mkObj [("lean_rs_exports", .arr rows)] else .arr rows

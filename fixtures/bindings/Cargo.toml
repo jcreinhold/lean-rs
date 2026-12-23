@@ -12,3 +12,4 @@ lean-rs-sys = { path = "../../crates/lean-rs-sys" }
 
 [build-dependencies]
 lean-toolchain = { path = "../../crates/lean-toolchain", default-features = false }
+serde_json = "1"

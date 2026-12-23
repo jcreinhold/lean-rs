@@ -22,3 +22,11 @@ rust_export contract_send send
 def echo (xs : Except (Option Packet) (Array Message)) : IO (Except (Option Packet) (Array Message)) :=
   pure xs
 rust_export contract_echo echo
+
+-- This direct export has no generated method from Lean to mask Cargo mapping errors.
+@[export contract_split]
+def split (code : Int8) (packed : ByteArray) : IO (Except Int8 (Array UInt8)) :=
+  pure (if code < 0 then .error code else .ok packed.data)
+
+@[export contract_other]
+def other (xs : List Nat) : List Nat := xs

@@ -487,6 +487,7 @@ impl CargoLeanCapability {
             Err(error) => return Err(self.unresolved(error.to_string())),
         }
         Ok(Some(BuiltLeanCapability {
+            manifest_digest: Sha256::digest(&bytes).into(),
             reader: ReaderSettings::from(self),
             dylib_path: answers.library,
             env_var: names.env_var,
@@ -706,6 +707,7 @@ impl CargoLeanCapability {
             println!("cargo:rustc-env={}={}", names.manifest_env_var, manifest_path.display());
         }
         Ok(BuiltLeanCapability {
+            manifest_digest: Sha256::digest(&bytes).into(),
             reader: ReaderSettings::from(&self),
             dylib_path: answers.library,
             env_var: names.env_var,
@@ -837,6 +839,7 @@ impl ReaderSettings {
 /// Metadata produced by [`CargoLeanCapability`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuiltLeanCapability {
+    manifest_digest: [u8; 32],
     reader: ReaderSettings,
     dylib_path: PathBuf,
     env_var: String,
@@ -849,6 +852,19 @@ pub struct BuiltLeanCapability {
 }
 
 impl BuiltLeanCapability {
+    // A new build can reuse both paths. Bind generation to the exact metadata
+    // this build produced or probed, even when its replacement also validates.
+    pub(crate) fn binding_manifest(&self) -> Result<crate::CapabilityManifest, String> {
+        let bytes = fs::read(&self.manifest_path).map_err(|error| error.to_string())?;
+        if <[u8; 32]>::from(Sha256::digest(&bytes)) != self.manifest_digest {
+            return Err(format!(
+                "manifest {} changed since this build",
+                self.manifest_path.display()
+            ));
+        }
+        crate::CapabilityManifest::from_bytes(&self.manifest_path, &bytes).map_err(|check| check.message().to_owned())
+    }
+
     pub(crate) fn workspace(&self) -> LakeWorkspace {
         self.reader.workspace(&self.project_root)
     }

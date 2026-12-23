@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use crate::{BuiltLeanCapability, CapabilityManifest, LeanExportType, LinkDiagnostics};
+use crate::{BuiltLeanCapability, LeanExportType, LinkDiagnostics};
 
 impl BuiltLeanCapability {
     /// Write a Rust module to `OUT_DIR/<module>.rs` for the selected
@@ -33,7 +33,7 @@ impl BuiltLeanCapability {
         }
         let out = std::env::var_os("OUT_DIR").ok_or_else(|| error("Cargo did not set OUT_DIR".into()))?;
         let path = PathBuf::from(out).join(format!("{module}.rs"));
-        let manifest = CapabilityManifest::read(self.manifest_path()).map_err(|check| error(check.message().into()))?;
+        let manifest = self.binding_manifest().map_err(error)?;
         if manifest.primary_dylib != self.dylib_path()
             || manifest.package != self.package()
             || manifest.module != self.module()
@@ -84,7 +84,7 @@ fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<(String
             .iter()
             .find(|row| row.symbol() == symbol)
             .ok_or_else(|| format!("no checked Lean type for export {symbol:?}"))?;
-        let signature = signature(row.lean_type()).map_err(|why| {
+        let signature = row.rust_signature().map_err(|why| {
             let declaration = row.declaration();
             format!(
                 "cannot bind {declaration} ({symbol}) of type `{}`: {why}",
@@ -143,104 +143,9 @@ fn bindings(rows: &[LeanExportType], exports: &[(&str, &str)]) -> Result<(String
     Ok((source, adapters))
 }
 
-struct Signature {
-    args: Vec<String>,
-    result: String,
-    io: bool,
-}
-
-fn signature(mut ty: &str) -> Result<Signature, String> {
-    let mut args = Vec::new();
-    while let Some((arg, tail)) = ty.split_once(" → ") {
-        if args.len() == 12 {
-            return Err("checked calls take at most 12 arguments".into());
-        }
-        args.push(value(arg, false).map_err(|why| format!("argument `{arg}`: {why}"))?);
-        ty = tail;
-    }
-    if args.is_empty() && scalar(ty).is_some() {
-        return Err("checked calls cannot read a scalar global".into());
-    }
-    let payload = ty.strip_prefix("IO ");
-    let result = value(payload.unwrap_or(ty), payload.is_some()).map_err(|why| format!("result `{ty}`: {why}"))?;
-    Ok(Signature {
-        args,
-        result,
-        io: payload.is_some(),
-    })
-}
-
-fn scalar(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "UInt8" => "u8",
-        "UInt16" => "u16",
-        "UInt32" => "u32",
-        "UInt64" => "u64",
-        "Int8" => "i8",
-        "Int16" => "i16",
-        "Int32" => "i32",
-        "Int64" => "i64",
-        "Bool" => "bool",
-        "Char" => "char",
-        "Float" => "f64",
-        _ => return None,
-    })
-}
-
-fn value(mut ty: &str, nested: bool) -> Result<String, String> {
-    let rust = read_value(&mut ty, u8::from(nested))?;
-    if !ty.is_empty() {
-        return Err(format!("unexpected suffix {ty:?}"));
-    }
-    Ok(rust)
-}
-
-// In export_types.lean only an application used as an argument has
-// parentheses. Accept exactly that spelling, including inside IO.
-fn read_value(input: &mut &str, depth: u8) -> Result<String, String> {
-    if depth > 32 {
-        return Err("type nesting exceeds 32".into());
-    }
-    let wrapped = input.starts_with('(');
-    let text = input.strip_prefix('(').unwrap_or(input);
-    let (head, tail) = text.split_at(text.find([' ', ')']).unwrap_or(text.len()));
-    *input = tail;
-    let application = matches!(head, "Array" | "Option" | "Prod" | "Except");
-    if wrapped != (application && depth > 0) {
-        return Err(format!("invalid parentheses around `{head}`"));
-    }
-    let mut arg = || {
-        *input = input
-            .strip_prefix(' ')
-            .ok_or_else(|| format!("missing argument to `{head}`"))?;
-        read_value(input, depth.saturating_add(1))
-    };
-    let rust = match head {
-        "Unit" => "()".into(),
-        "String" => "::std::string::String".into(),
-        "ByteArray" | "Nat" | "Int" => format!("::lean_rs::abi::{head}"),
-        "Array" => format!("::std::vec::Vec<{}>", arg()?),
-        "Option" => format!("::std::option::Option<{}>", arg()?),
-        "Prod" => format!("({}, {})", arg()?, arg()?),
-        "Except" => {
-            let error = arg()?;
-            format!("::std::result::Result<{}, {error}>", arg()?)
-        }
-        _ => scalar(head)
-            .ok_or_else(|| format!("unsupported Lean type `{head}`"))?
-            .into(),
-    };
-    if wrapped {
-        *input = input
-            .strip_prefix(')')
-            .ok_or_else(|| format!("expected ')' after `{head}`"))?;
-    }
-    Ok(rust)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{LeanExportType, bindings, signature};
+    use super::{LeanExportType, bindings};
     use crate::export_types::rows_from_json;
 
     fn rows(ty: &str) -> Result<Vec<LeanExportType>, String> {
@@ -315,11 +220,18 @@ mod tests {
     fn checked_call_arity_and_result_conventions() -> Result<(), String> {
         let args = "UInt32 → ".repeat(12);
         let ty = format!("{args}IO (Except String (Prod Int8 Int16))");
-        let sig = signature(&ty)?;
+        let parse = |text: &str| {
+            rows(text)?
+                .into_iter()
+                .next()
+                .ok_or("missing example")?
+                .rust_signature()
+        };
+        let sig = parse(&ty)?;
         assert_eq!(sig.args, ["u32"; 12]);
         assert!(sig.io);
         assert_eq!(sig.result, "::std::result::Result<(i8, i16), ::std::string::String>");
-        assert!(signature(&format!("UInt32 → {ty}")).is_err_and(|why| why.contains("12")));
+        assert!(parse(&format!("UInt32 → {ty}")).is_err_and(|why| why.contains("12")));
         Ok(())
     }
 }

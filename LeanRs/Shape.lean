@@ -19,24 +19,30 @@ inductive Primitive where
   | bool | char | float | unit | string | bytes | nat | int
   deriving BEq
 
-private def primitive? : Name → Option Primitive
-  | ``UInt8 => some .uint8
-  | ``UInt16 => some .uint16
-  | ``UInt32 => some .uint32
-  | ``UInt64 => some .uint64
-  | ``Int8 => some .int8
-  | ``Int16 => some .int16
-  | ``Int32 => some .int32
-  | ``Int64 => some .int64
-  | ``Bool => some .bool
-  | ``Char => some .char
-  | ``Float => some .float
-  | ``Unit => some .unit
-  | ``String => some .string
-  | ``ByteArray => some .bytes
-  | ``Nat => some .nat
-  | ``Int => some .int
-  | _ => none
+def Primitive.leanName : Primitive → Name
+  | .uint8 => ``UInt8
+  | .uint16 => ``UInt16
+  | .uint32 => ``UInt32
+  | .uint64 => ``UInt64
+  | .int8 => ``Int8
+  | .int16 => ``Int16
+  | .int32 => ``Int32
+  | .int64 => ``Int64
+  | .bool => ``Bool
+  | .char => ``Char
+  | .float => ``Float
+  | .unit => ``Unit
+  | .string => ``String
+  | .bytes => ``ByteArray
+  | .nat => ``Nat
+  | .int => ``Int
+
+def Primitive.all : List Primitive :=
+  [.uint8, .uint16, .uint32, .uint64, .int8, .int16, .int32, .int64,
+   .bool, .char, .float, .unit, .string, .bytes, .nat, .int]
+
+private def primitive? (name : Name) : Option Primitive :=
+  Primitive.all.find? (·.leanName == name)
 
 /-- Both sides have the same containers. An application can also name an adapted type.
 At the native boundary the payload of `named` is empty, so that case is impossible. -/
@@ -48,6 +54,15 @@ inductive Shape (α : Type) where
   | prod (first second : Shape α)
   | except (error result : Shape α)
   deriving BEq
+
+/-- Interpret the constructors in Lean argument order, including the error arm first. -/
+def Shape.fold {α β : Type} (named : α → β) (app : Name → List β → β) : Shape α → β
+  | .primitive p => app p.leanName []
+  | .named d => named d
+  | .array a => app ``Array [a.fold named app]
+  | .option a => app ``Option [a.fold named app]
+  | .prod a b => app ``Prod [a.fold named app, b.fold named app]
+  | .except e a => app ``Except [e.fold named app, a.fold named app]
 
 abbrev BoundaryType := Shape Empty
 
@@ -155,7 +170,7 @@ structure Signature (α : Type := Adapter) where
   effect : Bool
 
 private def readSignature {α : Type} (read : Expr → Nat → Except String (Shape α))
-    (decl : Name) (type : Expr) : Except String (Signature α) := do
+    (allowNullary : Bool) (decl : Name) (type : Expr) : Except String (Signature α) := do
   let mut ty := type
   let mut args := #[]
   while let .forallE _ domain body bi := ty do
@@ -167,12 +182,19 @@ private def readSignature {α : Type} (read : Expr → Nat → Except String (Sh
   let io := ty.isAppOfArity ``IO 1
   let result ← (read (if io then ty.appArg! else ty) (if io then 32 else 33)).mapError
     (fun e => s!"{decl} result: {e}")
-  unless 0 < args.size && args.size ≤ 12 do throw s!"{decl}: expected 1 to 12 arguments"
+  unless (allowNullary || 0 < args.size) && args.size ≤ 12 do
+    throw s!"{decl}: expected {if allowNullary then 0 else 1} to 12 arguments"
   return ⟨args.toList, result, io⟩
 
-def signature (env : Environment) := readSignature (readShape (readAdapter env))
+def signature (env : Environment) := readSignature (readShape (readAdapter env)) false
 
-def boundarySignature := readSignature readBoundary
+def boundarySignature := readSignature readBoundary false
+
+/-- A native export may also be an object global or a nullary IO action.
+Lean compiles exports with owned parameters even when a borrow annotation was ignored. -/
+def exportSignature (decl : Name) (type : Expr) : Except String (Signature Empty) :=
+  readSignature readBoundary true decl (type.replace fun e =>
+    if e.isMData then some e.consumeMData else none)
 
 /-- Both generators must use the representation determined by the constructor fields. -/
 def readAdapterData (env : Environment) (name : Name) : Except String Data := do

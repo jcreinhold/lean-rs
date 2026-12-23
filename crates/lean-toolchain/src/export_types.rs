@@ -8,10 +8,48 @@
 
 use std::collections::HashSet;
 
+mod binding;
+mod mapping;
+
+use binding::Binding;
+
+enum Constructor {
+    Scalar(&'static str),
+    Object(&'static str),
+    Unary(fn(&str) -> String),
+    Binary(fn(&str, &str) -> String),
+}
+
+impl Constructor {
+    const fn arity(&self) -> usize {
+        match self {
+            Self::Scalar(_) | Self::Object(_) => 0,
+            Self::Unary(_) => 1,
+            Self::Binary(_) => 2,
+        }
+    }
+}
+
+fn render(name: &str, args: &[String]) -> Result<String, String> {
+    match (mapping::constructor(name), args) {
+        (Some(Constructor::Scalar(s) | Constructor::Object(s)), []) => Ok(s.into()),
+        (Some(Constructor::Unary(f)), [a]) => Ok(f(a)),
+        (Some(Constructor::Binary(f)), [a, b]) => Ok(f(a, b)),
+        _ => Err(format!("unsupported Lean type `{name}` with {} arguments", args.len())),
+    }
+}
+
+pub(crate) struct RustSignature {
+    pub(crate) args: Vec<String>,
+    pub(crate) result: String,
+    pub(crate) io: bool,
+}
+
 /// The Lean program that lists a built library's exports and their types.
 ///
-/// It runs as `lake env lean --stdin --run - <root module> <library dir>`.
-pub(crate) const READER: &str = include_str!("export_types.lean");
+/// Cargo follows the source link when packaging, so even a standalone
+/// library without a Lake dependency on `LeanRs` uses the same shape reader.
+pub(crate) const READER: &str = concat!(include_str!("Shape.lean"), "\n", include_str!("export_types.lean"));
 
 /// One `@[export]` declaration and its Lean type, as the build recorded it.
 ///
@@ -24,6 +62,7 @@ pub struct LeanExportType {
     declaration: String,
     lean_type: String,
     pub(crate) rust_adapter: bool,
+    binding: Option<Binding>,
 }
 
 impl LeanExportType {
@@ -49,15 +88,18 @@ impl LeanExportType {
             "declaration": &self.declaration,
             "lean_type": &self.lean_type,
         });
-        if self.rust_adapter
-            && let Some(fields) = row.as_object_mut()
-        {
-            fields.insert("rust_adapter".into(), true.into());
+        if let Some(fields) = row.as_object_mut() {
+            if self.rust_adapter {
+                fields.insert("rust_adapter".into(), true.into());
+            }
+            if let Some(binding) = &self.binding {
+                fields.insert("binding".into(), serde_json::json!(binding));
+            }
         }
         row
     }
 
-    /// Read one row; `Err` names the first missing or empty field.
+    /// Rows with a binding must validate as such. Only its absence selects the legacy grammar.
     pub(crate) fn from_json(value: &serde_json::Value) -> Result<Self, String> {
         let field = |name: &str| {
             value
@@ -67,11 +109,25 @@ impl LeanExportType {
                 .map(str::to_owned)
                 .ok_or_else(|| format!("an export type row lacks the non-empty string field `{name}`"))
         };
+        let symbol = field("symbol")?;
+        let declaration = field("declaration")?;
+        let lean_type = field("lean_type")?;
+        let binding = value
+            .get("binding")
+            .map(|json| Binding::read(json, &lean_type))
+            .transpose()
+            .map_err(|why| format!("{declaration} ({symbol}): invalid binding: {why}"))?;
+        let rust_adapter = match value.get("rust_adapter") {
+            None => false,
+            Some(serde_json::Value::Bool(marker)) => *marker,
+            Some(_) => return Err(format!("{declaration}: invalid rust_adapter marker")),
+        };
         Ok(Self {
-            symbol: field("symbol")?,
-            declaration: field("declaration")?,
-            lean_type: field("lean_type")?,
-            rust_adapter: value.get("rust_adapter").is_some_and(|marker| marker == true),
+            symbol,
+            declaration,
+            lean_type,
+            rust_adapter,
+            binding,
         })
     }
 }
@@ -81,10 +137,14 @@ pub(crate) fn rows_from_json(value: &serde_json::Value) -> Result<Vec<LeanExport
     let rows = value
         .as_array()
         .ok_or_else(|| "the export types are not a JSON array".to_owned())?;
+    let structured = rows.iter().any(|row| row.get("binding").is_some());
     let mut seen = HashSet::new();
     rows.iter()
         .map(|row| {
             let row = LeanExportType::from_json(row)?;
+            if structured && row.binding.is_none() {
+                return Err(format!("missing binding metadata for {}", row.symbol()));
+            }
             if seen.insert(row.symbol.clone()) {
                 Ok(row)
             } else {
@@ -176,6 +236,49 @@ mod tests {
         assert_eq!((second.symbol(), second.lean_type()), ("g", "IO Unit"));
         let again = serde_json::Value::Array(rows.iter().map(super::LeanExportType::to_json).collect());
         assert_eq!(again, value);
+        Ok(())
+    }
+
+    #[test]
+    fn structured_rows_never_fall_back_to_a_valid_display_type() -> Result<(), String> {
+        use serde_json::json;
+
+        let value = json!({"name":"UInt64", "args":[]});
+        let row = json!({
+            "symbol":"probe", "declaration":"Probe.f", "lean_type":"UInt64 → IO UInt64",
+            "binding":{
+                "version":1, "module":"Probe", "direction":"rust_to_lean",
+                "signature":{
+                    "kind":"call", "args":[{"type":value, "ownership":"owned"}], "effect":"io", "result":value
+                }
+            }
+        });
+        let parsed = super::LeanExportType::from_json(&row)?;
+        assert_eq!(parsed.to_json(), row);
+        assert_eq!(parsed.rust_signature()?.args, ["u64"]);
+        for (pointer, replacement) in [
+            ("/binding", json!(null)),
+            ("/binding/version", json!(2)),
+            ("/binding/module", json!("")),
+            ("/binding/direction", json!("lean_to_rust")),
+            ("/binding/signature/kind", json!("future")),
+            ("/binding/signature/effect", json!("pure")),
+            ("/binding/signature/effect", json!("async")),
+            ("/binding/signature/args/0/ownership", json!("borrowed")),
+            ("/binding/signature/args/0/type/name", json!("Int64")),
+            ("/binding/signature/result/name", json!("Array")),
+            ("/binding/signature/result/name", json!("Unknown")),
+            ("/binding/signature/result", json!(["UInt64", []])),
+        ] {
+            let mut bad = row.clone();
+            *bad.pointer_mut(pointer).ok_or("invalid test pointer")? = replacement;
+            let Err(error) = super::LeanExportType::from_json(&bad) else {
+                return Err(format!("accepted malformed field {pointer}"));
+            };
+            assert!(error.contains("Probe.f (probe)"), "{error}");
+        }
+        let old = json!({"symbol":"old", "declaration":"Probe.old", "lean_type":"String"});
+        assert!(rows_from_json(&json!([row, old])).is_err_and(|e| e.contains("missing binding")));
         Ok(())
     }
 

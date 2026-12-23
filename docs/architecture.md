@@ -90,9 +90,20 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   no named leaves. An external signature must already have that first-order form. The generators compare
   these trees before rendering source, including the error and success arms of `Except` in Lean order.
   Field and constructor names remain Lean names. [Shared rendering](../LeanRs/Render.lean) validates identifiers
-  and spells tuples. The [Lean commands](../LeanRs.lean) and [Rust renderer](../LeanRs/Rust.lean) produce
-  their own expressions. The separate Cargo export reader and runtime still use the recorded Lean type spelling
-  for checked calls.
+  and spells tuples. The [Lean commands](../LeanRs.lean) and [export reader](../crates/lean-toolchain/src/export_types.lean)
+  traverse the same constructors in Lean order. Cargo packages the linked copy of `Shape.lean` and embeds it
+  in the reader, so plain exports need no Lake dependency on the binding.
+- **Export metadata.** A new `export_types` row keeps the symbol, declaration, `lean_type` and optional adapter
+  marker readable by 0.18.1. Its `binding` object records version 1, the defining module, direction and signature.
+  Argument order and count come from the owned argument list. A pure result and an outer IO result are distinct.
+  Unsupported declarations carry a reason and fail only when selected. The manifest still identifies the
+  toolchain and shared libraries. Generation checks the manifest snapshot from the build or probe and every
+  library digest. The runtime independently checks the recorded Lean spelling and native symbol kind.
+  The [reader](../crates/lean-toolchain/src/export_types/binding.rs) validates the tree and spells it back
+  out to detect disagreement. Only a wholly unversioned set of rows uses the
+  [legacy grammar](../crates/lean-toolchain/src/export_types/binding/legacy.rs).
+  Checked by `structured_rows_never_fall_back_to_a_valid_display_type` and the
+  [packaged fixture](../fixtures/bindings/build.rs), which also checks stale handles and legacy generation.
 - **Generator compatibility.** [The fixed caller](../fixtures/bindings/src/lib.rs) compiles against both
   generators independently of the examples. [Package verification](../scripts/check_binding_contract.py)
   requires deterministic output and checks both directions after changing an argument, result or field
@@ -160,7 +171,7 @@ Rejected designs:
   wrapper over a binding without them does not provide it.
 - **Safe calls checked by C slot.** A C slot says how a value crosses, not what it is: `String` and `Array UInt8` both
   cross as `lean_object*`. A safe call compares the Lean type the build read from Lean with the one its Rust signature
-  names, as spelled names; Rust never models Lean's types.
+  names. The runtime makes that comparison without consulting the generator's mapping.
 
 ## Invariants
 

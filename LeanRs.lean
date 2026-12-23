@@ -22,31 +22,9 @@ private meta def emit (text : String) : CommandElabM Unit := do
   let cmd ← checked (Parser.runParserCategory (← getEnv) `command text)
   elabCommand cmd
 
-private meta def Primitive.leanName : Primitive → Name
-  | .uint8 => ``UInt8
-  | .uint16 => ``UInt16
-  | .uint32 => ``UInt32
-  | .uint64 => ``UInt64
-  | .int8 => ``Int8
-  | .int16 => ``Int16
-  | .int32 => ``Int32
-  | .int64 => ``Int64
-  | .bool => ``Bool
-  | .char => ``Char
-  | .float => ``Float
-  | .unit => ``Unit
-  | .string => ``String
-  | .bytes => ``ByteArray
-  | .nat => ``Nat
-  | .int => ``Int
-
-private meta def Shape.leanType : BoundaryType → String
-  | .primitive p => s!"_root_.{p.leanName}"
-  | .named d => nomatch d
-  | .array a => s!"(_root_.Array {a.leanType})"
-  | .option a => s!"(_root_.Option {a.leanType})"
-  | .prod a b => s!"(_root_.Prod {a.leanType} {b.leanType})"
-  | .except e a => s!"(_root_.Except {e.leanType} {a.leanType})"
+private meta def Shape.leanType : BoundaryType → String :=
+  Shape.fold Empty.elim fun name args =>
+    if args.isEmpty then s!"_root_.{name}" else s!"(_root_.{name} {" ".intercalate args})"
 
 -- Only traverse containers that hold application data.
 private meta def convert (method : Name) (v : Value) (x : String) : String :=

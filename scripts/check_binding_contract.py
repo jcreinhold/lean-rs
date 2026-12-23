@@ -23,10 +23,13 @@ def check_contract(app: Path, env: dict[str, str]) -> None:
 
     def compile_pair(*reject: str) -> None:
         adapters.write_bytes(generate())
+        cargo_env = {**env, "LEAN_RS_ADAPTERS": str(adapters)}
+        if not reject:
+            cargo_env["CHECK_BINDING_METADATA"] = "1"
         result = subprocess.run(
             ["cargo", "check", "--locked", "--color=never", "--lib"],
             cwd=app,
-            env={**env, "LEAN_RS_ADAPTERS": str(adapters)},
+            env=cargo_env,
             capture_output=True,
             text=True,
         )
