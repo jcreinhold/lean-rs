@@ -2,6 +2,13 @@
 
 ## Where we are
 
+Track current work and acceptance checks in [the type model](https://github.com/jcreinhold/lean-rs/issues/8),
+[resources and visitors](https://github.com/jcreinhold/lean-rs/issues/9),
+[conversion laws and native invariants](https://github.com/jcreinhold/lean-rs/issues/10),
+[package integration](https://github.com/jcreinhold/lean-rs/issues/11) and
+[release engineering](https://github.com/jcreinhold/lean-rs/issues/12).
+[Milestones](https://github.com/jcreinhold/lean-rs/milestones) give provisional release targets.
+
 The [architecture](architecture.md) describes the current boundaries. The [upgrade guide](../README.md#upgrading-from-016)
 covers the move from 0.16. The design notes below preserve the decisions behind that migration.
 

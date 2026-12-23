@@ -2,7 +2,7 @@ name: CI
 
 # Pushes and pull requests check the one supported Lean release on Ubuntu and
 # macOS. While the window holds one release, full_matrix selects the same list.
-# The API baselines under docs/ are verification inputs even on a docs-only PR.
+# The API baselines and the executable guide are verification inputs.
 
 on:
   push:
@@ -12,6 +12,7 @@ on:
       - "!**/*.md"
       - "!docs/**"
       - "docs/api-review/*-public.txt"
+      - "docs/lean-calls-rust.md"
       - "!.gitignore"
       - "!LICENSE-*"
   pull_request:
@@ -20,6 +21,7 @@ on:
       - "!**/*.md"
       - "!docs/**"
       - "docs/api-review/*-public.txt"
+      - "docs/lean-calls-rust.md"
       - "!.gitignore"
       - "!LICENSE-*"
   workflow_dispatch:
@@ -81,6 +83,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10
         with:
           version: "0.14.0"
+
+      - name: Fetch previous binding applications
+        run: git fetch --depth=1 --no-tags origin tag "$(uv run --locked python -B scripts/check_package_docsrs.py --print-baseline-tag)"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -246,11 +251,11 @@ jobs:
       # `lean-toolchain` files (which ship inside the crate packages), which
       # leaves the tree dirty and makes `cargo package` (no `--allow-dirty`)
       # fail; the head cell's repin is a no-op, so its tree stays clean.
-      - name: Build both binding examples from tarballs
+      - name: Run current and previous binding examples from tarballs
         if: matrix.os == 'macos-latest' && matrix.lean_version == '4.37.0'
         run: uv run --locked python -B scripts/check_package_docsrs.py --skip-docs
 
-      - name: Build both binding examples and docs.rs from tarballs
+      - name: Run current and previous binding examples and build docs.rs from tarballs
         if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: uv run --locked python -B scripts/check_package_docsrs.py
 

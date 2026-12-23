@@ -2,6 +2,7 @@
 """Verify release archives, native applications and docs.rs builds for lean-rs."""
 
 import argparse
+import io
 import json
 import os
 import re
@@ -21,6 +22,8 @@ else:
     from package_workspaces import BINDINGS, ROOT, package_workspaces
     from package_workspaces import ORDER as CRATES
 
+BASELINE = "v0.18.0"
+BASELINE_COMMIT = "a337432c0ec9bf755cec99c31baf50e724dc259c"
 EXAMPLES = ("rust-calls-lean", "lean-calls-rust")
 
 
@@ -394,7 +397,98 @@ def check_record_change(app: Path, env: dict[str, str]) -> None:
         fail(f"expected a Rust field error after changing Item.quantity\n{changed.stderr}")
 
 
-def check_binding_packages(version: str, package_dir: Path) -> None:
+def baseline_examples() -> bytes:
+    """Read only the released applications, never the old binding or Lake package."""
+    git = ["git", "--no-replace-objects"]
+    tag = subprocess.run(
+        [*git, "rev-parse", "--verify", "--quiet", f"refs/tags/{BASELINE}^{{commit}}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if tag.returncode or tag.stdout.strip() != BASELINE_COMMIT:
+        fail(f"expected {BASELINE} at {BASELINE_COMMIT}, got {tag.stdout.strip() or 'no tag'}")
+    return subprocess.check_output(
+        [*git, "archive", f"{BASELINE_COMMIT}:examples", "--", *EXAMPLES],
+        cwd=ROOT,
+    )
+
+
+def example_inputs(app: Path) -> dict[Path, tuple[int, bytes]]:
+    """Compare applications by relative file name, executable bits and contents."""
+    return {
+        path.relative_to(app): (path.stat().st_mode & 0o111, path.read_bytes())
+        for path in app.rglob("*")
+        if path.is_file()
+    }
+
+
+def check_example(app: Path, env: dict[str, str], *, previous: bool) -> None:
+    """Verify the dependency graph and run the native applications for one example."""
+    root = app.parents[1]
+    label = f"{app.parent.name}/{app.name}"
+    print(f"package check: running {label}", flush=True)
+    # Only the disposable release copy may need to resolve a new binding
+    # version. Current examples and all subsequent Cargo builds stay locked.
+    flags = () if previous else ("--locked",)
+    graph = _cargo_graph(app, env, *flags)
+    check_resolution(label, graph, {crate: root / "crates" / crate for crate in BINDINGS})
+    if app.name == "rust-calls-lean":
+        subprocess.run([build_binary(app, env, app.name)], cwd=app, env=env, check=True)
+        if not previous:
+            check_record_change(app, env)
+    elif previous:
+        # Run the released executables independently of the old diagnostic tests.
+        for executable in ("demo", "ownership", "search"):
+            subprocess.run(["lake", "exe", executable], cwd=app, env=env, check=True)
+    else:
+        check_lake_import(root, env)
+        subprocess.run(["lake", "build"], cwd=app, env=env, check=True)
+        subprocess.run([sys.executable, "-B", "check.py"], cwd=app, env=env, check=True)
+
+
+def check_examples(
+    root: Path,
+    env: dict[str, str],
+    baseline: bytes,
+    *,
+    baseline_only: bool,
+) -> None:
+    """Stage both releases together and share a run only for identical examples."""
+    # Both sets of examples resolve their relative Lake dependency to root.
+    # Patch the archives' registry dependencies without editing either manifest.
+    (root / ".cargo").mkdir()
+    (root / ".cargo/config.toml").write_text(
+        "[patch.crates-io]\n" + "".join(f'{name} = {{ path = "crates/{name}" }}\n' for name in BINDINGS),
+        encoding="utf-8",
+    )
+    with tarfile.open(fileobj=io.BytesIO(baseline)) as tar:
+        tar.extractall(root / BASELINE, filter="data")
+    for name in EXAMPLES:
+        previous = root / BASELINE / name
+        current = root / "examples" / name
+        if baseline_only:
+            check_example(previous, env, previous=True)
+            continue
+        shutil.copytree(
+            ROOT / "examples" / name,
+            current,
+            ignore=shutil.ignore_patterns(".lake", "target", "__pycache__"),
+        )
+        if example_inputs(previous) == example_inputs(current):
+            print(f"package check: {BASELINE}/{name} matches the current example, running once", flush=True)
+        else:
+            check_example(previous, env, previous=True)
+        check_example(current, env, previous=False)
+
+
+def check_binding_packages(
+    version: str,
+    package_dir: Path,
+    baseline: bytes,
+    *,
+    baseline_only: bool,
+) -> None:
     """Build independent consumers from the five unmodified binding tarballs."""
     target = package_dir.parent.resolve()
     env = native_environment(target)
@@ -408,29 +502,9 @@ def check_binding_packages(version: str, package_dir: Path) -> None:
             (crates / f"{name}-{version}").rename(crates / name)
 
         revision = stage_lake_package(root)
-        check_fresh_extension(root, revision, version, env)
-        for name in EXAMPLES:
-            app = root / "examples" / name
-            shutil.copytree(
-                ROOT / "examples" / name,
-                app,
-                ignore=shutil.ignore_patterns(".lake", "target", "__pycache__"),
-            )
-            # Cargo normalizes path dependencies in published manifests.
-            # Resolve those dependencies to this same unpacked candidate.
-            with (app / "Cargo.toml").open("a", encoding="utf-8") as out:
-                print("\n[patch.crates-io]", file=out)
-                for crate in BINDINGS:
-                    print(f'{crate} = {{ path = "../../crates/{crate}" }}', file=out)
-            graph = _cargo_graph(app, env, "--locked")
-            check_resolution(name, graph, {crate: crates / crate for crate in BINDINGS})
-            if name == "rust-calls-lean":
-                subprocess.run([build_binary(app, env, name)], cwd=app, env=env, check=True)
-                check_record_change(app, env)
-            else:
-                check_lake_import(root, env)
-                subprocess.run(["lake", "build"], cwd=app, env=env, check=True)
-                subprocess.run([sys.executable, "-B", "check.py"], cwd=app, env=env, check=True)
+        if not baseline_only:
+            check_fresh_extension(root, revision, version, env)
+        check_examples(root, env, baseline, baseline_only=baseline_only)
 
 
 def unpack_workspace(root: Path, version: str, package_dir: Path) -> None:
@@ -526,16 +600,24 @@ def main() -> None:
         help="pass --allow-dirty to cargo package; intended for local verification before committing",
     )
     parser.add_argument("--bindings-only", action="store_true", help="run just the native binding consumers")
+    parser.add_argument(
+        "--print-baseline-tag", action="store_true", help="print the release tag needed by a shallow checkout and exit"
+    )
+    parser.add_argument("--baseline-only", action="store_true", help=f"run only the unchanged {BASELINE} applications")
     parser.add_argument("--skip-docs", action="store_true", help="check the workspace without building docs")
     args = parser.parse_args()
+    if args.print_baseline_tag:
+        print(BASELINE)
+        return
 
+    baseline = baseline_examples()
     version = check_docs_rs_metadata()
     package_dir = package_workspaces(args.allow_dirty)
     package_contents(version, package_dir)
     release_docs_exist()
-    check_binding_packages(version, package_dir)
+    check_binding_packages(version, package_dir, baseline, baseline_only=args.baseline_only)
     print("package check: native consumers passed")
-    if args.bindings_only:
+    if args.bindings_only or args.baseline_only:
         return
     check_workspaces(version, package_dir, skip_docs=args.skip_docs)
     if not args.skip_docs:

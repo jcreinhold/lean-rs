@@ -118,6 +118,8 @@ pinned Lake dependency and checks the crate docs without Lean on the search path
 edits before committing. See the [architecture](docs/architecture.md) for the guarantees and their tests.
 
 For script changes, run `scripts/check-scripts.sh` with uv, jq, ShellCheck and shfmt installed.
+A shallow checkout also needs the release tag printed by
+`uv run --locked python -B scripts/check_package_docsrs.py --print-baseline-tag`.
 
 ## Upgrading from 0.17
 

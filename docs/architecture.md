@@ -56,6 +56,11 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   Lake sources, toolchain pin and licenses. It checks Rust edits, symbol changes and rejection of a borrowed
   parameter after a successful build. `check_record_change` renames a field in the packaged Cargo example and
   checks that the Rust caller fails to compile even though its wire type stayed the same.
+  The same package check reads both previous-release applications from a pinned Git tag and commit.
+  Only their disposable copies can refresh dependency resolution. Each build must select the unpacked
+  candidate crates and the candidate Lake package. Identical application inputs need only one run.
+  [Package tests](../scripts/tests/test_package_docsrs.py) cover missing or moved tags, registry fallback,
+  changed applications and CI selection for an edit to the executable guide.
   The docs.rs simulation checks that the graph resolves exactly one runtime
   and one owner of the native link.
 - **Rust calls Lean.** `CargoLeanCapability::interop(false)` skips callback discovery. The host requires that library

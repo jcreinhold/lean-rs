@@ -19,40 +19,80 @@ workflow. The binding build and CI must work without a host checkout.
 Use CI to publish. Keep release checks on clean sources. Never use `--allow-dirty` to release or publish a version just
 to test a consumer. Use the fallback under **Recover a partial upload** only if CI is down.
 
+## Choose the version
+
+Give all five crates and the Lake tag one version. While the crates are 0.x, use a patch if existing supported
+callers can rebuild with the matching packages, regenerate bindings and run unchanged. A packaged README change
+also needs a release. A break in either direction requires a new minor for all five crates, including
+`lean-rs-sys`. Its `links = "leanshared"` prevents mixing incompatible runtimes in one executable.
+
+| Contract | Compatible patch | Breaking minor |
+| --- | --- | --- |
+| Rust API | Add an opt-in helper | Remove a public path or require another trait method |
+| Lean declarations | Accept another input shape | Reject a supported declaration or change its meaning |
+| Generated code | Improve diagnostics while emitting the same interface | Rename a generated field or change a handler signature or symbol |
+| Ownership | Fix a leak while preserving lifetimes | Change an owned parameter to a borrow or move a visitor to another thread |
+| Toolchains | Qualify an additional Lean release | Drop a supported Lean release or raise the minimum Rust version |
+| Metadata | Add a field that old readers ignore and new readers can read as absent | Require a new field or reinterpret an existing one |
+
+Record user-visible effects in `CHANGELOG.md` under `## [Unreleased]` and keep the README and
+[guide](../../../docs/lean-calls-rust.md) consistent. For a break, show old and new usage, the affected
+versions and how to migrate. Update the Lake revision and all Lean-linked Rust dependencies together. Run
+`lake update`, refresh `Cargo.lock`, regenerate bindings and rebuild. Show the migrated caller working and
+how the old input fails. The
+[0.16 migration table](../../../README.md#upgrading-from-016) covers the removal of `host-compat` in 0.17.
+
 ## Prepare
 
-1. Choose one `X.Y.Z` for the five crates. While the crates are 0.x, bump the minor version for breaking changes and the
-   patch version otherwise. A packaged README change also needs a release.
-2. The first independent release is 0.17.0. Both `lean-rs` and `lean-toolchain` drop their `host-compat` exports.
-   Include migration notes in the changelog. Move `lean-rs-sys` to the new minor too. Its `links = "leanshared"`
-   prevents combining the old runtime initialization path with the new one in one binary.
-3. Update `[workspace.package].version` and the internal path dependency versions in the root `Cargo.toml`. Check the
-   version requirements in README examples. Move the release notes in `CHANGELOG.md` under `## [X.Y.Z]`.
-4. Refresh and review the workspace, fuzz and example lockfiles from the repository root.
+Review intentional Rust API changes and update only the affected baselines in the source change as described in
+`AGENTS.md`. The four baselines cover the crates other than `lean-rs-abi`. Start from a clean commit containing
+the release notes. For a compatible patch, replace `X.Y.Z` with the next patch number and run from the repository root.
 
-   ```sh
-   (
-     for manifest in Cargo.toml crates/lean-rs/fuzz/Cargo.toml \
-         examples/rust-calls-lean/Cargo.toml examples/lean-calls-rust/Cargo.toml; do
-       cargo metadata --manifest-path "$manifest" --format-version 1 >/dev/null || exit 1
-     done
-   )
-   ```
+```sh
+uv run --locked python -B scripts/release.py prepare X.Y.Z
+git diff
+```
 
-5. Review intentional public API changes and refresh the affected files as described in `AGENTS.md`. The four baselines
-   cover the binding crates other than `lean-rs-abi`.
-6. Follow `AGENTS.md` and run `scripts/prerelease.sh` on the clean release commit. Verify packaging and rehearse the
-   upload order.
+The command checks all four graphs with `cargo metadata --locked` in a temporary source copy under the Cargo
+target directory. It compares the pinned public API output against the committed files. Review the
+eight changed files. Expect the workspace version and four internal requirements in `Cargo.toml`, README and
+guide pins, the release section in `CHANGELOG.md` and the workspace, fuzz and two example lockfiles. The
+examples keep their local dependencies and their own package versions. No other dependency should move.
+Preparation does not commit, qualify, tag or publish. Run `uv run --locked pytest -q scripts/tests/test_release.py`
+to rehearse the edits with simulated Cargo output.
 
-   ```sh
-   uv run --locked python -B scripts/check_package_docsrs.py
-   scripts/publish-workspace.sh --dry-run
-   ```
+For a breaking minor, make the same edits manually, including the migration notes and exact guide pins.
+Move the release notes under `## [X.Y.Z]`. Refresh and review all four lockfiles.
 
-   Check that the packaged bindings run both native examples without a host dependency, and that their docs build
-   with `DOCS_RS=1` and no Lean on `PATH`. The dry run covers just these five crates. Both commands create and
-   remove a fresh Cargo home under `target/` for package verification, so a second run at the same version
-   cannot reuse an earlier unpacked candidate.
+```sh
+(
+  for manifest in Cargo.toml crates/lean-rs/fuzz/Cargo.toml \
+      examples/rust-calls-lean/Cargo.toml examples/lean-calls-rust/Cargo.toml; do
+    cargo metadata --manifest-path "$manifest" --format-version 1 >/dev/null || exit 1
+  done
+)
+```
+
+## Qualify the release commit
+
+Follow `AGENTS.md` before committing. Run `scripts/prerelease.sh` on the clean release commit. Verify packaging
+and rehearse the upload order.
+
+```sh
+uv run --locked python -B scripts/check_package_docsrs.py
+scripts/publish-workspace.sh --dry-run
+```
+
+For a patch, run the previous release's unchanged applications against the candidate as well as the current
+examples and the pinned guide. Require both native directions on each supported platform without a host dependency.
+Check ownership changes with lifetime, reference-count and failure cases. Check old and new readers and writers
+for metadata changes. For toolchain changes, follow `bump-toolchain` and verify the ABI and both callers on every
+claimed release.
+Require independent review of new unsafe code.
+
+Check that the packaged docs build with `DOCS_RS=1` and no Lean on `PATH`. The dry run covers just these five
+crates. Both commands create and remove a fresh Cargo home under `target/` for package verification, so a second
+run at the same version cannot reuse an earlier unpacked candidate.
 
 ## Changes that span repositories
 
@@ -74,8 +114,10 @@ consumer's checkout, with `sdk` set to this repository's absolute path. Repeat f
 resolved sources with `cargo metadata` and exercise the changed operation. Keep local paths and trial lockfiles out of
 commits.
 
-If the host requires new binding releases, publish the bindings first after the agreed checks pass. The host then
-resolves those versions from crates.io and runs its own release checks. Binding-only changes can ship independently.
+Schedule binding publication, consumer adoption and deployment independently. If the host needs the change,
+publish the bindings first after matched checks pass. The host can adopt them later by resolving the published
+versions from crates.io and running its own release checks. Keep deployments on the last qualified lockfiles,
+Lean toolchain, shims and worker until the new set passes together.
 
 ## Tag and watch
 
@@ -95,7 +137,10 @@ gh run list --workflow release.yml
 Use `git tag -a` where signing is unavailable. Follow the matching run with `gh run watch "$run_id"`. The tag must match
 the workspace version and the heading in `CHANGELOG.md`. Check that the workflow publishes every crate and creates the
 GitHub Release. Check each version on crates.io and docs.rs. A docs.rs failure that requires changed contents needs a
-new version. Report the results and restore the `## [Unreleased]` heading.
+new version. Report the results and restore the `## [Unreleased]` heading. At the same time, advance
+`BASELINE` and `BASELINE_COMMIT` in `scripts/check_package_docsrs.py` to the verified tag and its full commit
+ID. Both workflows read the tag there. Keep the previous baseline through publication so the patch is
+tested against the applications it replaces.
 
 ## Recover a partial upload
 
