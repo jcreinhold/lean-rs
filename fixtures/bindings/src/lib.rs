@@ -28,6 +28,10 @@ pub fn check(calls: &exported::Bindings<'_, '_>, input: Packet, output: exported
     let _: lean_rs::LeanResult<ExportedPayload> = calls.echo(Err(None));
 }
 
+pub fn classify((code, packed): (i8, ByteArray)) -> Result<Result<Vec<u8>, i8>, String> {
+    Ok(if code < 0 { Err(code) } else { Ok(packed.into()) })
+}
+
 pub fn check_direct(calls: &exported::Bindings<'_, '_>, data: ByteArray) {
     let _: lean_rs::LeanResult<Result<Vec<u8>, i8>> = calls.split(-1_i8, data);
 }

@@ -104,10 +104,17 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   [legacy grammar](../crates/lean-toolchain/src/export_types/binding/legacy.rs).
   Checked by `structured_rows_never_fall_back_to_a_valid_display_type` and the
   [packaged fixture](../fixtures/bindings/build.rs), which also checks stale handles and legacy generation.
+- **Rust type mapping.** Both directions use the [Lean renderer](../LeanRs/Rust.lean). For standalone Cargo
+  callers, [GenerateMapping](../lake/GenerateMapping.lean) applies it to each primitive and to containers
+  with placeholder arguments. This is where Cargo gets the reversed parameters of Rust `Result`.
+  After a mapping change, run `lake build LeanRs` and
+  `lake env lean --run lake/GenerateMapping.lean > crates/lean-toolchain/src/export_types/mapping.rs`.
+  The package check compares the generated table byte for byte with the unpacked crate.
 - **Generator compatibility.** [The fixed caller](../fixtures/bindings/src/lib.rs) compiles against both
   generators independently of the examples. [Package verification](../scripts/check_binding_contract.py)
   requires deterministic output and checks both directions after changing an argument, result or field
-  without changing its native slot. Rust must reject both callers before dispatch. Lean must reject a borrow
+  without changing its native slot. Swapping the error and success arms of a direct export and a native entry
+  must also break the fixed callers. Rust must reject both callers before dispatch. Lean must reject a borrow
   on either command. [The native example](../examples/lean-calls-rust/check.py) also rejects an encoder
   whose integer type disagrees with its field.
 - **Records and variants.** [The Lean commands](../LeanRs.lean) generate total conversions for each

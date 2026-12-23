@@ -11,8 +11,9 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ### Changed
 
-- Cargo now generates checked calls from versioned export signatures. Existing 0.18.1 manifests remain readable.
-  Regenerate bindings from a fresh build or probe if another build replaces its manifest.
+- Cargo now generates checked calls from versioned export signatures. Both generators use the same first-order
+  Rust type mapping. Existing 0.18.1 manifests remain readable. Regenerate bindings from a fresh build or probe
+  if another build replaces its manifest.
 
 ## [0.18.1]
 

@@ -20,24 +20,24 @@ private def Primitive.rust : Primitive → String
   | .char => "char"
   | .float => "f64"
   | .unit => "()"
-  | .string => "String"
+  | .string => "::std::string::String"
   | .bytes => "::lean_rs::abi::ByteArray"
   | .nat => "::lean_rs::abi::Nat"
   | .int => "::lean_rs::abi::Int"
 
 private def Adapter.rust (d : Adapter) := "lean_types::r#" ++ d.name.getString!
 
-private def renderType {α : Type} (named : α → String) : Shape α → String
+def Shape.renderRust {α : Type} (named : α → String) : Shape α → String
   | .primitive p => p.rust
   | .named d => named d
-  | .array a => s!"Vec<{renderType named a}>"
-  | .option a => s!"Option<{renderType named a}>"
-  | .prod a b => s!"({renderType named a}, {renderType named b})"
-  | .except e a => s!"Result<{renderType named a}, {renderType named e}>"
+  | .array a => s!"::std::vec::Vec<{Shape.renderRust named a}>"
+  | .option a => s!"::std::option::Option<{Shape.renderRust named a}>"
+  | .prod a b => s!"({Shape.renderRust named a}, {Shape.renderRust named b})"
+  | .except e a => s!"::std::result::Result<{Shape.renderRust named a}, {Shape.renderRust named e}>"
 
-def Shape.rust : Value → String := renderType Adapter.rust
+def Shape.rust : Value → String := Shape.renderRust Adapter.rust
 
-def Shape.nativeRust : BoundaryType → String := renderType Empty.elim
+def Shape.nativeRust : BoundaryType → String := Shape.renderRust Empty.elim
 
 -- Nested conversions use closures. A direct method can be passed to map as-is.
 private inductive RustMap where

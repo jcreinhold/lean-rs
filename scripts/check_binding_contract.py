@@ -40,6 +40,13 @@ def check_contract(app: Path, env: dict[str, str]) -> None:
     if generate() != adapters.read_bytes():
         raise RuntimeError("repeated entry generation changed the adapter source")
 
+    expected = subprocess.check_output(
+        ["lake", "env", "lean", "--run", "../../../lake/GenerateMapping.lean"], cwd=lean, env=env
+    )
+    mapping = app.parents[1] / "crates/lean-toolchain/src/export_types/mapping.rs"
+    if expected != mapping.read_bytes():
+        raise RuntimeError(f"stale Cargo type mapping, regenerate {mapping.name} with lake/GenerateMapping.lean")
+
     # Each change preserves the native slot. Require errors from the unchanged
     # Rust client and the generated check of the original Rust handler.
     contract.write_text(original.replace("_value : UInt64", "_value : Int64"))
@@ -53,6 +60,18 @@ def check_contract(app: Path, env: dict[str, str]) -> None:
     contract.write_text(original.replace("large : ByteArray", "large : Array UInt8"))
     entries.write_text(handlers)
     compile_pair("input.large.0", "output.large.0", "ByteArray", "Vec<u8>")
+
+    # Swapping the two arms must break both callers even if both generators
+    # make the same mistake. The direct export bypasses the data adapters.
+    result_type = "Except Int8 (Array UInt8)"
+    swapped = "Except (Array UInt8) Int8"
+    contract.write_text(
+        original.replace(result_type, swapped).replace(
+            ".error code else .ok packed.data", ".ok code else .error packed.data"
+        )
+    )
+    entries.write_text(handlers.replace(result_type, swapped))
+    compile_pair("calls.split(-1_i8, data)", "classify", "mismatched types")
 
     # Check both commands in the same elaboration so one failure cannot mask the other.
     borrow = original.replace("_value : UInt64", "_value : @& UInt64")

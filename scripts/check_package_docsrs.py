@@ -146,6 +146,7 @@ def stage_lake_package(root: Path) -> str:
         "lakefile.lean",
         "lake-manifest.json",
         "lake/Generate.lean",
+        "lake/GenerateMapping.lean",
         "lean-toolchain",
         "LeanRs.lean",
         "LeanRs/Shape.lean",
