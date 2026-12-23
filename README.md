@@ -105,16 +105,19 @@ Both examples update an `Item` with a large quantity and optional packed bytes a
 
 ## Building from source
 
-Run these commands from the repository root. No host checkout or preinstalled binding crate is required.
+Run from the repository root. The package check uses uv to fetch the pinned Python and tools.
+No host checkout or preinstalled binding crate is required.
 
 ```sh
 cargo build --locked --workspace
-python3 -B scripts/check_package_docsrs.py
+uv run --locked python -B scripts/check_package_docsrs.py
 ```
 
 The second command packages the five crates, runs both examples from the archives, builds the guide against a
 pinned Lake dependency and checks the crate docs without Lean on the search path. Use `--allow-dirty` to check
 edits before committing. See the [architecture](docs/architecture.md) for the guarantees and their tests.
+
+For script changes, run `scripts/check-scripts.sh` with uv, jq, ShellCheck and shfmt installed.
 
 ## Upgrading from 0.17
 

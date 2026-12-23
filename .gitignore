@@ -22,7 +22,10 @@ build/
 .DS_Store
 Thumbs.db
 
-# Direnv
+# Python tooling and direnv
+.venv/
+.ruff_cache/
+.pytest_cache/
 .envrc.local
 
 # Coverage / profiling artifacts

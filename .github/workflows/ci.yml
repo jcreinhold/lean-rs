@@ -58,10 +58,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
       - name: Check added Rust lines
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 scripts/check_rust_line_width.py "$BASE"
+        run: uv run --locked --no-dev python -B scripts/check_rust_line_width.py "$BASE"
 
   check:
     name: ${{ matrix.os }} / Lean ${{ matrix.lean_version }}
@@ -75,6 +78,9 @@ jobs:
             '["4.37.0"]' || '["4.37.0"]') }}
     steps:
       - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -96,7 +102,7 @@ jobs:
           # same commit (see AGENTS.md).
           tool: cargo-nextest,cargo-public-api@0.52.0
 
-      - name: Set up workflow linters
+      - name: Install workflow and shell linters
         if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
         run: |
           if ! command -v shellcheck >/dev/null; then
@@ -104,7 +110,14 @@ jobs:
             sudo apt-get install -y shellcheck
           fi
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Check workflows and scripts
+        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
+        run: |
+          actionlint
+          scripts/check-scripts.sh
 
       - name: Install elan + Lean ${{ matrix.lean_version }}
         run: |
@@ -147,19 +160,13 @@ jobs:
 
       - name: Select job-owned scalar and callback fixtures
         run: |
-          python3 scripts/select_test_fixtures.py >> "$GITHUB_ENV"
+          uv run --locked python -B scripts/select_test_fixtures.py >> "$GITHUB_ENV"
 
       - name: cargo fmt --check
         run: cargo fmt --all --check
 
       - name: cargo clippy --all-targets -- -D warnings
         run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Lint workflows and their shell scripts
-        if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
-        run: |
-          actionlint
-          shellcheck scripts/lean-release-prefix.sh scripts/publish-workspace.sh scripts/trybuild-linked-fixture-rustc.sh
 
       - name: Ask Lake, never read its files
         if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
@@ -241,11 +248,11 @@ jobs:
       # fail; the head cell's repin is a no-op, so its tree stays clean.
       - name: Build both binding examples from tarballs
         if: matrix.os == 'macos-latest' && matrix.lean_version == '4.37.0'
-        run: python3 -B scripts/check_package_docsrs.py --skip-docs
+        run: uv run --locked python -B scripts/check_package_docsrs.py --skip-docs
 
       - name: Build both binding examples and docs.rs from tarballs
         if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'
-        run: python3 -B scripts/check_package_docsrs.py
+        run: uv run --locked python -B scripts/check_package_docsrs.py
 
       - name: Install Rust nightly (for cargo-public-api)
         if: matrix.os == 'ubuntu-latest' && matrix.lean_version == '4.37.0'

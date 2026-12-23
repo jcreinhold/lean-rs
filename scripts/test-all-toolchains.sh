@@ -23,22 +23,8 @@ esac
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 manifest=crates/lean-rs-sys/digests/manifest.json
 
-list_manifest_versions() {
-	if command -v jq >/dev/null 2>&1; then
-		jq -r '.entries[].versions[]' "$manifest"
-	else
-		python3 -B - "$manifest" <<'PY'
-import json, sys
-with open(sys.argv[1]) as f:
-    for entry in json.load(f)["entries"]:
-        for version in entry["versions"]:
-            print(version)
-PY
-	fi
-}
-
 if [[ $# == 0 ]]; then
-	versions=$(list_manifest_versions)
+	versions=$(jq -r '.entries[].versions[]' "$manifest")
 	while IFS= read -r version; do
 		[[ -z "$version" ]] || set -- "$@" "$version"
 	done <<<"$versions"

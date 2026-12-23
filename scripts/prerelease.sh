@@ -3,8 +3,8 @@
 #
 # This script is the local mirror of `.github/workflows/release.yml`'s
 # `verify` job: it pins the workspace to a single Lean toolchain,
-# builds the Lake packages, exports `LEAN_SYSROOT`, then runs the same
-# Rust gates CI runs (fmt, clippy, actionlint, nextest, doc tests,
+# builds the Lake packages, exports `LEAN_SYSROOT`, then runs the script
+# checks and the Rust gates (fmt, clippy, actionlint, nextest, doc tests,
 # rustdoc, the docs.rs simulation, the public-API
 # baseline diff, and the ABI fuzz smoke on Linux).
 #
@@ -14,8 +14,8 @@
 #     toolchains are already on `PATH`. Fast for iterative work.
 #   * Docker mode (`--docker`): builds the
 #     `scripts/Dockerfile.prerelease` image (cached) and re-executes
-#     this script inside it. The container's environment matches the
-#     Ubuntu-24.04 `ubuntu-latest` cell in CI bit-for-bit.
+#     this script inside it. It uses the same Ubuntu base and
+#     pinned verification tools as the Linux release job.
 #
 # Failures print the failing gate's name and exit non-zero. The
 # `lean-toolchain` files are pinned/restored under a trap, so an
@@ -207,6 +207,7 @@ if [[ "$USE_DOCKER" == 1 ]]; then
 		bash -c '
 			set -euo pipefail
 			rsync -a --delete \
+				--exclude=.venv \
 				--exclude=target \
 				--exclude=.lake \
 				/repo-source/ /workspace/
@@ -230,7 +231,10 @@ require_cmd rustup
 require_cmd cargo-nextest "cargo install cargo-nextest --locked"
 require_cmd lake "install via elan + leanprover/lean4"
 require_cmd lean
-require_cmd python3
+require_cmd uv
+require_cmd jq
+require_cmd shellcheck
+require_cmd shfmt
 require_cmd git
 
 OS_KIND="$(uname -s)"
@@ -411,10 +415,8 @@ check_head_consistency() {
 	# Check the release matrix and the CI matrix's fallback expression.
 	grep -q "lean_version: \[\"$head\"\]" "$REPO_ROOT/.github/workflows/release.yml" ||
 		problems+=("release.yml verify matrix != $head")
-	python3 -B "$REPO_ROOT/scripts/check_ci_default_lean.py" "$REPO_ROOT/.github/workflows/ci.yml" "$head" ||
+	uv run --locked python -B "$REPO_ROOT/scripts/check_ci_default_lean.py" "$REPO_ROOT/.github/workflows/ci.yml" "$head" ||
 		problems+=("ci.yml default matrix check failed")
-	(cd "$REPO_ROOT" && python3 -B -m unittest scripts.tests.test_ci_default_lean) ||
-		problems+=("CI default matrix check fixtures failed")
 
 	# Head-gated steps in ci.yml (actionlint, package/docs.rs simulation,
 	# nightly install, public-API diff) must key on the head.
@@ -435,11 +437,12 @@ check_head_consistency() {
 }
 
 run_gate "Toolchain head consistency" check_head_consistency
+run_gate "Script quality and tests" scripts/check-scripts.sh
 
 # This job owns the fixture roots for the run. Run no competing build or
 # clean against them until this script exits.
 for dir in "${FIXTURE_ROOTS[@]}"; do
-	mode=$(python3 -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o7777, "o"))' "$dir")
+	mode=$(uv run --locked python -c 'import os,sys; print(format(os.stat(sys.argv[1]).st_mode & 0o7777, "o"))' "$dir")
 	FIXTURE_MODES+=("$mode")
 	chmod 700 "$dir"
 done
@@ -454,7 +457,7 @@ for dir in \
 done
 
 # Capture only checked KEY=VALUE data in memory; never eval shell output.
-fixture_selection=$(python3 -B "$REPO_ROOT/scripts/select_test_fixtures.py")
+fixture_selection=$(uv run --locked python -B "$REPO_ROOT/scripts/select_test_fixtures.py")
 while IFS='=' read -r key value; do
 	case "$key" in
 	LEAN_RS_TEST_SCALAR_PRIVATE_JOB | LEAN_RS_TEST_SCALAR_FIXTURE | LEAN_RS_PROFILE_FIXTURE_SHA256 | LEAN_RS_TEST_CALLBACK_PRIVATE_JOB | LEAN_RS_TEST_CALLBACK_INTEROP | LEAN_RS_INTEROP_IMAGE_SHA256 | LEAN_RS_TEST_CALLBACK_CONSUMER | LEAN_RS_CALLBACK_CONSUMER_SHA256)
@@ -478,7 +481,7 @@ check_rust_line_width() {
 	local base
 	base=$(git -C "$REPO_ROOT" describe --tags --abbrev=0 --match 'v*' 2>/dev/null) ||
 		base=0000000000000000000000000000000000000000
-	(cd "$REPO_ROOT" && python3 -B scripts/check_rust_line_width.py "$base")
+	(cd "$REPO_ROOT" && uv run --locked python -B scripts/check_rust_line_width.py "$base")
 }
 
 run_gate "Rust line width since the last release tag" check_rust_line_width
@@ -532,7 +535,7 @@ run_gate "cargo doc --no-deps --workspace (DOCS_RS=1)" \
 # whole point is to verify before tagging. CI's clean checkout doesn't
 # need this flag; the workflow omits it for that reason.
 run_gate "Packaged binding examples and docs.rs simulation" \
-	python3 -B "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
+	uv run --locked python -B "$REPO_ROOT/scripts/check_package_docsrs.py" --allow-dirty
 
 if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 	# The CI gate pins both cargo-public-api and nightly rustdoc. An enabled

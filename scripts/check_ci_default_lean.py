@@ -7,10 +7,9 @@ from pathlib import Path
 
 
 def named_block(lines: list[str], indent: int, name: str) -> tuple[str, list[str]]:
+    """Read a unique key and its indented body in the checked-in workflow format."""
     header = re.compile(rf"^{' ' * indent}{name}:(?: +(.*))?$")
-    matches = [
-        (i, match) for i, line in enumerate(lines) if (match := header.fullmatch(line))
-    ]
+    matches = [(i, match) for i, line in enumerate(lines) if (match := header.fullmatch(line))]
     if len(matches) != 1:
         raise ValueError(f"expected exactly one {name!r} key at indentation {indent}")
 
@@ -27,6 +26,7 @@ def named_block(lines: list[str], indent: int, name: str) -> tuple[str, list[str
 
 
 def check_default(workflow: str, expected: str) -> None:
+    """Check the fallback branch of the check job's Lean version matrix."""
     lines = workflow.splitlines()
     for indent, name in enumerate(("jobs", "check", "strategy", "matrix")):
         value, lines = named_block(lines, indent * 2, name)
@@ -39,15 +39,14 @@ def check_default(workflow: str, expected: str) -> None:
         " ".join(line.strip() for line in lines),
     )
     if style != ">-" or expression is None:
-        raise ValueError(
-            "expected a folded fromJSON(inputs.full_matrix && … || …) for lean_version"
-        )
+        raise ValueError("expected a folded fromJSON(inputs.full_matrix && … || …) for lean_version")
     actual = json.loads(expression[1])
     if actual != [expected]:
         raise ValueError(f"default Lean matrix is {actual!r}, expected {[expected]!r}")
 
 
 def main() -> None:
+    """Report a malformed matrix or a stale default against the workflow path."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow", type=Path)
     parser.add_argument("head", help="head version from SUPPORTED_TOOLCHAINS")

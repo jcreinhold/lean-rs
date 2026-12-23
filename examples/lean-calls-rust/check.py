@@ -6,7 +6,8 @@ import tempfile
 from pathlib import Path
 
 
-def run(*args, reject=(), **env):
+def run(*args: str | Path, reject: tuple[str, ...] = (), **env: str | Path) -> str:
+    """Run a command, requiring every expected diagnostic for a negative case."""
     result = subprocess.run(args, env={**os.environ, **env}, text=True, capture_output=True)
     output = result.stdout + result.stderr
     if bool(result.returncode) != bool(reject) or any(part not in output for part in reject):
@@ -14,7 +15,8 @@ def run(*args, reject=(), **env):
     return result.stdout
 
 
-def check_adapters(folder):
+def check_adapters(folder: Path) -> None:
+    """Regenerate the example and reject changes that violate its Lean or Rust contract."""
     reader = ("lean", "--run", "../../lake/Generate.lean", "Labels")
     source = Path("Labels.lean").read_text()
     search = run("lake", "env", "printenv", "LEAN_PATH").strip()
@@ -22,7 +24,9 @@ def check_adapters(folder):
     interface = folder / "Labels.olean"
     lean_file = folder / "Labels.lean"
 
-    def generate(old="", new="", *reject):
+    def generate(old: str = "", new: str = "", *reject: str) -> str:
+        if old and old not in source:
+            raise ValueError(f"missing test input {old!r} in Labels.lean")
         lean_file.write_text(source.replace(old, new, 1))
         run("lean", f"--root={folder}", "-o", interface, lean_file, LEAN_PATH=search)
         return run(*reader, interface, LEAN_PATH=local, reject=reject)
@@ -93,7 +97,7 @@ rust_extern test_bump bump : Counter → IO Counter
     generate(
         "end Labels",
         'structure Other.Index where\n@[extern "other"] opaque other (s : String) : '
-        'IO (LeanRs.Resource Other.Index)\nend Labels',
+        "IO (LeanRs.Resource Other.Index)\nend Labels",
         "both name the same Rust resource",
     )
     generate(
@@ -119,7 +123,7 @@ rust_extern test_bump bump : Counter → IO Counter
     lean_file.write_text("import LeanRs\ninductive Tree where | leaf | node (child : Tree)\nrust_type Tree\n")
     run("lean", f"--root={folder}", lean_file, LEAN_PATH=search, reject=("Tree", "nonrecursive"))
 
-    def check_rust(adapters, *reject):
+    def check_rust(adapters: str, *reject: str) -> None:
         path = folder / "adapters.rs"
         path.write_text(adapters)
         # CI forces color, which inserts escape sequences inside types such as fn(u64).
@@ -132,9 +136,13 @@ rust_extern test_bump bump : Counter → IO Counter
     check_rust(generate("value : UInt64", "value : Int64"), "Labels.next", "fn(i64)", "mismatched types")
     check_rust(
         generate("rows : Array (UInt64 × Option String)", "rows : Array (UInt64 × Option Int8)"),
-        "Labels.normalize_batch", "Option<i8>", "mismatched types",
+        "Labels.normalize_batch",
+        "Option<i8>",
+        "mismatched types",
     )
-    check_rust(generate("bytes : ByteArray", "bytes : Array UInt8"), "Labels.reverse_bytes", "Vec<u8>", "mismatched types")
+    check_rust(
+        generate("bytes : ByteArray", "bytes : Array UInt8"), "Labels.reverse_bytes", "Vec<u8>", "mismatched types"
+    )
     check_rust(generate("n : Nat", "n : Int"), "Labels.next_nat", "mismatched types")
     check_rust(generate("quantity : Nat", "amount : Nat"), "no field", "quantity")
     check_rust(generate("| clear", "| empty"), "Clear", "Change")
@@ -143,28 +151,43 @@ rust_extern test_bump bump : Counter → IO Counter
     # Try to retain the actual handler arguments or call Lean from a Rust thread.
     for statement, diagnostic in [
         ("let _: &'static Index = index;", "lifetime may not live long enough"),
-        ("let _: &'static dyn Fn((u64, String)) -> Result<bool, String> = visit;",
-         "lifetime may not live long enough"),
+        ("let _: &'static dyn Fn((u64, String)) -> Result<bool, String> = visit;", "lifetime may not live long enough"),
         ("std::thread::scope(|s| { s.spawn(|| visit((0, String::new()))); });", "Sync"),
     ]:
-        check_rust(expected.replace("super::r#search;", "super::escape;") + """
+        check_rust(
+            expected.replace("super::r#search;", "super::escape;")
+            + """
 fn escape(index: &Index, _: String, visit: &dyn Fn((u64, String)) -> Result<bool, String>)
     -> Result<u64, String> {
-    """ + statement + """
+    """
+            + statement
+            + """
     Ok(0)
 }
-""", diagnostic)
-    check_rust(expected + """
+""",
+            diagnostic,
+        )
+    check_rust(
+        expected
+        + """
 fn thread_local_state() {
     let _entry = lean_rs::entry::resource::create::<(), std::rc::Rc<()>, _>;
 }
-""", "Send", "Sync")
+""",
+        "Send",
+        "Sync",
+    )
     # A handler cannot turn a scoped Lean name into a permanent one.
-    check_rust(expected + """
+    check_rust(
+        expected
+        + """
 fn escape() {
     let _entry = lean_rs::entry::io::<lean_rs::LeanName<'static>, (), _>;
 }
-""", "LeanAbi", "not general enough")
+""",
+        "LeanAbi",
+        "not general enough",
+    )
 
 
 if __name__ == "__main__":

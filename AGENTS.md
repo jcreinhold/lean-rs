@@ -26,6 +26,10 @@ skills in `.claude/skills/` hold the release and toolchain procedures.
 
 ## Checks
 
+Install uv (CI uses 0.14.0), jq, ShellCheck and shfmt. Use `uv run --locked` for the pinned Python and tools.
+`scripts/check-scripts.sh` runs Ruff, ty, pytest and both shell checks during prerelease.
+Fix with `uv run --locked ruff check --fix`, `uv run --locked ruff format` and `shfmt -w <files>`.
+
 Run these before each commit. The full prerelease script builds and selects private Lake test fixtures for nextest.
 Do not run other builds or cleans while it owns them.
 
@@ -35,7 +39,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 scripts/prerelease.sh
 cargo test --doc --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
-uv run python -B scripts/check_rust_line_width.py HEAD
+uv run --locked python -B scripts/check_rust_line_width.py HEAD
 ```
 
 - Use `cargo xtest` for the workspace with the selected fixtures. It runs each test in a separate process because Lean
@@ -97,7 +101,7 @@ unsafe function states concrete preconditions; "see lean.h" is not one.
 - Do not push or tag a change that spans repositories until the agreed checks pass on matched local sources, and do not
   publish an SDK version only to test a downstream crate. The `release-lean-rs` skill tests matched sources and ships
   one batch in dependency order.
-- `python3 -B scripts/package_workspaces.py` verifies all five binding archives. Use `--allow-dirty` for
+- `uv run --locked python -B scripts/package_workspaces.py` verifies all five binding archives. Use `--allow-dirty` for
   local edits. The script creates and removes a fresh Cargo home for each run.
 - When rehearsing `cargo package` at a previously tested version, use a fresh `CARGO_HOME` under `target/` for the
   temporary registry. Cargo can reuse the sources it unpacked for an earlier candidate with the same version. Keep the

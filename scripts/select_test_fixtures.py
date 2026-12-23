@@ -16,7 +16,12 @@ from pathlib import Path
 WORKSPACE = Path(__file__).resolve().parent.parent
 
 
-def select(relative, library):
+def _identity(st: os.stat_result) -> tuple[int, int, int, int, int]:
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+
+def _select(relative: str, library: str, *, scalar: bool = False) -> tuple[str, str]:
+    """Return the runtime selection and digest only if the image remained stable."""
     root = WORKSPACE / relative
     if root.resolve(strict=True) != root:
         raise SystemExit("fixture root must not be aliased")
@@ -47,39 +52,30 @@ def select(relative, library):
             digest.update(chunk)
         after = os.fstat(source.fileno())
 
-    def identity(st):
-        return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
-
-    if identity(before) != identity(after) or identity(after) != identity(image.stat()):
+    if remaining or _identity(before) != _identity(after) or _identity(after) != _identity(image.stat()):
         raise SystemExit("fixture changed while selecting")
-    return root, image, before.st_dev, before.st_ino, digest.hexdigest()
+
+    # The scalar consumer resolves its image from the root. Callbacks take the image directly.
+    path = root if scalar else image
+    return json.dumps([str(path), before.st_dev, before.st_ino]), digest.hexdigest()
 
 
-# Compile-time selection and runtime marker both belong to this job.
-scalar = select("fixtures/lean", "liblean__rs__fixture_LeanRsFixture")
-interop = select(
-    "crates/lean-rs/shims/lean-rs-interop-shims",
-    "liblean__rs__interop__shims_LeanRsInterop",
-)
-consumer = select(
-    "fixtures/interop-shims", "liblean__rs__interop__consumer_LeanRsInteropConsumer"
-)
-sys.stdout.write("LEAN_RS_TEST_SCALAR_PRIVATE_JOB=1\n")
-sys.stdout.write(
-    "LEAN_RS_TEST_SCALAR_FIXTURE="
-    + json.dumps([str(scalar[0]), scalar[2], scalar[3]])
-    + "\n"
-)
-sys.stdout.write("LEAN_RS_PROFILE_FIXTURE_SHA256=" + scalar[4] + "\n")
-sys.stdout.write("LEAN_RS_TEST_CALLBACK_PRIVATE_JOB=1\n")
-for selected, selection_key, digest_key in [
-    (interop, "LEAN_RS_TEST_CALLBACK_INTEROP", "LEAN_RS_INTEROP_IMAGE_SHA256"),
-    (consumer, "LEAN_RS_TEST_CALLBACK_CONSUMER", "LEAN_RS_CALLBACK_CONSUMER_SHA256"),
-]:
-    sys.stdout.write(
-        selection_key
-        + "="
-        + json.dumps([str(selected[1]), selected[2], selected[3]])
-        + "\n"
+def main() -> None:
+    """Validate all three fixtures before emitting any part of the job environment."""
+    scalar, profile_hash = _select("fixtures/lean", "liblean__rs__fixture_LeanRsFixture", scalar=True)
+    interop, interop_hash = _select(
+        "crates/lean-rs/shims/lean-rs-interop-shims", "liblean__rs__interop__shims_LeanRsInterop"
     )
-    sys.stdout.write(digest_key + "=" + selected[4] + "\n")
+    consumer, consumer_hash = _select("fixtures/interop-shims", "liblean__rs__interop__consumer_LeanRsInteropConsumer")
+    print("LEAN_RS_TEST_SCALAR_PRIVATE_JOB=1")
+    print(f"LEAN_RS_TEST_SCALAR_FIXTURE={scalar}")
+    print(f"LEAN_RS_PROFILE_FIXTURE_SHA256={profile_hash}")
+    print("LEAN_RS_TEST_CALLBACK_PRIVATE_JOB=1")
+    print(f"LEAN_RS_TEST_CALLBACK_INTEROP={interop}")
+    print(f"LEAN_RS_INTEROP_IMAGE_SHA256={interop_hash}")
+    print(f"LEAN_RS_TEST_CALLBACK_CONSUMER={consumer}")
+    print(f"LEAN_RS_CALLBACK_CONSUMER_SHA256={consumer_hash}")
+
+
+if __name__ == "__main__":
+    main()

@@ -52,6 +52,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -62,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           wsver=$(cargo metadata --locked --no-deps --format-version 1 \
-            | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="lean-rs"))')
+            | jq -er '.packages[] | select(.name == "lean-rs").version')
           if [ "$REQUESTED_VERSION" != "$wsver" ]; then
             echo "::error::Requested version $REQUESTED_VERSION != workspace version $wsver. Recovery uploads the crate contents on this ref; check out the matching commit or fix the input."
             exit 1

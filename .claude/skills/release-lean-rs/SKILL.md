@@ -45,7 +45,7 @@ to test a consumer. Use the fallback under **Recover a partial upload** only if 
    upload order.
 
    ```sh
-   python3 -B scripts/check_package_docsrs.py
+   uv run --locked python -B scripts/check_package_docsrs.py
    scripts/publish-workspace.sh --dry-run
    ```
 

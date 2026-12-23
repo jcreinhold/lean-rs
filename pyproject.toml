@@ -1,0 +1,40 @@
+[project]
+name = "lean-rs-scripts"
+version = "0"
+requires-python = ">=3.15,<3.16"
+
+[dependency-groups]
+dev = [
+  "pytest>=9.2",
+  "ruff>=0.17.8",
+  "ty>=1.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+include = ["*.py", "*.pyi", "pyproject.toml"]
+
+[tool.ruff.lint]
+# Lean product types in the executable examples.
+allowed-confusables = ["×"]
+select = [
+  "E", "F", "W", "I", "UP", "B", "C4", "SIM", "PIE", "PTH", "RUF",
+  "ANN", "D", "PT", "RET", "PERF",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/tests/*.py" = ["D103"]
+
+[tool.ty.src]
+include = ["scripts", "examples/lean-calls-rust/check.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["scripts/tests"]
+pythonpath = ["."]
+addopts = ["--strict-config", "--strict-markers", "-p", "no:cacheprovider"]

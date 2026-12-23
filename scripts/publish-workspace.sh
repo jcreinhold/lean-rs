@@ -38,17 +38,13 @@ case "$#:${1:-}" in
 esac
 
 # Rehearse the exact upload order against a private local registry first.
-python3 -B scripts/package_workspaces.py
+uv run --locked --no-dev --inexact python -B scripts/package_workspaces.py
 if "$dry_run"; then
 	exit 0
 fi
 
-version=$(python3 -B -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-publishable=$(PYTHONPATH=scripts python3 -B - <<'PY'
-from package_workspaces import ORDER
-print(*ORDER, sep="\n")
-PY
-)
+version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "lean-rs").version')
+publishable=$(uv run --locked --no-dev --inexact python -B -c 'from scripts.package_workspaces import ORDER; print(*ORDER, sep="\n")')
 
 echo "Publishing workspace at version $version"
 published=0

@@ -30,6 +30,7 @@
 # Silicon — that route emulates under QEMU, which is slow and can
 # affect timing-sensitive tests.
 FROM ubuntu:24.04
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 ARG LEAN_VERSION=4.37.0
 ARG RUST_CHANNEL=stable
@@ -56,9 +57,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
 #                                via taiki-e/install-action, but we
 #                                cargo-install from source here.
 #   ca-certificates, curl, git — bootstrap for rustup + elan + cargo deps
-#   python3                    — scripts/check_package_docsrs.py
-#   jq                         — scripts/test-all-toolchains.sh fallback path
-#   golang-go                  — installs actionlint via `go install`
+#   python3                    — lean-toolchain test helpers
+#   jq                         — Elan inventory and Cargo metadata
+#   golang-go                  — installs actionlint and shfmt via `go install`
 #   libgcc-s1, libstdc++6      — runtime libs Lean's shared runtime needs
 #                                (LD_PRELOAD target on the nextest gate)
 #   rsync                      — prerelease.sh syncs the bind-mounted
@@ -82,6 +83,7 @@ RUN apt-get update \
         pkg-config \
         python3 \
         rsync \
+        shellcheck \
  && rm -rf /var/lib/apt/lists/*
 
 # Rust stable + components rustfmt, clippy, and rust-src. The
@@ -114,7 +116,8 @@ RUN curl --proto '=https' --tlsv1.2 -sSf \
 
 # actionlint — verifies our GitHub Actions YAML hasn't regressed. The
 # Go install lands the binary in /root/go/bin (on $PATH above).
-RUN go install github.com/rhysd/actionlint/cmd/actionlint@latest \
+RUN go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 \
+ && go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.0 \
  && rm -rf /root/go/pkg /root/go/src /root/.cache/go-build
 
 # Smoke-test the install order so a broken image fails at build time
@@ -127,6 +130,9 @@ RUN cargo --version \
  && cargo +nightly-2026-06-18 public-api --version \
  && cargo fuzz --version \
  && actionlint --version \
+ && shellcheck --version \
+ && shfmt --version \
+ && uv --version \
  && python3 --version
 
 WORKDIR /workspace

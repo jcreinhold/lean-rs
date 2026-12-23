@@ -8,17 +8,17 @@ pin="leanprover/lean4:v$version"
 # Use its offline inventory for the local no-install policy. An unreadable or
 # broken installation is an error; only an absent pin is skippable by the sweep.
 inventory=$(elan dump-state --no-net)
-installed=$(python3 -c '
-import json, sys
-pin = sys.argv[1]
-for entry in json.load(sys.stdin)["toolchains"]["installed"]:
-    if entry["resolved_name"] == pin:
-        print(entry["path"])
-        break
-else:
-    print(f"Lean toolchain is not installed: {pin}", file=sys.stderr)
-    sys.exit(3)
-' "$pin" <<<"$inventory")
+installed=$(jq -er --arg pin "$pin" '
+    first(.toolchains.installed[]
+        | select((.resolved_name // error("missing toolchain name")) == $pin)
+        | .path
+        | if type == "string" and length > 0 then . else error("missing toolchain path") end)
+    // ""
+' <<<"$inventory") || exit 1
+if [[ -z "$installed" ]]; then
+	printf 'Lean toolchain is not installed: %s\n' "$pin" >&2
+	exit 3
+fi
 if [[ "$installed" != /* || ! -x "$installed/bin/lean" ]]; then
 	printf 'Invalid installed Lean executable for %s: %s/bin/lean\n' "$pin" "$installed" >&2
 	exit 1

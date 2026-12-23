@@ -44,6 +44,8 @@ one binary. See the [upgrade guide](../README.md#upgrading-from-016).
 
 `scripts/package_workspaces.py` checks workspace membership and dependency order and runs Cargo's workspace packaging
 in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and skips versions already published.
+CI and prerelease run [the script checks](../scripts/check-scripts.sh) before building fixtures.
+The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that only an absent release can be skipped.
 
 ### Binding checks
 

@@ -55,6 +55,9 @@ jobs:
         lean_version: ["4.37.0"]
     steps:
       - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -70,7 +73,7 @@ jobs:
         with:
           tool: cargo-nextest
 
-      - name: Set up workflow linters
+      - name: Install workflow and shell linters
         if: matrix.os == 'ubuntu-latest'
         run: |
           if ! command -v shellcheck >/dev/null; then
@@ -78,7 +81,14 @@ jobs:
             sudo apt-get install -y shellcheck
           fi
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.0
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Check workflows and scripts
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          actionlint
+          scripts/check-scripts.sh
 
       - name: Install elan + Lean ${{ matrix.lean_version }}
         run: |
@@ -115,7 +125,7 @@ jobs:
           fi
 
       - name: Select job-owned scalar and callback fixtures
-        run: python3 scripts/select_test_fixtures.py >> "$GITHUB_ENV"
+        run: uv run --locked python -B scripts/select_test_fixtures.py >> "$GITHUB_ENV"
 
       - name: Install Rust nightly for ABI fuzz smoke
         if: matrix.os == 'ubuntu-latest'
@@ -149,12 +159,6 @@ jobs:
       - name: cargo clippy --all-targets -- -D warnings
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Lint workflows and their shell scripts
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          actionlint
-          shellcheck scripts/lean-release-prefix.sh scripts/publish-workspace.sh scripts/trybuild-linked-fixture-rustc.sh
-
       # See `ci.yml` for the rationale on `RUST_BACKTRACE=0` and
       # `LD_PRELOAD=libgcc_s.so.1` here.
       - name: cargo xtest-ci
@@ -182,11 +186,11 @@ jobs:
 
       - name: Build both binding examples from tarballs
         if: matrix.os == 'macos-latest'
-        run: python3 -B scripts/check_package_docsrs.py --skip-docs
+        run: uv run --locked python -B scripts/check_package_docsrs.py --skip-docs
 
       - name: Build both binding examples and docs.rs from tarballs
         if: matrix.os == 'ubuntu-latest'
-        run: python3 -B scripts/check_package_docsrs.py
+        run: uv run --locked python -B scripts/check_package_docsrs.py
 
   publish:
     name: Publish ${{ github.ref_name }}
@@ -196,6 +200,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: "0.14.0"
 
       - name: Refuse uploads from a manual Release run
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
@@ -213,7 +220,7 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
           version=$(cargo metadata --locked --no-deps --format-version 1 \
-            | python3 -c 'import json,sys; m=json.load(sys.stdin); print(next(p["version"] for p in m["packages"] if p["name"]=="lean-rs"))')
+            | jq -er '.packages[] | select(.name == "lean-rs").version')
           expected="v${version}"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$tag" != "$expected" ]; then
             echo "::error::Tag $tag does not match workspace version (expected $expected). Bump Cargo.toml or re-tag."

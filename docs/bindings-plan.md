@@ -22,8 +22,8 @@ implementation with Cargo and links a native executable. A second application ne
 an import. The string example works with the published 0.17 runtime. The packed bytes and arbitrary-precision
 examples require the matching runtime from this checkout.
 
-Before releasing, run `python3 -B scripts/check_package_docsrs.py` on both supported platforms. It builds the
-guide with a pinned Lake source dependency, exercises changes in both languages and runs the Rust-to-Lean package
+Run `uv run --locked python -B scripts/check_package_docsrs.py` on both platforms before releasing. It builds
+the guide with a pinned Lake dependency, exercises changes in both languages and runs the Rust-to-Lean package
 against the same five candidate crates. Obtain independent review of the generated unsafe entry points.
 
 The first [phase 7](#7-expand-the-type-vocabulary-and-ship-both-package-shapes) type expansion is in the source

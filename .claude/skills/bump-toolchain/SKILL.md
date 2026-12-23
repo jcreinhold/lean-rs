@@ -64,9 +64,8 @@ cargo nextest run -p lean-rs-abi -p lean-toolchain -p lean-rs-sys
 layout, calling convention or symbol availability before accepting a new digest.
 
 Run the checks in `AGENTS.md` and `scripts/prerelease.sh` on the candidate. Confirm that
-`python3 -B scripts/check_package_docsrs.py` exercises both native examples from the binding archives. The Rust program
-loads a Lean library. The Lean program calls Rust from a native executable. Test the release on Linux x86-64 and macOS
-arm64.
+`uv run --locked python -B scripts/check_package_docsrs.py` exercises both native examples from the archives.
+The Rust program loads Lean. The Lean executable calls Rust. Test on Linux x86-64 and macOS arm64.
 
 For a local sweep, `scripts/test-all-toolchains.sh` takes explicit versions or reads the digest manifest. It runs
 `scripts/prerelease.sh --quick` for installed releases. Check the skipped list before reporting coverage. Run no
