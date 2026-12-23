@@ -10,7 +10,7 @@ supervised workers are separate services for applications that need to import, e
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
 examples build from this checkout. For a new package, use the [Lake dependency and Rust crates](docs/lean-calls-rust.md)
-from the same 0.18.0 release.
+from the same 0.18.1 release.
 
 ## Example
 
@@ -123,7 +123,7 @@ A shallow checkout also needs the release tag printed by
 
 ## Upgrading from 0.17
 
-Use the `v0.18.0` Lake tag and update all Lean-linked Rust dependencies together. Cargo permits only one
+Use the `v0.18.1` Lake tag and update all Lean-linked Rust dependencies together. Cargo permits only one
 `lean-rs-sys` with `links = "leanshared"` in a build. Applications that depend on a host or worker pinned
 to 0.17 can stay on 0.17 until those dependencies support the same binding version.
 

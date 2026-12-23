@@ -1,6 +1,6 @@
 # Call Rust from a native Lean executable
 
-This example pins the Lake package and Rust crates to 0.18.0. Use the
+This example pins the Lake package and Rust crates to 0.18.1. Use the
 [toolchains in the version matrix](../README.md#version-matrix).
 Start in an empty directory and create these files.
 
@@ -30,7 +30,7 @@ defaultTargets = ["words"]
 [[require]]
 name = "leanRs"
 git = "https://github.com/jcreinhold/lean-rs.git"
-rev = "v0.18.0"
+rev = "v0.18.1"
 
 [[lean_lib]]
 name = "TextAPI"
@@ -57,8 +57,8 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-lean-rs = { version = "=0.18.0", default-features = false }
-lean-rs-sys = "=0.18.0"
+lean-rs = { version = "=0.18.1", default-features = false }
+lean-rs-sys = "=0.18.1"
 ```
 
 ### `src/lib.rs`
@@ -198,7 +198,7 @@ Rust-to-Lean functions take 1 to 12 arguments and can return a pure value or an 
 
 ## Rust resources and Lean visitors
 
-Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the 0.18.0
+Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the 0.18.1
 Lake package and crates together for the resource adapters.
 
 The [Rust index](../examples/lean-calls-rust/src/search.rs) normalizes and sorts labels once. The
