@@ -1,5 +1,5 @@
 module
-public import LeanRs.Shape
+public import LeanRs.Render
 
 /-! Both native entry points and checked Rust calls use the same Rust values.
 Only the checked wire types are used to bind symbols. -/
@@ -86,13 +86,14 @@ private def caseName (c : Case) := c.ctor.getString!.capitalize
 
 private def nativeCtor (record : Bool) (c : Case) (values : List String) : String :=
   if record then
-    let fields := List.zipWith (fun f v => s!"r#{f.name}: {v}") c.fields values
+    let fields := List.zipWith (fun f v => s!"r#{f.name.getString!}: {v}") c.fields values
     "Self { " ++ ", ".intercalate fields ++ " }"
   else
     let args := if values.isEmpty then "" else "(" ++ ", ".intercalate values ++ ")"
     s!"Self::r#{caseName c}{args}"
 
-private def renderData (data : Data) (wire : String) : Except String String := do
+private def renderData (data : Data) : Except String String := do
+  let wire := data.wire.nativeRust
   let name := "r#" ++ (← rustName data.name)
   let mut rows := #[]
   let mut pack := #[]
@@ -107,7 +108,7 @@ private def renderData (data : Data) (wire : String) : Except String String := d
     throw s!"{data.name}: duplicate Rust variant names after capitalization"
   for c in data.cases, i in [:data.cases.length] do
     if data.record then
-      for f in c.fields do rows := rows.push s!"pub r#{f.name}: {f.val.rust},"
+      for f in c.fields do rows := rows.push s!"pub r#{f.name.getString!}: {f.val.rust},"
     else
       let args := if c.fields.isEmpty then ""
                   else "(" ++ ", ".intercalate (c.fields.map (·.val.rust)) ++ ")"
@@ -144,34 +145,15 @@ def rustTypes (env : Environment) (roots : List Name) : Except String String := 
     if ["String", "Vec", "Option", "Result", "Ok", "Err", "lean_types"].contains short then
       throw s!"{name}: reserved Rust type name {short}"
     seen := seen.insert short name
-    let data ← readData env name
+    let data ← readAdapterData env name
+    checkDataNames data
     for c in data.cases do
       for f in c.fields do pending := f.val.names ++ pending
-    let some info := env.find? (name ++ `leanRsEncode) | throw s!"{name}: missing encoder"
-    let .forallE _ _ ty _ := info.type | throw s!"{name}: malformed encoder"
-    let wire ← readBoundary ty 33
-    unless wire == data.wire do throw s!"{name}: incompatible encoder representation"
-    defs := defs.push (← renderData data wire.nativeRust)
+    defs := defs.push (← renderData data)
   return "\n".intercalate [
     "#[allow(non_snake_case, non_camel_case_types, dead_code, clippy::type_complexity)]",
     "pub mod lean_types {", "    #[allow(unused_imports)] use super::lean_types;",
     "\n".intercalate defs.toList, "}\n"]
-
-def Signature.names (sig : Signature Adapter) : List Name :=
-  (sig.result :: sig.args).flatMap (·.names)
-
-def original (env : Environment) (wire : Name) : Except String (Signature Adapter) := do
-  let name := wire.getPrefix
-  let some info := env.find? name | throw s!"{wire}: missing original definition {name}"
-  unless info.isDefinition && !info.isUnsafe && info.levelParams.isEmpty do
-    throw s!"{name}: expected a safe monomorphic definition"
-  let sig ← signature env name info.type
-  let some bound := env.find? wire | throw s!"missing adapter {wire}"
-  let actual ← boundarySignature wire bound.type
-  unless sig.effect == actual.effect && sig.args.map (·.wire) == actual.args &&
-      sig.result.wire == actual.result do
-    throw s!"{name}: incompatible adapter signature"
-  return sig
 
 private def methodSource (method : String) (sig : Signature Adapter) : String :=
   let params := sig.args.zipIdx.map fun (a, i) => s!"x{i}: {a.rust}"

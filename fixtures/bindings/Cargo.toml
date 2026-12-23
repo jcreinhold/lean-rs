@@ -1,0 +1,14 @@
+[package]
+name = "binding-contract"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+lean-rs = { path = "../../crates/lean-rs", default-features = false }
+lean-rs-sys = { path = "../../crates/lean-rs-sys" }
+
+[build-dependencies]
+lean-toolchain = { path = "../../crates/lean-toolchain", default-features = false }

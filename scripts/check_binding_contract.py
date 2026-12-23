@@ -1,0 +1,63 @@
+"""Compile unchanged Rust callers against both generators in a disposable package."""
+
+import subprocess
+from pathlib import Path
+
+
+def check_contract(app: Path, env: dict[str, str]) -> None:
+    """Use real Cargo exports and Lake entries. Never execute an incompatible binding."""
+    lean = app / "lean"
+    contract = lean / "Contract.lean"
+    entries = lean / "Entries.lean"
+    original = contract.read_text()
+    handlers = entries.read_text()
+    adapters = app / "entries.rs"
+
+    def generate() -> bytes:
+        interface = subprocess.check_output(["lake", "query", "+Entries:olean"], cwd=lean, env=env, text=True)
+        return subprocess.check_output(
+            ["lake", "env", "lean", "--run", "../../../lake/Generate.lean", "Entries", interface.strip()],
+            cwd=lean,
+            env=env,
+        )
+
+    def compile_pair(*reject: str) -> None:
+        adapters.write_bytes(generate())
+        result = subprocess.run(
+            ["cargo", "check", "--locked", "--color=never", "--lib"],
+            cwd=app,
+            env={**env, "LEAN_RS_ADAPTERS": str(adapters)},
+            capture_output=True,
+            text=True,
+        )
+        if bool(result.returncode) != bool(reject) or any(part not in result.stderr for part in reject):
+            raise RuntimeError(f"expected {reject!r} from both generators\n{result.stderr}")
+
+    compile_pair()
+    if generate() != adapters.read_bytes():
+        raise RuntimeError("repeated entry generation changed the adapter source")
+
+    # Each change preserves the native slot. Require errors from the unchanged
+    # Rust client and the generated check of the original Rust handler.
+    contract.write_text(original.replace("_value : UInt64", "_value : Int64"))
+    entries.write_text(handlers.replace("UInt64 →", "Int64 →"))
+    compile_pair("calls.send(0_u64)", "receive", "fn(i64)", "mismatched types")
+
+    contract.write_text(original.replace("IO Nat", "IO Int"))
+    entries.write_text(handlers.replace("IO Nat", "IO Int"))
+    compile_pair("calls.send(0_u64)", "receive", "mismatched types")
+
+    contract.write_text(original.replace("large : ByteArray", "large : Array UInt8"))
+    entries.write_text(handlers)
+    compile_pair("input.large.0", "output.large.0", "ByteArray", "Vec<u8>")
+
+    # Check both commands in the same elaboration so one failure cannot mask the other.
+    borrow = original.replace("_value : UInt64", "_value : @& UInt64")
+    borrow += handlers.removeprefix("import Contract").replace("UInt64 →", "(@& UInt64) →")
+    contract.write_text(borrow)
+    result = subprocess.run(["lake", "env", "lean", contract.name], cwd=lean, env=env, text=True, capture_output=True)
+    output = result.stdout + result.stderr
+    if not result.returncode or any(
+        f"{name}: expected an owned parameter" not in output for name in ("send", "receive")
+    ):
+        raise RuntimeError(f"expected both generators to reject a borrowed argument\n{output}")

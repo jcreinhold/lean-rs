@@ -1,5 +1,5 @@
 module
-public meta import LeanRs.Shape
+public meta import LeanRs.Render
 meta import LeanRs.Rust
 
 /-! Lean constructs and matches records and variants through first-order
@@ -86,6 +86,7 @@ private meta def dataCommands (data : Data) : CommandElabM Unit := do
 elab "rust_type " id:ident : command => do
   let name ← resolveGlobalConstNoOverload id
   let data ← checked (readData (← getEnv) name)
+  checked (checkDataNames data)
   dataCommands data
 
 private meta def symbolName (id : Ident) : CommandElabM String := do
@@ -101,7 +102,7 @@ elab "rust_export " symbol:ident fn:ident : command => do
   let info ← getConstInfo name
   unless info.isDefinition && !info.isUnsafe && info.levelParams.isEmpty do
     throwErrorAt fn "{name}: expected a safe monomorphic definition"
-  let sig ← checked (signature (← getEnv) name info.type)
+  let sig ← checked (checkedSignature (← getEnv) name info.type)
   let params := sig.args.zipIdx.map fun (a, i) => s!"(x{i} : {a.wire.leanType})"
   let args := sig.args.zipIdx.map fun (a, i) => a.decode s!"x{i}"
   let call := s!"(_root_.{name} {" ".intercalate args})"
@@ -118,7 +119,7 @@ elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
     let ty ← Term.elabType type
     Term.synthesizeSyntheticMVarsNoPostponing
     instantiateMVars ty
-  let sig ← checked (signature (← getEnv) name ty)
+  let sig ← checked (checkedSignature (← getEnv) name ty)
   let [arg] := sig.args | throwErrorAt fn "{name}: expected one owned argument"
   unless sig.effect do throwErrorAt fn "{name}: expected an IO result"
   let wire := s!"_root_.{name}.leanRsWire"

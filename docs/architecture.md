@@ -89,10 +89,16 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   containers. Application trees can also refer to a named adapter. Its representation is a tree with
   no named leaves. An external signature must already have that first-order form. The generators compare
   these trees before rendering source, including the error and success arms of `Except` in Lean order.
-  The [Lean commands](../LeanRs.lean) and [Rust renderer](../LeanRs/Rust.lean) produce their own syntax.
-  [The generator checks](../examples/lean-calls-rust/check.py) type-check both directions on the same nested
-  record and reject an encoder whose integer type disagrees with its field. The separate Cargo export
-  reader and the runtime still use the recorded Lean type spelling for checked calls.
+  Field and constructor names remain Lean names. [Shared rendering](../LeanRs/Render.lean) validates identifiers
+  and spells tuples. The [Lean commands](../LeanRs.lean) and [Rust renderer](../LeanRs/Rust.lean) produce
+  their own expressions. The separate Cargo export reader and runtime still use the recorded Lean type spelling
+  for checked calls.
+- **Generator compatibility.** [The fixed caller](../fixtures/bindings/src/lib.rs) compiles against both
+  generators independently of the examples. [Package verification](../scripts/check_binding_contract.py)
+  requires deterministic output and checks both directions after changing an argument, result or field
+  without changing its native slot. Rust must reject both callers before dispatch. Lean must reject a borrow
+  on either command. [The native example](../examples/lean-calls-rust/check.py) also rejects an encoder
+  whose integer type disagrees with its field.
 - **Records and variants.** [The Lean commands](../LeanRs.lean) generate total conversions for each
   `rust_type` and first-order wrappers for `rust_export` and `rust_extern`. Only Lean matches and constructs
   application values. Empty payloads use `Unit`, single fields pass through directly and multiple fields

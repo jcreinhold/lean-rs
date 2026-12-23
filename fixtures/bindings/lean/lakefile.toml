@@ -1,0 +1,11 @@
+name = "contract"
+
+[[require]]
+name = "leanRs"
+path = "../../.."
+
+[[lean_lib]]
+name = "Contract"
+
+[[lean_lib]]
+name = "Entries"

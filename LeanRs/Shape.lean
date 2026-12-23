@@ -12,18 +12,6 @@ public section
 namespace LeanRs
 open Lean
 
-def identifier (s : String) : Bool :=
-  s.toList.head?.any Char.isAlpha && s.toList.all (fun c => c.isAlphanum || c == '_')
-
-def validSymbol (s : String) : Bool :=
-  identifier s && !s.startsWith "lean_" && !s.startsWith "initialize_" && !s.startsWith "l_" && s != "main"
-
-def rustName (n : Name) : Except String String := do
-  let .str _ s := n | throw s!"expected a simple name, got {n}"
-  unless (n.toString.splitOn ".").all identifier && !["self", "Self", "super", "crate"].contains s do
-    throw s!"{n}: expected simple ASCII names for Rust"
-  return s
-
 /-- Only these leaves have native conversions. The type of a C slot alone cannot identify one. -/
 inductive Primitive where
   | uint8 | uint16 | uint32 | uint64
@@ -109,11 +97,10 @@ private def readAdapter (env : Environment) (n : Name) (fuel : Nat) : Except Str
     | throw s!"invalid adapter for {n}"
   unless input == n do throw s!"invalid adapter for {n}"
   let wire ← readBoundary output fuel
-  let _ ← rustName n
   return ⟨n, wire⟩
 
 structure Field where
-  name : String
+  name : Name
   val : Value
 
 structure Case where
@@ -126,7 +113,6 @@ structure Data where
   cases : List Case
 
 def readData (env : Environment) (name : Name) : Except String Data := do
-  let _ ← rustName name
   let some (.inductInfo info) := env.find? name | throw s!"{name}: expected a structure or inductive"
   unless info.levelParams.isEmpty && info.numParams == 0 && info.numIndices == 0 &&
       info.type == .sort .one && !info.isRec && !info.isUnsafe && !info.ctors.isEmpty do
@@ -134,22 +120,21 @@ def readData (env : Environment) (name : Name) : Except String Data := do
   let record := isStructure env name
   let mut cases := #[]
   for ctor in info.ctors do
-    let _ ← rustName ctor
     let some (.ctorInfo c) := env.find? ctor | throw s!"{name}: missing constructor {ctor}"
     let mut fields := #[]
     let mut ty := c.type
     for i in [:c.numFields] do
       let .forallE field domain body .default := ty | throw s!"{ctor}: field {i+1} must be explicit"
       if domain.hasLooseBVars then throw s!"{ctor}.{field}: dependent fields are unsupported"
-      let label ← if record then rustName field else pure (toString (i+1))
+      let label := if record then field.toString else toString (i+1)
       let val ← (readShape (readAdapter env) domain 33).mapError (fun e => s!"{ctor}.{label}: {e}")
-      fields := fields.push { name := label, val }
+      fields := fields.push { name := field, val }
       ty := body
     cases := cases.push { ctor, fields := fields.toList }
   return { name, record, cases := cases.toList }
 
 /-- Singleton payloads need no wrapper. Empty payloads use Unit. -/
-private def product {α : Type} (empty : α) (pair : α → α → α) : List α → α
+def product {α : Type} (empty : α) (pair : α → α → α) : List α → α
   | [] => empty
   | [x] => x
   | x :: xs => pair x (product empty pair xs)
@@ -160,11 +145,8 @@ def Data.wire (data : Data) : BoundaryType :=
   let payloads := data.cases.map fun c => product unit .prod (c.fields.map (·.val.wire))
   product unit .except payloads
 
-def tuple (xs : List String) : String :=
-  product "()" (fun a b => s!"({a}, {b})") xs
-
 /-- Each branch except the last uses the error arm of an Except. -/
-def branch (left right : String → String) (index total : Nat) (payload : String) : String :=
+def branch {α : Type} (left right : α → α) (index total : Nat) (payload : α) : α :=
   Nat.repeat right index (if index + 1 == total then payload else left payload)
 
 structure Signature (α : Type := Adapter) where
@@ -191,5 +173,28 @@ private def readSignature {α : Type} (read : Expr → Nat → Except String (Sh
 def signature (env : Environment) := readSignature (readShape (readAdapter env))
 
 def boundarySignature := readSignature readBoundary
+
+/-- Both generators must use the representation determined by the constructor fields. -/
+def readAdapterData (env : Environment) (name : Name) : Except String Data := do
+  let data ← readData env name
+  let encoder ← readAdapter env name 33
+  unless encoder.wire == data.wire do throw s!"{name}: incompatible encoder representation"
+  return data
+
+def Signature.names (sig : Signature Adapter) : List Name :=
+  (sig.result :: sig.args).flatMap (·.names)
+
+def original (env : Environment) (wire : Name) : Except String (Signature Adapter) := do
+  let name := wire.getPrefix
+  let some info := env.find? name | throw s!"{wire}: missing original definition {name}"
+  unless info.isDefinition && !info.isUnsafe && info.levelParams.isEmpty do
+    throw s!"{name}: expected a safe monomorphic definition"
+  let sig ← signature env name info.type
+  let some bound := env.find? wire | throw s!"missing adapter {wire}"
+  let actual ← boundarySignature wire bound.type
+  unless sig.effect == actual.effect && sig.args.map (·.wire) == actual.args &&
+      sig.result.wire == actual.result do
+    throw s!"{name}: incompatible adapter signature"
+  return sig
 
 end LeanRs

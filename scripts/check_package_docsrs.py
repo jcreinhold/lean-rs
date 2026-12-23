@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Never, TypedDict
 
 if __package__:
+    from .check_binding_contract import check_contract
     from .package_workspaces import BINDINGS, ROOT, package_workspaces
     from .package_workspaces import ORDER as CRATES
 else:
+    from check_binding_contract import check_contract
     from package_workspaces import BINDINGS, ROOT, package_workspaces
     from package_workspaces import ORDER as CRATES
 
@@ -144,6 +146,7 @@ def stage_lake_package(root: Path) -> str:
         "lean-toolchain",
         "LeanRs.lean",
         "LeanRs/Shape.lean",
+        "LeanRs/Render.lean",
         "LeanRs/Rust.lean",
         "LICENSE-MIT",
         "LICENSE-APACHE",
@@ -505,6 +508,19 @@ def check_binding_packages(
         if not baseline_only:
             check_fresh_extension(root, revision, version, env)
         check_examples(root, env, baseline, baseline_only=baseline_only)
+        if not baseline_only:
+            check_generator_contract(root, env)
+
+
+def check_generator_contract(root: Path, env: dict[str, str]) -> None:
+    """Compile the fixed generator contract against the same staged crates as the examples."""
+    fixture = Path("fixtures/bindings")
+    app = root / fixture
+    shutil.copytree(ROOT / fixture, app, ignore=shutil.ignore_patterns(".lake", "target", "__pycache__"))
+    graph = _cargo_graph(app, env, "--offline")
+    check_resolution("binding contract", graph, {name: root / "crates" / name for name in BINDINGS})
+    check_contract(app, env)
+    print("package check: generator compatibility passed", flush=True)
 
 
 def unpack_workspace(root: Path, version: str, package_dir: Path) -> None:
