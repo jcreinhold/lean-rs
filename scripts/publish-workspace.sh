@@ -39,6 +39,9 @@ esac
 
 # Rehearse the exact upload order against a private local registry first.
 uv run --locked --no-dev --inexact python -B scripts/package_workspaces.py
+if [[ ${GITHUB_ACTIONS:-} == true || -n ${EXPECTED_DIGEST:-} ]]; then
+	uv run --locked --no-dev --inexact python -B scripts/qualification.py require
+fi
 if "$dry_run"; then
 	exit 0
 fi
@@ -51,14 +54,20 @@ published=0
 skipped=0
 # Keep the remaining upload list out of the commands' standard input.
 while read -r c <&3; do
-	status=$(curl --silent --show-error --retry 2 --max-time 30 --output /dev/null --write-out '%{http_code}' \
+	response=$(curl --silent --show-error --retry 2 --max-time 30 --write-out '%{http_code}' \
 		-H "User-Agent: lean-rs-release (github.com/jcreinhold/lean-rs)" \
 		"https://crates.io/api/v1/crates/$c/$version") || {
 		echo "Could not check $c@$version on crates.io; no upload attempted for that crate." >&2
 		exit 1
 	}
+	status=${response: -3}
 	case "$status" in
 	200)
+		checksum=$(jq -er '.version.checksum' <<<"${response%???}")
+		if [[ "$checksum" != "$(shasum -a 256 "target/package/$c-$version.crate" | cut -d ' ' -f1)" ]]; then
+			echo "$c@$version on crates.io differs from the verified package" >&2
+			exit 1
+		fi
 		echo "$c@$version is already published; skipping"
 		skipped=$((skipped + 1))
 		continue

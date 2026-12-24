@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # scripts/Dockerfile.prerelease — minimal Ubuntu 24.04 image that
-# reproduces the .github/workflows/release.yml::verify environment for
+# reproduces the .github/workflows/ci.yml::check environment for
 # local pre-release runs via `scripts/prerelease.sh --docker`.
 #
 # Base image: ubuntu:24.04 (matches the OS of `ubuntu-latest` GitHub
@@ -102,7 +102,7 @@ RUN /root/.cargo/bin/rustup toolchain install nightly --profile minimal \
         --component rust-src
 
 # Public-API baselines require this exact rustdoc/tool pair. Keep both pins
-# in lockstep with ci.yml, release.yml, and scripts/prerelease.sh.
+# in lockstep with ci.yml and scripts/prerelease.sh.
 RUN /root/.cargo/bin/rustup toolchain install nightly-2026-06-18 --profile minimal
 RUN /root/.cargo/bin/cargo install --locked --version 0.52.0 cargo-public-api
 

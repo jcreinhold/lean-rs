@@ -1,159 +1,26 @@
 name: Release recovery
 
-# Idempotent completion of a PARTIAL release, plus a standalone re-trigger of the
-# publish step. The happy path is the tag-driven `release.yml`, whose publish job
-# now runs the same idempotent scripts/publish-workspace.sh as this workflow — so
-# a partial upload there is normally completed just by re-running that failed job
-# ("Re-run failed jobs" in the Actions UI), which skips the crates already on
-# crates.io and publishes the rest.
-#
-# This workflow exists for the cases where re-running the tag job is undesirable
-# or unavailable: the heavy `verify` matrix has already passed and you want a
-# light, publish-only run; the tag job's environment is wedged; or you are
-# completing a release out-of-band. It checks out this ref, builds the Lake
-# shims the verify build needs, runs the shared publish script (skip-published,
-# one crate at a time), and ensures the GitHub Release exists. Safe to re-run: a
-# fully published version is a no-op.
-#
-# Manual trigger only. `version` must equal the workspace version (the crate
-# contents on this ref are what get uploaded). crates.io versions are immutable,
-# so this never overwrites — it only fills gaps.
-
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to complete, without the leading v (e.g. 0.1.17). Must match the workspace version."
+        description: "Version to complete on its original tag, without the leading v."
         type: string
         required: true
       dry_run:
-        description: "Verify all release packages without uploading or changing the GitHub Release."
+        description: "Verify without uploading or changing the GitHub Release."
         type: boolean
         default: true
 
-concurrency:
-  # All release and recovery runs share this group, regardless of the selected ref.
-  group: publish-lean-rs
-  cancel-in-progress: false
-
 permissions:
-  contents: write # ensure-release uses softprops/action-gh-release.
-
-env:
-  CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
-  # Head of the supported Lean window — the publish verify build runs against
-  # it, mirroring release.yml's publish job. Keep in lockstep with release.yml.
-  LEAN_VERSION_HEAD: "4.37.0"
+  actions: read
+  contents: write
 
 jobs:
   recover:
-    name: Recover v${{ inputs.version }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Verify input version matches workspace
-        env:
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          wsver=$(cargo metadata --locked --no-deps --format-version 1 \
-            | jq -er '.packages[] | select(.name == "lean-rs").version')
-          if [ "$REQUESTED_VERSION" != "$wsver" ]; then
-            echo "::error::Requested version $REQUESTED_VERSION != workspace version $wsver. Recovery uploads the crate contents on this ref; check out the matching commit or fix the input."
-            exit 1
-          fi
-          echo "RELEASE_VERSION=$wsver" >> "$GITHUB_ENV"
-
-      - name: Verify the published tag points to this commit
-        if: inputs.dry_run != true
-        run: |
-          set -euo pipefail
-          tag="v$RELEASE_VERSION"
-          git fetch --no-tags --depth=1 origin "refs/tags/$tag"
-          if [ "$(git rev-parse 'FETCH_HEAD^{commit}')" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::Tag $tag does not point to the selected commit. Select the original release commit."
-            exit 1
-          fi
-
-      - name: Extract CHANGELOG section
-        run: |
-          set -euo pipefail
-          version="$RELEASE_VERSION"
-          awk -v ver="$version" '
-            index($0, "## [" ver "]") == 1 { capture = 1; next }
-            capture && /^## \[/ { exit }
-            capture { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/release-body.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-body.md"; then
-            echo "::error::No CHANGELOG section for [$version]."
-            exit 1
-          fi
-          echo "--- Release body ---"
-          cat "$RUNNER_TEMP/release-body.md"
-          echo "--- End release body ---"
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-recover-${{ env.LEAN_VERSION_HEAD }}
-
-      - name: Install elan + Lean ${{ env.LEAN_VERSION_HEAD }}
-        run: |
-          set -euo pipefail
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v${{ env.LEAN_VERSION_HEAD }}
-          "$HOME/.elan/bin/elan" toolchain install "leanprover/lean4:v${{ env.LEAN_VERSION_HEAD }}"
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-
-      - name: Export LEAN_SYSROOT
-        run: |
-          prefix=$(scripts/lean-release-prefix.sh "${{ env.LEAN_VERSION_HEAD }}")
-          printf 'LEAN_SYSROOT=%s\n' "$prefix" >> "$GITHUB_ENV"
-
-      - name: Pin workspace to Lean ${{ env.LEAN_VERSION_HEAD }}
-        run: |
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/lean/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > examples/lean-calls-rust/lean-toolchain
-
-      - name: Build Lake packages
-        run: |
-          (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd fixtures/lean && lake build)
-          (cd fixtures/interop-shims && lake build)
-          lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
-          lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/lean/.lake/build/lib"
-          lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
-          echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-
-      # The shared release script checks each publishable crate against
-      # the version verified above before any upload.
-      - name: Verify packages without uploading
-        if: inputs.dry_run == true
-        run: scripts/publish-workspace.sh --dry-run
-
-      - name: Verify and publish missing crates in dependency order
-        if: inputs.dry_run != true
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: scripts/publish-workspace.sh
-
-      - name: Ensure GitHub Release exists
-        # softprops/action-gh-release upserts: it creates the release for the
-        # existing tag if absent, or updates the body if it already exists.
-        if: inputs.dry_run != true
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: v${{ inputs.version }}
-          body_path: ${{ runner.temp }}/release-body.md
-          prerelease: ${{ contains(inputs.version, '-') }}
-          make_latest: ${{ contains(inputs.version, '-') && 'false' || 'true' }}
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ inputs.version }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

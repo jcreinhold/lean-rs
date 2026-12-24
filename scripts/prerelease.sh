@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # scripts/prerelease.sh — run every pre-release gate locally.
 #
-# This script is the local mirror of `.github/workflows/release.yml`'s
-# `verify` job: it pins the workspace to a single Lean toolchain,
+# This script mirrors the shared CI and release checks. It pins the workspace to a single Lean toolchain,
 # builds the Lake packages, exports `LEAN_SYSROOT`, then runs the script
 # checks and the Rust gates (fmt, clippy, actionlint, nextest, doc tests,
 # rustdoc, the docs.rs simulation, the public-API
@@ -371,7 +370,7 @@ run_gate() {
 # splits the toolchain: `sanitizer.yml`/`compile-fail.yml` have no repin
 # step, so a stale committed pin makes the loader fail with
 # `libleanshared.so: cannot open shared object file`, and a stale
-# `release.yml` verify matrix dirties the tree at the repin step and
+# `ci.yml` matrix dirties the tree at the repin step and
 # fails `cargo package`. Both only surface after push/tag — catch them
 # here instead. See the `bump-toolchain` skill.
 check_head_consistency() {
@@ -407,14 +406,12 @@ check_head_consistency() {
 
 	# Workflow heads.
 	local wf
-	for wf in sanitizer.yml compile-fail.yml release-recover.yml release.yml; do
+	for wf in sanitizer.yml compile-fail.yml release.yml; do
 		grep -q "LEAN_VERSION_HEAD: \"$head\"" "$REPO_ROOT/.github/workflows/$wf" ||
 			problems+=(".github/workflows/$wf LEAN_VERSION_HEAD != $head")
 	done
 
-	# Check the release matrix and the CI matrix's fallback expression.
-	grep -q "lean_version: \[\"$head\"\]" "$REPO_ROOT/.github/workflows/release.yml" ||
-		problems+=("release.yml verify matrix != $head")
+	# Pushes and releases share the CI matrix.
 	uv run --locked python -B "$REPO_ROOT/scripts/check_ci_default_lean.py" "$REPO_ROOT/.github/workflows/ci.yml" "$head" ||
 		problems+=("ci.yml default matrix check failed")
 
@@ -541,7 +538,7 @@ if [[ "$RUN_PUBLIC_API" == 1 ]]; then
 	# The CI gate pins both cargo-public-api and nightly rustdoc. An enabled
 	# API gate must fail when that pair is unavailable or mismatched rather
 	# than report success without checking the committed baselines.
-	# Keep these pins in lockstep with ci.yml / release.yml / Dockerfile.prerelease.
+	# Keep these pins in lockstep with ci.yml / Dockerfile.prerelease.
 	PUBLIC_API_PIN="0.52.0"
 	PUBLIC_API_NIGHTLY="nightly-2026-06-18"
 	run_public_api_diff() {
@@ -600,7 +597,7 @@ fi
 
 if [[ "$RUN_FUZZ" == 1 ]]; then
 	if [[ "$OS_KIND" != "Linux" ]]; then
-		log_warn "ABI fuzz smoke runs only on Linux (release.yml gates it the same way)"
+		log_warn "ABI fuzz smoke runs only on Linux (ci.yml gates it the same way)"
 		SKIPPED+=("ABI fuzz smoke (non-Linux)")
 	elif ! rustup toolchain list | grep -q '^nightly'; then
 		log_warn "rustup nightly toolchain not installed; skipping ABI fuzz smoke"
@@ -609,7 +606,7 @@ if [[ "$RUN_FUZZ" == 1 ]]; then
 		log_warn "cargo-fuzz not installed; skipping ABI fuzz smoke (install: cargo install cargo-fuzz --locked)"
 		SKIPPED+=("ABI fuzz smoke")
 	else
-		# ASAN_OPTIONS=detect_leaks=0 matches release.yml — Lean's
+		# ASAN_OPTIONS=detect_leaks=0 matches ci.yml — Lean's
 		# shared runtime intentionally retains process-global
 		# allocations that LSan flags at exit.
 		run_fuzz() {

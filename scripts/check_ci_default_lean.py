@@ -1,4 +1,4 @@
-"""Check the fallback Lean version in the CI job's full-matrix expression."""
+"""Check both Lean versions in the CI job's full-matrix expression."""
 
 import argparse
 import json
@@ -26,7 +26,7 @@ def named_block(lines: list[str], indent: int, name: str) -> tuple[str, list[str
 
 
 def check_default(workflow: str, expected: str) -> None:
-    """Check the fallback branch of the check job's Lean version matrix."""
+    """Check both branches of the check job's Lean version matrix."""
     lines = workflow.splitlines()
     for indent, name in enumerate(("jobs", "check", "strategy", "matrix")):
         value, lines = named_block(lines, indent * 2, name)
@@ -35,14 +35,17 @@ def check_default(workflow: str, expected: str) -> None:
 
     style, lines = named_block(lines, 8, "lean_version")
     expression = re.fullmatch(
-        r"\$\{\{\s*fromJSON\(\s*inputs\.full_matrix\s*&&\s*'[^']*'\s*\|\|\s*'([^']*)'\s*\)\s*\}\}",
+        r"\$\{\{\s*fromJSON\(\s*inputs\.full_matrix\s*&&\s*'([^']*)'\s*\|\|\s*'([^']*)'\s*\)\s*\}\}",
         " ".join(line.strip() for line in lines),
     )
     if style != ">-" or expression is None:
         raise ValueError("expected a folded fromJSON(inputs.full_matrix && … || …) for lean_version")
-    actual = json.loads(expression[1])
+    actual = json.loads(expression[2])
     if actual != [expected]:
         raise ValueError(f"default Lean matrix is {actual!r}, expected {[expected]!r}")
+    full = json.loads(expression[1])
+    if full != [expected]:
+        raise ValueError(f"full Lean matrix is {full!r}, expected {[expected]!r}")
 
 
 def main() -> None:

@@ -64,8 +64,8 @@ free. Use `--platform linux/arm64` when x86-64 emulation is unavailable. Check t
 
 `docs/api-review/<crate>-public.txt` holds the `cargo public-api` output for four crates; `lean-rs-abi` has none. CI
 fails when a crate's API differs from its file. An intended change updates the file in the same commit; never regenerate
-one to hide a change you did not intend. Use the pinned pair below, which `ci.yml`, `release.yml` and
-`scripts/prerelease.sh` also use; when a pin moves, change all three and regenerate every file.
+one to hide a change you did not intend. Use the pinned pair below, which `ci.yml` and
+`scripts/prerelease.sh` also use; when a pin moves, change both and regenerate every file.
 
 ```sh
 cargo install cargo-public-api@0.52.0 --locked

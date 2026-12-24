@@ -1,18 +1,5 @@
 name: Release
 
-# Tag-triggered release. Pushing a `v<semver>` tag (e.g. `v0.1.1`, `v0.1.1-rc.1`)
-# verifies head Lean on Ubuntu and macOS (`verify` job), publishes crates
-# in dependency order (`publish` job, depends on `verify`), then creates
-# a GitHub Release whose body is the matching `## [<version>]` section of
-# `CHANGELOG.md`.
-#
-# Manual re-runs use `workflow_dispatch` with `dry_run: true` to exercise the
-# gates without uploading or creating a release.
-#
-# `CARGO_REGISTRY_TOKEN` must be set in the repository secrets before the first
-# tag push (see the `release-lean-rs` skill). The token is a scoped publish token from
-# <https://crates.io/settings/tokens>.
-
 on:
   push:
     tags:
@@ -21,328 +8,139 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run all gates but skip the live publish and GitHub Release."
+        description: "Manual Release runs must skip uploads."
         type: boolean
         default: true
+      force_full:
+        description: "Rehearse full qualification even if a matching CI run exists."
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      dry_run:
+        type: boolean
+        required: true
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        required: false
 
 concurrency:
-  # All release and recovery runs share this group, regardless of the selected ref.
   group: publish-lean-rs
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: read
 
 env:
-  CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
-  # The one supported Lean release. The publish job runs once against it.
-  # Bumping the window: update this AND the matrix in `verify` AND
-  # `crates/lean-rs-abi/src/supported.rs`. See the `bump-toolchain` skill.
   LEAN_VERSION_HEAD: "4.37.0"
 
 jobs:
-  verify:
-    name: Verify ${{ matrix.os }} / Lean ${{ matrix.lean_version }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Release-gate matrix: the one supported Lean release × both
-        # supported OSes (2 cells), which covers the whole window. The
-        # SUPPORTED_TOOLCHAINS table is the source of truth for the window.
-        os: [ubuntu-latest, macos-latest]
-        lean_version: ["4.37.0"]
+  select:
+    name: Match candidate to CI
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+      reuse: ${{ steps.candidate.outputs.reuse }}
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-
-      - name: Fetch previous binding applications
-        run: git fetch --depth=1 --no-tags origin tag "$(uv run --locked python -B scripts/check_package_docsrs.py --print-baseline-tag)"
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release-verify-${{ matrix.lean_version }}-${{ matrix.os }}
-
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-
-      - name: Install workflow and shell linters
-        if: matrix.os == 'ubuntu-latest'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check release request
+        env:
+          REQUESTED: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if ! command -v shellcheck >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y shellcheck
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "lean-rs").version')
+          if [[ -n "$REQUESTED" ]]; then
+            [[ "$REQUESTED" == "$version" && "$GITHUB_REF" == "refs/tags/v$version" ]]
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$GITHUB_REF" == "refs/tags/v$version" ]]
+          elif [[ "$DRY_RUN" != true ]]; then
+            echo "::error::Manual Release runs must use dry_run=true"
+            exit 1
           fi
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          go install mvdan.cc/sh/v3/cmd/shfmt@v3.13.0
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-
-      - name: Check workflows and scripts
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          actionlint
-          scripts/check-scripts.sh
-
-      - name: Install elan + Lean ${{ matrix.lean_version }}
-        run: |
-          set -euo pipefail
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v${{ matrix.lean_version }}
-          "$HOME/.elan/bin/elan" toolchain install "leanprover/lean4:v${{ matrix.lean_version }}"
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-
-      - name: Export LEAN_SYSROOT
-        run: |
-          prefix=$(scripts/lean-release-prefix.sh "${{ matrix.lean_version }}")
-          printf 'LEAN_SYSROOT=%s\n' "$prefix" >> "$GITHUB_ENV"
-
-      - name: Pin workspace to Lean ${{ matrix.lean_version }}
-        run: |
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > fixtures/lean/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > fixtures/interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ matrix.lean_version }}" > examples/lean-calls-rust/lean-toolchain
-
-      - name: Build Lake packages
-        run: |
-          chmod 700 fixtures/lean fixtures/interop-shims crates/lean-rs/shims/lean-rs-interop-shims
-          (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd fixtures/lean && lake build)
-          (cd fixtures/interop-shims && lake build)
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
-            lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/lean/.lake/build/lib"
-            lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
-            echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Select job-owned scalar and callback fixtures
-        run: uv run --locked python -B scripts/select_test_fixtures.py >> "$GITHUB_ENV"
-
-      - name: Install Rust nightly for ABI fuzz smoke
-        if: matrix.os == 'ubuntu-latest'
-        run: rustup toolchain install nightly --component rust-src
-
-      - name: Install cargo-fuzz
-        if: matrix.os == 'ubuntu-latest'
-        run: cargo install cargo-fuzz --locked
-
-      - name: ABI fuzz smoke
-        if: matrix.os == 'ubuntu-latest'
-        working-directory: crates/lean-rs/fuzz
-        # `ASAN_OPTIONS=detect_leaks=0` disables LeakSanitizer, which
-        # ASan turns on by default on Linux. Lean's shared runtime
-        # intentionally retains process-global allocations at shutdown;
-        # LSan flags those at process exit and the binary terminates
-        # non-zero before any actual fuzz finding can be reported. libFuzzer's own
-        # `-detect_leaks=0` flag does not turn off this exit-time
-        # check — it only disables libFuzzer's intra-run leak loop.
-        # The goal of this gate is ABI-decode coverage in the Rust
-        # harness, not auditing Lean's runtime cleanup. LSan does not
-        # run on macOS, so local repros on darwin won't see the
-        # difference.
+      - name: Compare the clean archives with the main branch run
+        id: candidate
         env:
-          ASAN_OPTIONS: detect_leaks=0
-        run: cargo +nightly fuzz run abi_decode -- -runs=200000 -max_total_time=120
+          GH_TOKEN: ${{ github.token }}
+          FORCE_FULL: ${{ inputs.force_full }}
+        run: uv run --locked python -B scripts/qualification.py select
 
-      - name: cargo fmt --check
-        run: cargo fmt --all --check
-
-      - name: cargo clippy --all-targets -- -D warnings
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # See `ci.yml` for the rationale on `RUST_BACKTRACE=0` and
-      # `LD_PRELOAD=libgcc_s.so.1` here.
-      - name: cargo xtest-ci
-        env:
-          RUST_BACKTRACE: "0"
-          LD_PRELOAD: ${{ matrix.os == 'ubuntu-latest' && '/usr/lib/x86_64-linux-gnu/libgcc_s.so.1' || '' }}
-        run: cargo xtest-ci
-
-      - name: cargo test --doc
-        run: cargo test --doc --workspace
-
-      - name: cargo doc --no-deps
-        env:
-          RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --no-deps --workspace
-
-      # docs.rs builds only on Linux, so the docs.rs-mode build only
-      # needs to run on the Ubuntu cell.
-      - name: docs.rs compatibility doc build
-        if: matrix.os == 'ubuntu-latest'
-        env:
-          DOCS_RS: "1"
-          RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --no-deps --workspace
-
-      - name: Run current and previous binding examples from tarballs
-        if: matrix.os == 'macos-latest'
-        run: uv run --locked python -B scripts/check_package_docsrs.py --skip-docs
-
-      - name: Run current and previous binding examples and build docs.rs from tarballs
-        if: matrix.os == 'ubuntu-latest'
-        run: uv run --locked python -B scripts/check_package_docsrs.py
+  verify:
+    needs: select
+    if: needs.select.outputs.reuse == 'false' && needs.select.outputs.digest != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      full_matrix: true
+      expected_digest: ${{ needs.select.outputs.digest }}
 
   publish:
     name: Publish ${{ github.ref_name }}
-    needs: verify
+    needs: [select, verify]
+    if: >-
+      !cancelled() && needs.select.result == 'success' && needs.select.outputs.digest != '' &&
+      ((needs.select.outputs.reuse == 'true' && needs.verify.result == 'skipped') ||
+       (needs.select.outputs.reuse == 'false' && needs.verify.result == 'success'))
     permissions:
-      contents: write # Create the GitHub Release after the uploads.
+      contents: write
     runs-on: ubuntu-latest
+    env:
+      EXPECTED_DIGEST: ${{ needs.select.outputs.digest }}
     steps:
       - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.14.0"
-
-      - name: Refuse uploads from a manual Release run
-        if: github.event_name == 'workflow_dispatch' && inputs.dry_run != true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify the live tag and extract release notes
+        env:
+          LIVE: ${{ !inputs.dry_run }}
         run: |
-          echo '::error::Manual Release runs must use dry_run: true. Push the release tag to upload crates.'
-          exit 1
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Read workspace version and verify release tag
-        run: |
-          set -euo pipefail
-          tag="${GITHUB_REF_NAME}"
-          version=$(cargo metadata --locked --no-deps --format-version 1 \
-            | jq -er '.packages[] | select(.name == "lean-rs").version')
-          expected="v${version}"
-          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$tag" != "$expected" ]; then
-            echo "::error::Tag $tag does not match workspace version (expected $expected). Bump Cargo.toml or re-tag."
-            exit 1
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "lean-rs").version')
+          if [[ "$LIVE" == true ]]; then
+            [[ "$GITHUB_REF" == "refs/tags/v$version" ]]
+            git fetch --no-tags --depth=1 origin "$GITHUB_REF"
+            [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$GITHUB_SHA" ]]
           fi
-          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
-
-      - name: Extract CHANGELOG section for this release
-        run: |
-          set -euo pipefail
-          version="$RELEASE_VERSION"
           awk -v ver="$version" '
             index($0, "## [" ver "]") == 1 { capture = 1; next }
             capture && /^## \[/ { exit }
             capture { print }
           ' CHANGELOG.md > "$RUNNER_TEMP/release-body.md"
-          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-body.md"; then
-            echo "::error::No CHANGELOG section for [$version]; add one before tagging."
-            exit 1
-          fi
-          echo "--- Release body ---"
-          cat "$RUNNER_TEMP/release-body.md"
-          echo "--- End release body ---"
-
-      # `cargo public-api` renders nightly rustdoc to emit the structured JSON
-      # form of the public surface. The nightly is date-pinned and invoked
-      # explicitly (`cargo +nightly-2026-06-18 public-api`) so the diff is
-      # reproducible: the auto-derived `StructuralPartialEq` bound on generic
-      # types changes across nightlies, and the committed baselines are
-      # generated with this exact nightly (+ cargo-public-api@0.52.0). Keep in
-      # lockstep with ci.yml and scripts/prerelease.sh. See AGENTS.md.
-      - name: Install Rust nightly (for cargo-public-api)
-        run: rustup toolchain install nightly-2026-06-18 --profile minimal
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/release-body.md"
 
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-publish-${{ env.LEAN_VERSION_HEAD }}
-
-      - name: Install cargo-public-api
-        uses: taiki-e/install-action@v2
-        with:
-          # Pinned with the rustdoc nightly that generated docs/api-review/.
-          tool: cargo-public-api@0.52.0
-
-      - name: Install elan + Lean ${{ env.LEAN_VERSION_HEAD }}
+      - name: Install Lean ${{ env.LEAN_VERSION_HEAD }}
         run: |
-          set -euo pipefail
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-            | sh -s -- -y --default-toolchain leanprover/lean4:v${{ env.LEAN_VERSION_HEAD }}
-          "$HOME/.elan/bin/elan" toolchain install "leanprover/lean4:v${{ env.LEAN_VERSION_HEAD }}"
+            | sh -s -- -y --default-toolchain "leanprover/lean4:v$LEAN_VERSION_HEAD"
+          "$HOME/.elan/bin/elan" toolchain install "leanprover/lean4:v$LEAN_VERSION_HEAD"
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-
       - name: Export LEAN_SYSROOT
         run: |
-          prefix=$(scripts/lean-release-prefix.sh "${{ env.LEAN_VERSION_HEAD }}")
+          prefix=$(scripts/lean-release-prefix.sh "$LEAN_VERSION_HEAD")
           printf 'LEAN_SYSROOT=%s\n' "$prefix" >> "$GITHUB_ENV"
 
-      - name: Pin workspace to Lean ${{ env.LEAN_VERSION_HEAD }}
-        run: |
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > crates/lean-rs/shims/lean-rs-interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/lean/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > fixtures/interop-shims/lean-toolchain
-          printf 'leanprover/lean4:v%s\n' "${{ env.LEAN_VERSION_HEAD }}" > examples/lean-calls-rust/lean-toolchain
-
-      - name: Build Lake packages
-        run: |
-          (cd crates/lean-rs/shims/lean-rs-interop-shims && lake build)
-          (cd fixtures/lean && lake build)
-          (cd fixtures/interop-shims && lake build)
-          if [ "$RUNNER_OS" = "Linux" ]; then
-            lean_lib_paths="$GITHUB_WORKSPACE/crates/lean-rs/shims/lean-rs-interop-shims/.lake/build/lib"
-            lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/lean/.lake/build/lib"
-            lean_lib_paths="$lean_lib_paths:$GITHUB_WORKSPACE/fixtures/interop-shims/.lake/build/lib"
-            echo "LD_LIBRARY_PATH=$lean_lib_paths${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
-          fi
-
-      - name: Public-API diff vs committed baselines
-        run: |
-          set -euo pipefail
-          fail=0
-          mkdir -p target/tmp
-          actual=$(mktemp target/tmp/public-api.XXXXXX)
-          trap 'rm -f "$actual"' EXIT
-          for crate in lean-rs-sys lean-toolchain lean-rs-runtime lean-rs; do
-            baseline="docs/api-review/${crate}-public.txt"
-            if [ ! -f "$baseline" ]; then
-              echo "::error::Missing baseline: $baseline"
-              fail=1
-              continue
-            fi
-            cargo +nightly-2026-06-18 public-api --simplified -p "$crate" > "$actual"
-            if ! diff -u "$baseline" "$actual"; then
-              echo "::error::Public-API drift for $crate. Regenerate $baseline in the same commit that bumps the version."
-              fail=1
-            fi
-          done
-          exit "$fail"
-
-      # Idempotent per-crate publish in dependency order (see the script header
-      # for why this replaces `cargo publish --workspace`: that command imposes a
-      # single global deadline on index propagation and aborts the entire plan —
-      # stranding the crates that had not uploaded yet — when one crate loses the
-      # race, which then forced a separate recovery run on essentially every
-      # release). This loop skips crates already on crates.io and waits per-crate,
-      # so re-running this job after a partial upload completes the release
-      # without burning a version. The same script backs `release-recover.yml`.
       - name: Verify packages without uploading
-        if: inputs.dry_run == true
+        if: inputs.dry_run
         run: scripts/publish-workspace.sh --dry-run
 
       - name: Verify and publish missing crates in dependency order
-        if: github.event_name == 'push'
+        if: "!inputs.dry_run"
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: scripts/publish-workspace.sh
 
       - name: Create GitHub Release
-        if: inputs.dry_run != true && github.event_name == 'push'
+        if: "!inputs.dry_run"
         uses: softprops/action-gh-release@v3
         with:
           body_path: ${{ runner.temp }}/release-body.md

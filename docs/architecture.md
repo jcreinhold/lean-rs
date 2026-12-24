@@ -43,7 +43,7 @@ The 0.17 release changes the minor version of every binding package together. Th
 one binary. See the [upgrade guide](../README.md#upgrading-from-016).
 
 `scripts/package_workspaces.py` checks workspace membership and dependency order and runs Cargo's workspace packaging
-in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and skips versions already published.
+in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and skips published versions only after a checksum match.
 CI and prerelease run [the script checks](../scripts/check-scripts.sh) before building fixtures.
 The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that only an absent release can be skipped.
 
@@ -333,7 +333,7 @@ The v0.18.1 to `e2092d5` changes preserve argument ownership, scalar slots and b
   `typed_export_lookup_boxes_negative_int8_and_int16` in `lean-rs-runtime/src/module/tests.rs`.
 - **Fuzzed decoding.** The `abi_decode` target checks decoder errors under AddressSanitizer. It also round-trips
   integers from arbitrary byte strings and compares `Nat` narrowing with Rust's checked conversion.
-  Checked by the "ABI fuzz smoke" step in `.github/workflows/release.yml`, on Linux.
+  Checked by the "ABI fuzz smoke" step in `.github/workflows/ci.yml` for Linux release candidates.
 
 ### Loading and exports
 
@@ -461,6 +461,12 @@ The v0.18.1 to `e2092d5` changes preserve argument ownership, scalar slots and b
 
 ### Packaging and API
 
+- **Release identity.** [Qualification](../scripts/qualification.py) accepts the successful CI push on main for
+  the same commit, Rust toolchain, Lean pin and five archive hashes. Both platform jobs and the API, package
+  and fuzz checks must have passed on the same attempt. [Tests](../scripts/tests/test_qualification.py) check
+  that missing or stale evidence sends the release and recovery workflows through the full CI matrix.
+  Both paths compare fresh archives again before uploading. The repository's CI workflow and GitHub's run
+  and artifact records are trusted.
 - **Deliberate API.** The API of each published crate except `lean-rs-abi` matches its baseline in `docs/api-review/`,
   and a change updates the baseline in the same commit. Checked by the "Public-API diff vs committed baselines" step in
   `.github/workflows/ci.yml`, and by `scripts/prerelease.sh`.
@@ -472,5 +478,5 @@ The v0.18.1 to `e2092d5` changes preserve argument ownership, scalar slots and b
 Lean's process-wide imports, initializers and allocator state survive the last handle. Only process exit resets Lean.
 
 - **Sanitizers.** [Routine CI](../.github/workflows/sanitizer.yml) runs ASan on `lean-toolchain` and Miri
-  on Rust-only `lean-rs-sys` helpers. The Linux release job fuzzes ABI decoding. The focused resource
+  on Rust-only `lean-rs-sys` helpers. Linux CI fuzzes ABI decoding for release candidates. The focused resource
   ASan run above was separate. Lean's shared runtime remains uninstrumented.

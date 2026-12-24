@@ -96,23 +96,10 @@ run at the same version cannot reuse an earlier unpacked candidate.
 
 ## Changes that span repositories
 
-When a change affects a consumer, exercise the changed operation against the exact local candidates before pushing or
-tagging either change. For the host, run the following from the **host checkout** with this binding checkout at
-`../lean-rs`.
-
-```sh
-python3 -B scripts/with_bindings.py ../lean-rs -- cargo build --locked
-```
-
-Use the same prefix on the affected host checks. The helper compares the bundled interop shims in both repositories and
-supplies the candidate archives through a temporary registry while leaving dependencies versioned. Keep the host's
-rehearsal outside binding CI. Check that the resolved runtime is unique and `lean-rs-sys` is the only owner of
-`leanshared`.
-
-For another consumer, apply `--config "patch.crates-io.lean-rs.path='$sdk/crates/lean-rs'"` to Cargo from that
-consumer's checkout, with `sdk` set to this repository's absolute path. Repeat for each affected crate. Check the
-resolved sources with `cargo metadata` and exercise the changed operation. Keep local paths and trial lockfiles out of
-commits.
+Before pushing or tagging a change that affects consumers, run the
+[downstream checks](../../../docs/downstream-qualification.md) outside binding CI. Use the packaged release
+commit and test the affected operation. Keep the host's additional shim comparison and release checks in its
+own checkout. Verify every selected package, a unique runtime and one native link owner for native applications.
 
 Schedule binding publication, consumer adoption and deployment independently. If the host needs the change,
 publish the bindings first after matched checks pass. The host can adopt them later by resolving the published
@@ -121,9 +108,10 @@ Lean toolchain, shims and worker until the new set passes together.
 
 ## Tag and watch
 
-Use this repository's Release workflow with `dry_run: true` on the proposed release commit. Check the API diff, package
-verification and results on both platforms. A dry run uploads nothing. Keep the scoped `CARGO_REGISTRY_TOKEN` in the
-repository's Actions secrets.
+Wait for CI on the release commit on main. Check both platforms, the API diff, ABI fuzzing and the candidate
+digest. Dispatch Release with `dry_run: true` on that commit. Check the selected CI run and package verification.
+A missing or mismatched result repeats the full matrix. Set `force_full: true` to exercise that path on demand.
+The dry run cannot publish. Keep the scoped `CARGO_REGISTRY_TOKEN` in the repository's Actions secrets.
 
 Report the repository, proposed tag, commit and gate results. Get explicit human confirmation before pushing the tag.
 With the checked commit on `main`, verify that `HEAD` names that commit. Replace `X.Y.Z` with the release version.
@@ -139,7 +127,7 @@ the workspace version and the heading in `CHANGELOG.md`. Check that the workflow
 GitHub Release. Check each version on crates.io and docs.rs. A docs.rs failure that requires changed contents needs a
 new version. Report the results and restore the `## [Unreleased]` heading. At the same time, advance
 `BASELINE` and `BASELINE_COMMIT` in `scripts/check_package_docsrs.py` to the verified tag and its full commit
-ID. Both workflows read the tag there. Keep the previous baseline through publication so the patch is
+ID. CI reads the tag there. Keep the previous baseline through publication so the patch is
 tested against the applications it replaces.
 
 ## Recover a partial upload
@@ -147,8 +135,8 @@ tested against the applications it replaces.
 Check crates.io after an index timeout. The upload may have succeeded. Retry the failed job on the same commit.
 `scripts/publish-workspace.sh` skips crate versions already published and resumes in dependency order.
 
-For a publish-only recovery, use the workflow on the original tag. Check the dry run before setting `dry_run=false`.
-Recovery relies on the original verification results.
+Use recovery on the original tag. It uses the same qualification, digest comparison and upload order.
+Published checksums must match. Check the dry run before setting `dry_run=false`.
 
 ```sh
 gh workflow run release-recover.yml --ref vX.Y.Z -f version=X.Y.Z -f dry_run=true

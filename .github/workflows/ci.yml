@@ -24,6 +24,14 @@ on:
       - "docs/lean-calls-rust.md"
       - "!.gitignore"
       - "!LICENSE-*"
+  workflow_call:
+    inputs:
+      full_matrix:
+        type: boolean
+        required: true
+      expected_digest:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       full_matrix:
@@ -32,7 +40,7 @@ on:
         default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -54,7 +62,7 @@ env:
 jobs:
   rust-line-width:
     name: Rust line width
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -182,12 +190,12 @@ jobs:
         run: |
           command -v rg >/dev/null || { sudo apt-get update && sudo apt-get install -y ripgrep; }
           exceptions=(
-            # This workflow, the release workflows and the local release gate put each Lake library directory on
+            # This workflow and the local release gate put each Lake library directory on
             # the Linux loader path before any test starts. Asking `lake query` there instead needs a Linux run to
             # check. They also delete or skip whole `.lake` directories so a build or copy starts clean, and this
             # file holds this check's patterns.
-            -g '!.github/workflows/ci.yml' -g '!.github/workflows/release.yml'
-            -g '!.github/workflows/release-recover.yml' -g '!scripts/prerelease.sh'
+            -g '!.github/workflows/ci.yml'
+            -g '!scripts/prerelease.sh'
             # The scalar and callback fixtures pin each library by path and file identity before tests start,
             # and still build that path from Lake's layout and file names.
             -g '!scripts/select_test_fixtures.py' -g '!crates/lean-rs/examples/support/scalar_fixture.rs'
@@ -265,8 +273,7 @@ jobs:
         # auto-derived `StructuralPartialEq` bound on generic types changes
         # across nightlies. The baselines below are generated with this exact
         # nightly (+ cargo-public-api@0.52.0); bumping it means regenerating
-        # every baseline in the same commit. Keep in lockstep with release.yml
-        # and scripts/prerelease.sh. See AGENTS.md.
+        # every baseline in the same commit. Keep in lockstep with scripts/prerelease.sh. See AGENTS.md.
         run: rustup toolchain install nightly-2026-06-18 --profile minimal
 
       - name: Public-API diff vs committed baselines
@@ -291,3 +298,50 @@ jobs:
             fi
           done
           exit "$fail"
+
+      # Version preparation moves Unreleased to its release heading. Ordinary
+      # development pushes keep fuzzing on demand in the sanitizer workflow.
+      - name: Identify release checks
+        id: release
+        if: matrix.os == 'ubuntu-latest' && (inputs.full_matrix || github.ref == 'refs/heads/main')
+        env:
+          FULL: ${{ inputs.full_matrix }}
+        run: |
+          if [[ "$FULL" == true ]] || ! grep -Fxq '## [Unreleased]' CHANGELOG.md; then
+            echo 'qualify=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install ABI fuzz tools
+        if: steps.release.outputs.qualify == 'true'
+        run: |
+          rustup toolchain install nightly --component rust-src
+          cargo install cargo-fuzz --locked
+
+      - name: ABI fuzz smoke
+        if: steps.release.outputs.qualify == 'true'
+        working-directory: crates/lean-rs/fuzz
+        # Lean retains global allocations at shutdown. Check ABI decoding
+        # under ASan without treating that runtime state as a leak.
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+        run: cargo +nightly fuzz run abi_decode -- -runs=200000 -max_total_time=120
+
+      - name: Bind verified archives to the release
+        if: steps.release.outputs.qualify == 'true'
+        id: candidate
+        env:
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          uv run --locked python -B scripts/qualification.py record
+          if [[ -n "$EXPECTED_DIGEST" ]]; then
+            uv run --locked python -B scripts/qualification.py require
+          fi
+
+      - name: Record candidate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.candidate.outputs.digest != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qualification-${{ github.run_attempt }}-${{ steps.candidate.outputs.digest }}
+          path: target/qualification.txt
+          retention-days: 7
+          if-no-files-found: error

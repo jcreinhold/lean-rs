@@ -42,8 +42,8 @@ scripts/check-lean-symbols.sh "$candidate"
    `crates/lean-rs/shims/lean-rs-interop-shims/lakefile.lean`. Update the related keyed output tests in
    `crates/lean-toolchain/src/build_helpers.rs`.
 3. Update both lists in `jobs.check.strategy.matrix.lean_version` and the version conditions in
-   `.github/workflows/ci.yml`. Update the release test matrix and `LEAN_VERSION_HEAD` in `release.yml`,
-   `release-recover.yml`, `sanitizer.yml` and `compile-fail.yml`. Check the default in `scripts/prerelease.sh`, its
+   `.github/workflows/ci.yml`. Release uses the same matrix. Update `LEAN_VERSION_HEAD` in `release.yml`,
+   `sanitizer.yml` and `compile-fail.yml`. Check the default in `scripts/prerelease.sh`, its
    Docker image and the examples in `scripts/test-all-toolchains.sh`.
 4. Update the version matrix in `README.md` and review remaining references with `git grep -nF "$current"`. Keep dated
    history and earlier changelog entries intact. Explain in `CHANGELOG.md` why the old release left. Dropping working

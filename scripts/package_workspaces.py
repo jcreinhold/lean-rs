@@ -38,8 +38,8 @@ def _check_workspace(version: str) -> Path:
     return Path(graph["target_directory"])
 
 
-def package_workspaces(allow_dirty: bool = False) -> Path:
-    """Verify all publishable archives together and return Cargo's package directory."""
+def package_workspaces(allow_dirty: bool = False, *, verify: bool = True) -> Path:
+    """Package all archives together. Only the release input comparison skips compiling them."""
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     target = _check_workspace(version)
     target.mkdir(exist_ok=True, parents=True)
@@ -54,6 +54,8 @@ def package_workspaces(allow_dirty: bool = False) -> Path:
             if source.is_dir():
                 (home / "registry" / name).symlink_to(source)
         command = ["cargo", "package", "--registry", "crates-io", "--locked", "--workspace"]
+        if not verify:
+            command.append("--no-verify")
         if allow_dirty:
             command.append("--allow-dirty")
         result = subprocess.run(

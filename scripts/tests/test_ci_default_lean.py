@@ -16,7 +16,12 @@ jobs:
 
 
 def test_matching_default() -> None:
-    check_default(WORKFLOW, "4.37.0")
+    check_default(WORKFLOW.replace('"4.35.0", ', ""), "4.37.0")
+
+
+def test_extra_full_matrix_entry_fails() -> None:
+    with pytest.raises(ValueError, match="full Lean matrix"):
+        check_default(WORKFLOW, "4.37.0")
 
 
 def test_stale_fallback_fails_even_when_full_matrix_contains_head() -> None:
