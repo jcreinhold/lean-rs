@@ -223,14 +223,13 @@ def check_fresh_extension(root: Path, rev: str, version: str, env: dict[str, str
         fail("expected the five example files in docs/lean-calls-rust.md")
     url = "https://github.com/jcreinhold/lean-rs.git"
     files["lakefile.toml"] = files["lakefile.toml"].replace(
-        f'git = "{url}"\nrev = "REVISION"', f'git = "{root.as_uri()}"\nrev = "{rev}"'
+        f'git = "{url}"\nrev = "v{version}"', f'git = "{root.as_uri()}"\nrev = "{rev}"'
     )
     if tomllib.loads(files["lakefile.toml"])["require"][0].get("rev") != rev:
         fail("the guide must build with the pinned Lake package")
-    files["Cargo.toml"] = files["Cargo.toml"].replace(f'git = "{url}", rev = "REVISION"', f'version = "={version}"')
     dependencies = tomllib.loads(files["Cargo.toml"])["dependencies"]
     if dependencies != {"lean-rs": {"version": f"={version}", "default-features": False}}:
-        fail("the guide must pin only lean-rs at the same revision as Lake")
+        fail("the guide must pin only lean-rs at the same release as Lake")
     files["Cargo.toml"] += "\n[workspace]\n\n[patch.crates-io]\n" + "".join(
         f'{crate} = {{ path = "{root / "crates" / crate}" }}\n' for crate in BINDINGS
     )

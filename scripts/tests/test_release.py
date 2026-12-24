@@ -143,7 +143,7 @@ def test_only_next_patch_is_accepted(checkout: Path, current: str, version: str)
 @pytest.mark.parametrize("name", sorted(FILES))
 def test_rejects_drift_before_cargo(checkout: Path, current: str, version: str, name: str) -> None:
     path = checkout / name
-    prefix = {"Cargo.toml": ', version = "', GUIDE: "lean-rs/blob/v"}.get(name, "")
+    prefix = {"Cargo.toml": ', version = "', GUIDE: 'rev = "v'}.get(name, "")
     path.write_text(path.read_text().replace(prefix + current, prefix + "9.9.9", 1))
     with pytest.raises(ValueError, match=re.escape(name)):
         release.edits(checkout, version)

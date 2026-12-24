@@ -151,14 +151,14 @@ dependencies = [
 
 [[package]]
 name = "lean-rs"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "lean-rs-runtime",
 ]
 
 [[package]]
 name = "lean-rs-abi"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "serde_json",
 ]
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-runtime"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "lean-rs-sys",
  "lean-toolchain",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "lean-rs-sys"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "cc",
  "lean-rs-abi",
@@ -197,7 +197,7 @@ dependencies = [
 
 [[package]]
 name = "lean-toolchain"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "lean-rs-abi",
  "libc",

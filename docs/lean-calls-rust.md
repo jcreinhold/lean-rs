@@ -1,13 +1,7 @@
 # Call Rust from Lean
 
-This guide follows the development branch. Start in an empty directory with the
-[supported toolchains](../README.md#version-matrix). Run
-`git ls-remote https://github.com/jcreinhold/lean-rs.git refs/heads/main` and replace
-both occurrences of `REVISION` with the same commit hash. The application needs one Rust dependency.
-
-For a published release, use the [guide at the release tag](https://github.com/jcreinhold/lean-rs/blob/v0.18.2/docs/lean-calls-rust.md).
-Where it asks for a revision, use the tag's commit instead of the tip of `main`. Older generators require
-an explicit symbol and a direct `lean-rs-sys` dependency.
+Start in an empty directory with the [supported toolchains](../README.md#version-matrix).
+Use the same release for the Lake package and the Rust crate. The library needs one direct Rust dependency.
 
 ### `TextAPI.lean`
 
@@ -40,7 +34,7 @@ defaultTargets = ["words"]
 [[require]]
 name = "leanRs"
 git = "https://github.com/jcreinhold/lean-rs.git"
-rev = "REVISION"
+rev = "v0.19.0"
 
 [[lean_lib]]
 name = "TextAPI"
@@ -68,7 +62,7 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-lean-rs = { git = "https://github.com/jcreinhold/lean-rs.git", rev = "REVISION", default-features = false }
+lean-rs = { version = "=0.19.0", default-features = false }
 ```
 
 ### `src/lib.rs`
@@ -101,7 +95,7 @@ lake exe words
 
 Expect `café λ`. Commit `Cargo.lock`, `lean-toolchain` and `lake-manifest.json`. After setup, run `lake build`
 for changes in either language. Lake sets `LEAN_RS_ADAPTERS` and calls Cargo with `--locked`. When upgrading,
-change both revisions together. Run `lake update` and refresh the Cargo lockfile.
+change the Lake tag and the crate version together. Run `lake update` and refresh the Cargo lockfile.
 
 ## Import from another project
 
@@ -286,8 +280,7 @@ original row ID and can continue. Use an outer `Err` for a failure of the operat
 
 ## Rust resources and Lean visitors
 
-Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the Lake package
-and Rust crates from this checkout together for the new standalone queries and stream.
+Run `lake exe search` in [the example package](../examples/lean-calls-rust).
 
 The [Rust index](../examples/lean-calls-rust/src/search.rs) normalizes and sorts labels once. The
 [Lean caller](../examples/lean-calls-rust/Search.lean) can query it repeatedly without copying the index

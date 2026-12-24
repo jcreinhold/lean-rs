@@ -27,7 +27,7 @@ LOCKS = (
 GUIDE = "docs/lean-calls-rust.md"
 PINS = {
     "README.md": ("from the same {} release", "`v{}` Lake tag"),
-    GUIDE: ("lean-rs/blob/v{}/docs/lean-calls-rust.md",),
+    GUIDE: ('rev = "v{}"', 'lean-rs = {{ version = "={}"'),
 }
 
 

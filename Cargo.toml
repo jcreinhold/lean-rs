@@ -14,13 +14,13 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/jcreinhold/lean-rs"
 rust-version = "1.94"
-version = "0.18.2"
+version = "0.19.0"
 
 [workspace.dependencies]
-lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.18.2" }
-lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.18.2" }
-lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.18.2" }
-lean-toolchain = { default-features = false, path = "crates/lean-toolchain", version = "0.18.2" }
+lean-rs-abi = { path = "crates/lean-rs-abi", version = "0.19.0" }
+lean-rs-runtime = { path = "crates/lean-rs-runtime", version = "0.19.0" }
+lean-rs-sys = { path = "crates/lean-rs-sys", version = "0.19.0" }
+lean-toolchain = { default-features = false, path = "crates/lean-toolchain", version = "0.19.0" }
 
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 serde = { version = "1", features = ["derive"] }

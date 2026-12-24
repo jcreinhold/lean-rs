@@ -10,7 +10,7 @@ Prover sessions and supervised workers live in the separate [host repository](ht
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
 examples build from this checkout. For a new package, use the [Lake dependency and Rust crates](docs/lean-calls-rust.md)
-from the same 0.18.2 release.
+from the same 0.19.0 release.
 
 ## Example
 
@@ -71,8 +71,7 @@ The [demo configuration](examples/lean-calls-rust/lakefile.toml) selects `+Label
 generates the Rust entry points and asks Cargo to build the archive. A native executable gets the archive by
 importing `Labels`. Lean owns the runtime.
 
-Ordinary entries take 1 to 12 owned arguments and return an `IO` result. Use the Lake package and Rust crates
-from this checkout for multiple arguments. Each argument and the result can carry
+Ordinary entries take 1 to 12 owned arguments and return an `IO` result. Each argument and the result can carry
 [first-order values](docs/lean-calls-rust.md#first-order-values), including nested arrays, options, pairs and `Except`.
 The demo normalizes a batch of optional labels, returns an invalid row ID as data and passes a
 `ByteArray × Nat × Int` through Rust. It recovers from a Rust error and an unwinding panic. A process abort is fatal.
@@ -139,7 +138,7 @@ If those paths or the toolchain move, rebuild from source. Editor and interprete
 
 ## Upgrading from 0.18
 
-Update the Lake revision and all Lean-linked Rust dependencies together. Run `lake update`, refresh
+Use the `v0.19.0` Lake tag and update all Lean-linked Rust dependencies together. Run `lake update`, refresh
 `Cargo.lock` and rebuild to regenerate the adapters. Cargo can link only one version of `lean-rs-sys`
 in a binary. If another dependency requires the 0.18 runtime, stay on 0.18 until it supports the new line.
 
@@ -151,9 +150,8 @@ that caller too. Give providers sharing a Cargo target directory distinct `[lib]
 
 ## Upgrading from 0.17
 
-Use the `v0.18.2` Lake tag and update all Lean-linked Rust dependencies together. Cargo permits only one
-`lean-rs-sys` with `links = "leanshared"` in a build. Applications that depend on a host or worker pinned
-to 0.17 can stay on 0.17 until those dependencies support the same binding version.
+Follow the [same upgrade steps](#upgrading-from-018). Older generators need an explicit symbol
+and a direct `lean-rs-sys` dependency until you regenerate the adapters.
 
 ## Upgrading from 0.16
 

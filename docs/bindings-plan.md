@@ -20,7 +20,7 @@ covers the move from 0.16. The design notes below preserve the decisions behind 
 | 7 | Both examples run against packaged crates. A second Lake application can import the example. Creating a different Rust-backed library still needs bespoke build code in 0.17. |
 | 8 | The initial split and downstream migration shipped. Keep the release checks for later changes. |
 
-## Native binding milestone for 0.18
+## Binding milestones for 0.18 and 0.19
 
 The [Lake package](../lakefile.lean) now supplies the build step for one selected interface module. The
 [guide](lean-calls-rust.md) implements `rust_extern normalize : String → IO String`
@@ -32,8 +32,9 @@ Run `uv run --locked python -B scripts/check_package_docsrs.py` on both platform
 the guide with a pinned Lake dependency, exercises changes in both languages and runs the Rust-to-Lean package
 against the same five candidate crates. Obtain independent review of the generated unsafe entry points.
 
-The first [phase 7](#7-expand-the-type-vocabulary-and-ship-both-package-shapes) type expansion is in the source
-tree. Both directions accept [the same first-order values](lean-calls-rust.md#first-order-values) and use
+The 0.18 line introduced the [phase 7](#7-expand-the-type-vocabulary-and-ship-both-package-shapes)
+conversions and the shared generator model. The 0.19 line adds inverse proofs, composable arguments
+and interactive package support. Both directions accept [the same first-order values](lean-calls-rust.md#first-order-values) and use
 `LeanAbi` for each native argument slot. Lean-to-Rust entries take 1 to 12 owned arguments and return `IO`.
 The [batch example](../examples/lean-calls-rust/Main.lean) distinguishes a typed `Except` error from an IO error.
 
