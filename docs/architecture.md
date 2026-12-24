@@ -39,9 +39,9 @@ initialization cell and one callback registry. The separate host repository cons
 registry. It owns trust decisions, import transactions, shim signatures, sessions and workers. Even optional dependencies
 on the host or workers would prevent publishing the binding first. The package check rejects them.
 
-The 0.17 release changes the minor version of every binding package together. The incompatible versions of
+Breaking releases change the minor version of every binding package together. The incompatible versions of
 `lean-rs-sys` both declare `links = "leanshared"`, so Cargo rejects mixing the old and new runtime implementations in
-one binary. See the [upgrade guide](../README.md#upgrading-from-016).
+one binary. See the [upgrade guide](../README.md#upgrading-from-018).
 
 `scripts/package_workspaces.py` checks workspace membership and dependency order and runs Cargo's workspace packaging
 in a fresh Cargo home. `scripts/publish-workspace.sh` uses the same order and skips published versions only after a checksum match.
@@ -51,8 +51,10 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
 ### Binding checks
 
 - **Packaging.** `scripts/check_package_docsrs.py` unpacks the five binding crates without a host package and checks the
-  locked Cargo graph for each example. It runs both native applications without loader overrides. A separate Lake
-  package imports `Labels` by path and gets its static library through the library's link objects.
+  locked Cargo graph for each example. It runs both native applications without loader overrides.
+  `run_relocated` also copies each native consumer executable to an empty directory and runs it there.
+  The Lean installation and any libraries named in the Cargo build manifest stay at their original paths.
+  A separate Lake package imports `Labels` by path and gets its static library through the library's link objects.
   `check_fresh_extension` builds the [guide](lean-calls-rust.md) against a local Git revision containing only the
   Lake sources, toolchain pin and licenses. It substitutes the five candidate crates for the guide's Cargo Git
   source and verifies one runtime and one native link owner. It checks Rust edits, explicit symbols and rejection
@@ -97,9 +99,9 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   Lake links the archive into the executable and, with `precompileModules`,
   the provider's shared library. File setup selects that plugin for outside importers. On macOS only Cargo's
   subprocess drops Lean's LLVM directory from the dynamic library path so rustc can load its own LLVM.
-  The [language-server check](../scripts/check_editor.py) waits for diagnostics on the opened document and
-  its edited version. The old worker keeps its loaded code. A fresh worker gets the changed handler, reports
-  a missing one at file setup and recovers when it returns. No manual loading or runtime initialization is needed.
+  The [language-server check](../scripts/check_editor.py) repeats the same query after closing and reopening
+  the file in one server. It checks versioned diagnostics for the original and rebuilt implementations.
+  Separate sessions check missing-handler errors at file setup and recovery after repair.
 - **First-order values.** Both generators accept [the same value types](lean-calls-rust.md#first-order-values)
   up to depth 32. An outer `IO` uses one level. The Lake generator inspects each type constructor, then checks
   the full Rust signature at compile time. `LeanAbi::CRepr` supplies the argument slot in both directions.

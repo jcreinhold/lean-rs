@@ -45,7 +45,7 @@ The [search application](../examples/lean-calls-rust/Search.lean) uses a Lean-ow
 from this checkout. Size and membership queries borrow only the index. Streaming needs only a visitor.
 Search combines both. The application exercises reentry, concurrent queries, task cancellation and final release.
 The [installed application](../scripts/check_lake_consumer.py) checks native execution, interpreter use and
-editor loading separately. Lake builds and loads the shared library. A fresh language server picks up Rust edits.
+editor loading separately. Lake builds and loads the shared library. Reopening the importing file picks up Rust edits.
 
 ## Original migration design
 

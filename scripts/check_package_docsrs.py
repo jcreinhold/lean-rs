@@ -17,12 +17,12 @@ from typing import Never, TypedDict
 
 if __package__:
     from .check_binding_contract import check_contract
-    from .check_lake_consumer import check_installed, pin_sources
+    from .check_lake_consumer import check_installed, pin_sources, run_relocated
     from .package_workspaces import BINDINGS, ROOT, package_workspaces
     from .package_workspaces import ORDER as CRATES
 else:
     from check_binding_contract import check_contract
-    from check_lake_consumer import check_installed, pin_sources
+    from check_lake_consumer import check_installed, pin_sources, run_relocated
     from package_workspaces import BINDINGS, ROOT, package_workspaces
     from package_workspaces import ORDER as CRATES
 
@@ -426,8 +426,10 @@ def check_example(app: Path, env: dict[str, str], *, previous: bool) -> None:
     graph = _cargo_graph(app, env, *flags)
     check_resolution(label, graph, {crate: root / "crates" / crate for crate in BINDINGS})
     if app.name == "rust-calls-lean":
-        subprocess.run([build_binary(app, env, app.name)], cwd=app, env=env, check=True)
+        binary = build_binary(app, env, app.name)
+        subprocess.run([binary], cwd=app, env=env, check=True)
         if not previous:
+            run_relocated(binary, env)
             check_record_change(app, env)
     elif previous:
         # Run the released executables independently of the old diagnostic tests.

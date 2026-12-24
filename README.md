@@ -5,8 +5,8 @@
 [![Release](https://github.com/jcreinhold/lean-rs/actions/workflows/release.yml/badge.svg)](https://github.com/jcreinhold/lean-rs/actions/workflows/release.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT_OR_Apache--2.0-blue.svg)](#license)
 
-Use Rust to call a compiled Lean library, or use Lean to call Rust from a native executable. The prover host and
-supervised workers are separate services for applications that need to import, elaborate or check Lean code.
+Use Rust to call a compiled Lean library, or call Rust from Lean executables, `#eval` and editors.
+Prover sessions and supervised workers live in the separate [host repository](https://github.com/jcreinhold/lean-rs-host).
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
 examples build from this checkout. For a new package, use the [Lake dependency and Rust crates](docs/lean-calls-rust.md)
@@ -79,7 +79,8 @@ The demo normalizes a batch of optional labels, returns an invalid row ID as dat
 
 For [`#eval` and editor use](docs/lean-calls-rust.md#import-from-another-project), enable
 `precompileModules = true` on the provider library. Import it from a second project and run
-`lake lean Main.lean` or open that project with Lean's language server. Restart the server after Rust edits.
+`lake lean Main.lean` or open that project with Lean's language server. After a Rust edit, restart the
+importing file in the editor. Neither native direction nor command-line `#eval` needs a language server.
 The [installation guide](docs/lean-calls-rust.md) uses only `lean-rs` as a direct Rust dependency
 and lets `rust_extern` generate package-specific symbols.
 
@@ -127,6 +128,26 @@ edits before committing. See the [architecture](docs/architecture.md) for the gu
 For script changes, run `scripts/check-scripts.sh` with uv, jq, ShellCheck and shfmt installed.
 A shallow checkout also needs the release tag printed by
 `uv run --locked python -B scripts/check_package_docsrs.py --print-baseline-tag`.
+
+## Running a built application
+
+We distribute sources. Build on the destination system with the [supported toolchains](#version-matrix).
+You can move the native executable and run it from another directory on the same system. Keep the Lean
+installation in place, including `libleanshared` and its companion libraries. Rust applications that load
+a Lean library through a build manifest also need the compiled libraries at their recorded paths.
+If those paths or the toolchain move, rebuild from source. Editor and interpreter use requires the Lake project.
+
+## Upgrading from 0.18
+
+Update the Lake revision and all Lean-linked Rust dependencies together. Run `lake update`, refresh
+`Cargo.lock` and rebuild to regenerate the adapters. Cargo can link only one version of `lean-rs-sys`
+in a binary. If another dependency requires the 0.18 runtime, stay on 0.18 until it supports the new line.
+
+Most declarations carry over. To protect Lean-generated code, the generator now rejects explicit names
+starting with `lp_`, `meta_initialize_` or `runtime_initialize_`. For example, replace
+`rust_extern lp_custom normalize : String → IO String` with `rust_extern normalize : String → IO String`.
+If another native caller needs a stable symbol, choose an unused name such as `words_normalize` and update
+that caller too. Give providers sharing a Cargo target directory distinct `[lib]` names, ignoring ASCII case.
 
 ## Upgrading from 0.17
 

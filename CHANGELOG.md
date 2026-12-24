@@ -9,10 +9,17 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Explicit symbols beginning with `lp_`, `meta_initialize_` or `runtime_initialize_` can shadow Lean code
+  and are now rejected. Use a generated symbol or rename the entry and its callers. Providers sharing a
+  Cargo target directory need distinct library names even on a case-insensitive filesystem.
+  [Upgrade all Lean-linked dependencies together](README.md#upgrading-from-018).
+
 ### Added
 
 - A Rust-backed Lean library can use Lake's shared plugin support for `#eval` and the language server
-  in an importing project. Restart the server after Rust edits. See the [installation guide](docs/lean-calls-rust.md).
+  in an importing project. Restart the importing file after Rust edits. See the [installation guide](docs/lean-calls-rust.md).
 - `rust_extern` can derive the native symbol from the package, module and declaration. Explicit names
   remain available. Lake rejects reserved Lean wrapper names, symbol conflicts and duplicate Cargo archive
   paths across providers. Generated code no longer needs a direct `lean-rs-sys`

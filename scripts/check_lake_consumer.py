@@ -1,13 +1,24 @@
 """Check a Rust-backed dependency from a separate, Lean-only application."""
 
 import json
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 if __package__:
-    from .check_editor import evaluate
+    from .check_editor import Edit, evaluate
 else:
-    from check_editor import evaluate
+    from check_editor import Edit, evaluate
+
+
+def run_relocated(binary: Path, env: dict[str, str]) -> str:
+    """Run a copy of the executable in an empty directory with its runtime and libraries still in place."""
+    with tempfile.TemporaryDirectory(dir=env["CARGO_TARGET_DIR"], prefix="relocated-") as tmp:
+        executable = shutil.copy2(binary, Path(tmp) / binary.name)
+        output = subprocess.check_output([executable], cwd=tmp, env=env, text=True)
+        print(f"package check: relocated {binary.name} passed", flush=True)
+        return output.strip()
 
 
 def pin_sources(root: Path, files: list[str]) -> str:
@@ -79,8 +90,9 @@ def _check_conflicts(app: Path, env: dict[str, str], interface: Path, peer: Path
         return source.replace("rust_extern normalize", f"rust_extern {symbol} normalize")
 
     original, second = interface.read_text(), peer.read_text()
-    peer.write_text(with_symbol(second, "lp_words_Words_normalize"))
-    _reject(app, env, "invalid or reserved native symbol lp_words_Words_normalize")
+    for symbol in ("lp_words_Words_normalize", "lp_custom", "meta_initialize_peer", "runtime_initialize_peer"):
+        peer.write_text(with_symbol(second, symbol))
+        _reject(app, env, f"invalid or reserved native symbol {symbol}")
     peer.write_text(with_symbol(second, "clash"))
     interface.write_text(original + "\ndef nativeEcho (s : String) := s\nrust_export clash nativeEcho\n")
     _reject(app, env, "Lean export", "PeerAPI", "both define native symbol clash")
@@ -124,15 +136,19 @@ def check_installed(provider: Path, revision: str, files: dict[str, str], env: d
     before = "café λ/peer-Café λ"
     after = "CAFÉ Λ/peer-Café λ"
 
-    def edit() -> tuple[str, str]:
+    def edit() -> Edit:
         implementation.write_text(edited)
         # Force a new evaluation without changing the import header. The
         # existing worker still has the original implementation loaded.
-        return _CLIENT.replace("#eval main", '#eval Words.normalize " FrEsH "'), '"fresh"'
+        return Edit(
+            _CLIENT.replace("#eval main", '#eval Words.normalize " FrEsH "'), loaded='"fresh"', reopened='"FRESH"'
+        )
 
     check_commands(before)
+    if run_relocated(Path(lake("query", "reader:exe")), env) != before:
+        raise RuntimeError("unexpected output from the relocated Lake executable")
     evaluate(app, env, _CLIENT, before, edit=edit)
-    # A fresh editor must pick up the edit without a preceding CLI build.
+    print("package check: Rust edit visible after restarting just the importing file", flush=True)
     evaluate(app, env, _CLIENT, after)
     check_commands(after)
     implementation.write_text(edited.replace("fn normalize", "fn missing"))

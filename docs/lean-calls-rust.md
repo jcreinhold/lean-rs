@@ -143,10 +143,13 @@ The following modes are checked on Linux and macOS with Lean 4.37.0.
 | Interpreter | `lake lean Main.lean` | `#eval` prints `café λ` in a fresh process. |
 | Editor | Open the reader project using Lean's language server through `lake serve`. | The diagnostic at `#eval` shows `café λ`. |
 
-Change `to_lowercase` to `to_uppercase` in the provider. Rerun the command or **restart the Lean
-language server** to get `CAFÉ Λ`. Editing a `#eval` in an already open document can still call the
-previous Rust code. A new server runs file setup, which asks Cargo to rebuild. If a handler is missing,
-fix the Rust compilation error in file setup and restart again.
+Change `to_lowercase` to `to_uppercase` in the provider. Rerun the command to get `CAFÉ Λ`.
+Neither the executable nor `lake lean` needs an editor or language server.
+
+In an editor, use **Restart File** on the importing file or close and reopen it. A worker with
+the previous native library loaded can still call the old Rust code after you edit a `#eval`.
+Opening the file again runs Lake's file setup and lets a new worker load the rebuilt library.
+The server can stay running. If setup reports a missing Rust handler, fix it and restart the file again.
 
 Use a separate importing module outside the provider library. These checks cover Lake's file setup,
 including its plugin list. A bare `lean` invocation or a `#eval` inside the defining module lacks that setup.
