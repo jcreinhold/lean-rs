@@ -24,8 +24,8 @@ else:
     from package_workspaces import BINDINGS, ROOT, package_workspaces
     from package_workspaces import ORDER as CRATES
 
-BASELINE = "v0.18.1"
-BASELINE_COMMIT = "9a781f734e9e2354ad0ad52d62c425bcadfcd574"
+BASELINE = "v0.18.2"
+BASELINE_COMMIT = "4a8b456c790db89271ddf1c632a2e495cf4615b0"
 EXAMPLES = ("rust-calls-lean", "lean-calls-rust")
 
 
