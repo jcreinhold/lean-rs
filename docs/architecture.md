@@ -497,7 +497,10 @@ reentry, finalization and the earlier entry points.
   `the_interop_library_comes_first_among_dependencies` in `lean-toolchain/src/build_helpers.rs`.
 - **Rerun triggers.** Cargo reruns a build script when a top-level file or a Lean source changes. Checked by
   `source_triggers_cover_top_level_files_and_lean_sources` in `lean-toolchain/src/build_helpers.rs`.
-- **Manifests.** A manifest with an old schema, or with a header digest that differs from the toolchain's, is refused.
+- **Manifests.** Builds write compact JSON so callers can transport the original bytes in bounded messages.
+  Probes accept indented JSON too. A handle pins the exact bytes it read. Checked by
+  `a_build_writes_the_manifest_for_the_library_lake_names` and the [packaged fixture](../fixtures/bindings/build.rs).
+  A manifest with an old schema, or with a header digest that differs from the toolchain's, is refused.
   Checked by `old_manifest_schema_is_rejected` and `fingerprint_rejects_mismatched_header_digest` in
   `lean-toolchain/src/manifest_validation.rs`.
 

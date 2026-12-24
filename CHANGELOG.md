@@ -9,6 +9,11 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Fixed
+
+- Builds write compact capability manifests. This reduces the size of messages carrying a manifest with many
+  typed exports. Existing indented manifests remain readable. Rebuild the capability to get the smaller file.
+
 ## [0.19.0]
 
 ### Breaking changes

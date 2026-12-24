@@ -697,7 +697,8 @@ impl CargoLeanCapability {
             digests,
         )?;
         check_manifest_dependency_files(&manifest).map_err(|error| self.unresolved(error.to_string()))?;
-        let bytes = serde_json::to_vec_pretty(&manifest)
+        // Consumers can carry the exact snapshot inside a size-bounded message.
+        let bytes = serde_json::to_vec(&manifest)
             .map_err(|error| self.unresolved(format!("could not encode the capability manifest ({error})")))?;
         write_atomic(&manifest_path, &bytes)
             .map_err(|error| self.unresolved(format!("could not write {} ({error})", manifest_path.display())))?;
@@ -1424,7 +1425,9 @@ mod tests {
             ("demo", "Build.Capability", "BuildCapability")
         );
         assert_eq!(built.project_root(), root);
-        let manifest = read_manifest(built.manifest_path())?;
+        let bytes = fs::read(built.manifest_path()).map_err(text)?;
+        let manifest: serde_json::Value = serde_json::from_slice(&bytes).map_err(text)?;
+        assert_eq!(bytes, serde_json::to_vec(&manifest).map_err(text)?);
         assert_eq!(field(&manifest, "/schema_version"), CAPABILITY_MANIFEST_SCHEMA_VERSION);
         assert_eq!(field(&manifest, "/package"), "demo");
         assert_eq!(field(&manifest, "/module"), "Build.Capability");
