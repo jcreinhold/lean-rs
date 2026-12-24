@@ -7,12 +7,62 @@ mod demo {
     include!(concat!(env!("OUT_DIR"), "/demo.rs"));
 }
 
+fn sample() -> demo::lean_types::Sample {
+    use demo::lean_types::{Change, Item, Sample};
+
+    let item = |label: &str, quantity, payload| Item {
+        label: label.into(),
+        quantity,
+        payload,
+    };
+    let wide = (Nat::from(1_u8) << 200_usize) + 17_u8;
+    let signed = Int::from(wide.clone());
+    let batch = vec![
+        item("empty", Nat::default(), Some(ByteArray::default())),
+        item("missing", Nat::from(u64::MAX), None),
+        item("next", Nat::from(u64::MAX) + 1_u8, None),
+    ];
+    Sample {
+        lower: Nat::from(u64::MAX >> 1),
+        upper: Nat::from(1_u64 << 63),
+        offsets: vec![
+            Int::from(0),
+            Int::from(-1),
+            Int::from(i32::MIN) - 1_u8,
+            Int::from(i32::MIN),
+            Int::from(i32::MAX),
+            Int::from(i32::MAX) + 1_u8,
+            Int::from(i64::MIN) - 1_u8,
+            Int::from(i64::MIN),
+            Int::from(i64::MAX),
+            Int::from(i64::MAX) + 1_u8,
+            -&signed,
+            signed,
+        ],
+        changes: vec![
+            None,
+            Some(Change::Clear),
+            Some(Change::Put(item("λ", wide, Some(ByteArray::from(vec![0, 128, 255]))))),
+            Some(Change::Batch(batch, 255)),
+        ],
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use demo::lean_types::{Change, Item};
 
     let runtime = LeanRuntime::init()?;
     let capability = LeanCapability::from_build_manifest(runtime, build_manifest!("LEAN_RS_CAPABILITY_DEMO_MANIFEST"))?;
     let demo = demo::Bindings::bind(&capability)?;
+
+    let expected = sample();
+    let actual = demo
+        .check_sample(expected.clone())?
+        .ok_or("Lean rejected the Rust sample")?;
+    assert_eq!(actual, expected, "wrong sample from Lean");
+    let mut swapped = expected;
+    std::mem::swap(&mut swapped.lower, &mut swapped.upper);
+    assert_eq!(demo.check_sample(swapped)?, None, "Lean accepted swapped bounds");
 
     let answer = demo.sum_as_string(5, 20)?;
     assert_eq!(answer, "25");

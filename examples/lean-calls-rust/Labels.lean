@@ -45,6 +45,15 @@ rust_type Change
 rust_extern demo_labels_check check_item : Item → IO (Except String Item)
 rust_extern demo_labels_apply apply_change : Change → IO Change
 
+structure Sample where
+  lower : Nat
+  upper : Nat
+  offsets : Array Int
+  changes : Array (Option Change)
+
+rust_type Sample
+rust_extern demo_labels_sample check_sample : Sample → IO (Option Sample)
+
 -- The tag names the Rust type. Only Rust builds the sorted index.
 structure Index where
 

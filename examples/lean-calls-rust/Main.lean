@@ -1,5 +1,24 @@
 import Labels
 
+deriving instance BEq for Labels.Item
+deriving instance BEq for Labels.Change
+deriving instance BEq for Labels.Sample
+
+private def checkConversions : IO Unit := do
+  let wide : Nat := 2^200 + 17
+  let expected : Labels.Sample := {
+    lower := 2^63 - 1
+    upper := 2^63
+    offsets := #[0, -1, -2^31 - 1, -2^31, 2^31 - 1, 2^31,
+                 -2^63 - 1, -2^63, 2^63 - 1, 2^63, -Int.ofNat wide, Int.ofNat wide]
+    changes := #[none, some .clear, some (.put ⟨"λ", wide, some (.mk #[0, 128, 255])⟩),
+      some (.batch #[⟨"empty", 0, some .empty⟩, ⟨"missing", 2^64 - 1, none⟩, ⟨"next", 2^64, none⟩] 255)]
+  }
+  let some actual ← Labels.check_sample expected | throw (IO.userError "Rust rejected the Lean sample")
+  unless actual == expected do throw (IO.userError "wrong sample from Rust")
+  let wrong := { expected with changes := expected.changes.set! 2 (some .clear) }
+  unless (← Labels.check_sample wrong).isNone do throw (IO.userError "Rust accepted clear instead of put")
+
 private def expectError (action : IO α) : IO String := do
   match ← action.toBaseIO with
   | .error (.userError message) => return message
@@ -7,6 +26,7 @@ private def expectError (action : IO α) : IO String := do
   | .ok _ => throw (IO.userError "expected an IO error")
 
 def main : IO Unit := do
+  checkConversions
   unless (← Labels.next 41) == 42 do throw (IO.userError "unexpected scalar")
   unless (← expectError (Labels.next 0xffffffffffffffff)) == "counter overflow" do
     throw (IO.userError "unexpected overflow error")

@@ -55,3 +55,30 @@ def firstItem (items : Array Item) : IO (Except String Item) :=
   | none => .error "empty"
 
 rust_export demo_first firstItem
+
+structure Sample where
+  lower : Nat
+  upper : Nat
+  offsets : Array Int
+  changes : Array (Option Change)
+
+rust_type Sample
+
+deriving instance BEq for Item
+deriving instance BEq for Change
+deriving instance BEq for Sample
+
+-- Compare before returning Lean's own value. Inverse conversion bugs could cancel on an echo.
+def checkSample (input : Sample) : Option Sample :=
+  let wide : Nat := 2^200 + 17
+  let expected : Sample := {
+    lower := 2^63 - 1
+    upper := 2^63
+    offsets := #[0, -1, -2^31 - 1, -2^31, 2^31 - 1, 2^31,
+                 -2^63 - 1, -2^63, 2^63 - 1, 2^63, -Int.ofNat wide, Int.ofNat wide]
+    changes := #[none, some .clear, some (.put ⟨"λ", wide, some (.mk #[0, 128, 255])⟩),
+      some (.batch #[⟨"empty", 0, some .empty⟩, ⟨"missing", 2^64 - 1, none⟩, ⟨"next", 2^64, none⟩] 255)]
+  }
+  if input == expected then some expected else none
+
+rust_export demo_sample checkSample

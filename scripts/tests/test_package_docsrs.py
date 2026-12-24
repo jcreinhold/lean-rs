@@ -46,13 +46,19 @@ def test_reuse_requires_identical_inputs_per_application(workspace: Path, monkey
     original = script.read_bytes()
     script.write_bytes(original.replace(b"demo_update", b"demo_rename"))
     runs: list[tuple[str, bool]] = []
+    target = str(workspace / "target")
 
     def record_run(app: Path, env: dict[str, str], *, previous: bool) -> None:
         runs.append((app.relative_to(workspace).as_posix(), previous))
+        assert env["CARGO_TARGET_DIR"] == target
+        if previous:
+            assert env["CARGO_BUILD_BUILD_DIR"] == str(workspace / "baseline-build")
+        else:
+            assert "CARGO_BUILD_BUILD_DIR" not in env
 
     monkeypatch.setattr(check, "ROOT", checkout)
     monkeypatch.setattr(check, "check_example", record_run)
-    check.check_examples(workspace, {}, baseline, baseline_only=False)
+    check.check_examples(workspace, {"CARGO_TARGET_DIR": target}, baseline, baseline_only=False)
     assert runs == [
         (f"{check.BASELINE}/rust-calls-lean", True),
         ("examples/rust-calls-lean", False),

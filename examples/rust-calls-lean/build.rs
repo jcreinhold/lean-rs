@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ("demo_packet", "packet"),
                 ("demo_update", "apply_change"),
                 ("demo_first", "first_item"),
+                ("demo_sample", "check_sample"),
             ],
         )?;
     Ok(())

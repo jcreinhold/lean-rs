@@ -466,11 +466,14 @@ def check_examples(
     )
     with tarfile.open(fileobj=io.BytesIO(baseline)) as tar:
         tar.extractall(root / BASELINE, filter="data")
+    # Same-named packages can reuse a build script and its generated bindings
+    # across checkouts. Give the baseline private intermediates in this run.
+    previous_env = {**env, "CARGO_BUILD_BUILD_DIR": str(root / "baseline-build")}
     for name in EXAMPLES:
         previous = root / BASELINE / name
         current = root / "examples" / name
         if baseline_only:
-            check_example(previous, env, previous=True)
+            check_example(previous, previous_env, previous=True)
             continue
         shutil.copytree(
             ROOT / "examples" / name,
@@ -480,7 +483,7 @@ def check_examples(
         if example_inputs(previous) == example_inputs(current):
             print(f"package check: {BASELINE}/{name} matches the current example, running once", flush=True)
         else:
-            check_example(previous, env, previous=True)
+            check_example(previous, previous_env, previous=True)
         check_example(current, env, previous=False)
 
 
