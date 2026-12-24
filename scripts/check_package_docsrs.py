@@ -17,10 +17,12 @@ from typing import Never, TypedDict
 
 if __package__:
     from .check_binding_contract import check_contract
+    from .check_lake_consumer import check_installed, pin_sources
     from .package_workspaces import BINDINGS, ROOT, package_workspaces
     from .package_workspaces import ORDER as CRATES
 else:
     from check_binding_contract import check_contract
+    from check_lake_consumer import check_installed, pin_sources
     from package_workspaces import BINDINGS, ROOT, package_workspaces
     from package_workspaces import ORDER as CRATES
 
@@ -160,22 +162,7 @@ def stage_lake_package(root: Path) -> str:
         (root / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, root / name)
 
-    def git(*args: str) -> str:
-        return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=root, text=True).strip()
-
-    git("init", "-q")
-    git("add", "--", *files)
-    git(
-        "-c",
-        "user.name=Package check",
-        "-c",
-        "user.email=check@example.invalid",
-        "commit",
-        "--no-gpg-sign",
-        "-qm",
-        "Lake package candidate",
-    )
-    return git("rev-parse", "HEAD")
+    return pin_sources(root, files)
 
 
 def check_first_order(app: Path, env: dict[str, str]) -> None:
@@ -228,27 +215,28 @@ def check_first_order(app: Path, env: dict[str, str]) -> None:
 
 def check_fresh_extension(root: Path, rev: str, version: str, env: dict[str, str]) -> None:
     """Build a new library using just a pinned Lake dependency and the packaged bindings."""
-    app = root / "words"
-    (app / "src").mkdir(parents=True)
     # Use the guide itself as the new package. Substitute only the dependency
     # sources and isolate the project from the enclosing Cargo workspace.
     guide = (ROOT / "docs/lean-calls-rust.md").read_text(encoding="utf-8")
     files = dict(re.findall(r"^### `([^`]+)`\n\n```\w+\n(.*?)^```$", guide, re.M | re.S))
     if set(files) != {"TextAPI.lean", "Main.lean", "lakefile.toml", "Cargo.toml", "src/lib.rs"}:
         fail("expected the five example files in docs/lean-calls-rust.md")
+    url = "https://github.com/jcreinhold/lean-rs.git"
     files["lakefile.toml"] = files["lakefile.toml"].replace(
-        'git = "https://github.com/jcreinhold/lean-rs.git"\n' + f'rev = "v{version}"',
-        f'git = "{root.as_uri()}"\nrev = "{rev}"',
+        f'git = "{url}"\nrev = "REVISION"', f'git = "{root.as_uri()}"\nrev = "{rev}"'
     )
     if tomllib.loads(files["lakefile.toml"])["require"][0].get("rev") != rev:
         fail("the guide must build with the pinned Lake package")
+    files["Cargo.toml"] = files["Cargo.toml"].replace(f'git = "{url}", rev = "REVISION"', f'version = "={version}"')
     dependencies = tomllib.loads(files["Cargo.toml"])["dependencies"]
-    pin = dependencies["lean-rs"]["version"]
-    if pin != f"={version}" or dependencies["lean-rs-sys"] != pin:
-        fail("the guide must pin both Rust dependencies to one release")
+    if dependencies != {"lean-rs": {"version": f"={version}", "default-features": False}}:
+        fail("the guide must pin only lean-rs at the same revision as Lake")
     files["Cargo.toml"] += "\n[workspace]\n\n[patch.crates-io]\n" + "".join(
-        f'{crate} = {{ path = "../crates/{crate}" }}\n' for crate in BINDINGS
+        f'{crate} = {{ path = "{root / "crates" / crate}" }}\n' for crate in BINDINGS
     )
+    app = root / "words"
+    (app / "src").mkdir(parents=True)
+    shutil.copyfile(root / "lean-toolchain", app / "lean-toolchain")
     for name, contents in files.items():
         (app / name).write_text(contents, encoding="utf-8")
     graph = _cargo_graph(app, env, "--offline")
@@ -261,13 +249,15 @@ def check_fresh_extension(root: Path, rev: str, version: str, env: dict[str, str
             fail(f"expected {expected!r} after building the extension, got {result!r}")
 
     check("café λ")
+    installed = pin_sources(app, [*files, "Cargo.lock", "lean-toolchain", "lake-manifest.json"])
+    check_installed(app, installed, files, env)
     (app / "src/lib.rs").write_text(files["src/lib.rs"].replace("to_lowercase", "to_uppercase"))
     check("CAFÉ Λ")
     interface = app / "TextAPI.lean"
     declaration = files["TextAPI.lean"]
-    interface.write_text(declaration.replace('"normalize"', '"words_normalize"'))
+    interface.write_text(declaration.replace("rust_extern normalize", "rust_extern words_normalize normalize"))
     check("CAFÉ Λ")
-    interface.write_text(declaration.replace("label : String", "label : @& String"))
+    interface.write_text(declaration.replace("String → IO", "(@& String) → IO"))
     rejected = subprocess.run(["lake", "build"], cwd=app, env=env, capture_output=True, text=True)
     output = rejected.stdout + rejected.stderr
     if not rejected.returncode or "normalize: expected an owned parameter" not in output:

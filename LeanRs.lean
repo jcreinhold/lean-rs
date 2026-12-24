@@ -2,6 +2,8 @@ module
 public import LeanRs.RoundTrip
 public meta import LeanRs.Render
 meta import LeanRs.Rust
+public meta import Lean.Compiler.ModPkgExt
+public meta import Lean.Compiler.NameMangling
 
 /-! Lean constructs and matches records and variants through first-order
 adapters. A native resource carries opaque Rust state between calls. -/
@@ -128,10 +130,22 @@ elab "rust_export " symbol:ident fn:ident : command => do
               else sig.result.encode call
   emit s!"@[export {← symbolName symbol}] def _root_.{name}.leanRsWire {" ".intercalate params} : {result} := {body}"
 
-/-- Declare a Rust implementation while keeping the application types in Lean. -/
-elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
+-- Lean mangles each name. Lengths keep the three boundaries unambiguous
+-- even when a module or namespace contains underscores.
+private meta def entrySymbol (name : Name) : CommandElabM String := do
+  let some pkg := (← getEnv).getModulePackage?
+    | throwError "{name}: use Lake for a package identity or specify an explicit rust_extern symbol"
+  let parts := [Name.mkSimple pkg, ← getMainModule, name]
+  return "leanrs_" ++ String.join (parts.map fun n =>
+    let s := n.mangle ""
+    s!"{s.length}_{s}")
+
+/-- Declare a Rust implementation. An optional first identifier pins the external symbol. -/
+elab "rust_extern " first:ident second:(ident)? " : " type:term : command => do
+  let fn := second.getD first
   let name := (← getCurrNamespace) ++ fn.getId
   let _ ← checked (rustName name)
+  let symbol ← if second.isSome then symbolName first else entrySymbol name
   let ty ← liftTermElabM do
     let ty ← Term.elabType type
     Term.synthesizeSyntheticMVarsNoPostponing
@@ -142,7 +156,7 @@ elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
   let params := sig.args.zipIdx.map fun (_, i) => s!"x{i}"
   let args := (sig.args.zip params).map fun (a, x) => a.encode x
   let domains := " → ".intercalate (sig.args.map (·.wire.leanType))
-  emit s!"@[extern \"{← symbolName symbol}\"] opaque {wire} : {domains} → _root_.IO {sig.result.wire.leanType}"
+  emit s!"@[extern \"{symbol}\"] opaque {wire} : {domains} → _root_.IO {sig.result.wire.leanType}"
   let body := s!"(fun {" ".intercalate params} => do let v ← {wire} {" ".intercalate args}; pure {sig.result.decode "v"})"
   let term ← checked (Parser.runParserCategory (← getEnv) `term body)
   elabCommand (← `(def $fn : $type := $(⟨term⟩)))

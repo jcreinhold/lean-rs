@@ -23,11 +23,10 @@ covers the move from 0.16. The design notes below preserve the decisions behind 
 ## Native binding milestone for 0.18
 
 The [Lake package](../lakefile.lean) now supplies the build step for one selected interface module. The
-[guide](lean-calls-rust.md) implements `@[extern "normalize"] opaque normalize (label : String) : IO String`
+[guide](lean-calls-rust.md) implements `rust_extern normalize : String → IO String`
 with an ordinary Rust function. After the initial lockfile setup, `lake build` generates the adapter, checks the
 implementation with Cargo and links a native executable. A second application needs only a Lake dependency and
-an import. The string example works with the published 0.17 runtime. The packed bytes and arbitrary-precision
-examples require the matching runtime from this checkout.
+an import. Pin the binding and the Lake generator to the same revision.
 
 Run `uv run --locked python -B scripts/check_package_docsrs.py` on both platforms before releasing. It builds
 the guide with a pinned Lake dependency, exercises changes in both languages and runs the Rust-to-Lean package
@@ -45,8 +44,8 @@ The [search application](../examples/lean-calls-rust/Search.lean) uses a Lean-ow
 [visitor scoped to one call](lean-calls-rust.md#rust-resources-and-lean-visitors). Use the matching runtime
 from this checkout. Size and membership queries borrow only the index. Streaming needs only a visitor.
 Search combines both. The application exercises reentry, concurrent queries, task cancellation and final release.
-Qualify interpreter and editor loading separately. Add macros or a packaging command only when the examples
-expose repeated work they can remove.
+The [installed application](../scripts/check_lake_consumer.py) checks native execution, interpreter use and
+editor loading separately. Lake builds and loads the shared library. A fresh language server picks up Rust edits.
 
 ## Original migration design
 

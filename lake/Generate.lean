@@ -1,3 +1,4 @@
+import Lean.Compiler.ModPkgExt
 import LeanRs.Rust
 
 open Lean LeanRs
@@ -98,7 +99,7 @@ private def readEntry (env : Environment) (decl : Name) : IO Entry := do
     throw (IO.userError s!"{decl}: invalid or reserved native symbol {symbol}")
   return ⟨decl, symbol, implementation, ← IO.ofExcept (readOperation env decl info.type adapted)⟩
 
-private def ptr := "*mut ::lean_rs_sys::lean_object"
+private def ptr := "ObjectPtr"
 private def slot (v : BoundaryType) := s!"<{v.nativeRust} as ::lean_rs::LeanAbi<'static>>::CRepr"
 
 -- Keep the native declaration, Rust handler type and decoding in the same order.
@@ -145,7 +146,26 @@ private def Entry.render (entry : Entry) : String :=
     "        unsafe { ::lean_rs::entry::" ++ call ++ " }",
     "    }\n"])
 
+-- Native linkers can resolve an extern to a Lean export before searching
+-- the Rust archive. Attribute entries include exports from imported modules.
+private def symbols (env : Environment) (mod : ModuleIdx) (entries : Array Entry) :
+    Array (String × String) := Id.run do
+  let mut claims := #[]
+  for name in env.header.moduleNames do
+    let some idx := env.getModuleIdx? name | continue
+    let origin := match env.getModulePackageByIdx? idx with
+      | some pkg => s!"{pkg}/{name}"
+      | none => toString name
+    if idx == mod then
+      for e in entries do
+        claims := claims.push (e.symbol, s!"{origin} ({e.decl})")
+    for (decl, symbol) in exportAttr.ext.getModuleEntries env idx do
+      if validSymbol symbol.toString then
+        claims := claims.push (symbol.toString, s!"Lean export {origin} ({decl})")
+  return claims
+
 def main (args : List String) : IO Unit := do
+  let (lake, args) := if args.head? == some "--lake" then (true, args.drop 1) else (false, args)
   let [name, interface] := args | throw (IO.userError "expected a module name and its compiled interface")
   let mod := name.toName
   let some root := (← IO.appDir).parent | throw (IO.userError "cannot find the Lean sysroot")
@@ -172,10 +192,17 @@ def main (args : List String) : IO Unit := do
   if entries.isEmpty then
     throw (IO.userError s!"{mod}: no @[extern] declarations in this module")
   let roots := entries.toList.flatMap fun e => e.operation.names
-  unless roots.isEmpty do IO.println (← IO.ofExcept (rustTypes env roots))
-  IO.println "#[allow(unsafe_code, reason = \"generated native entries for a checked Lean interface\")]"
-  IO.println "#[allow(clippy::type_complexity, reason = \"wire types mirror the compiled Lean signatures\")]"
-  IO.println "mod lean_rs_adapters {"
-  unless roots.isEmpty do IO.println "    use super::lean_types;"
-  IO.println ("\n".intercalate (entries.toList.map Entry.render))
-  IO.println "}"
+  let types ← if roots.isEmpty then pure "" else IO.ofExcept (rustTypes env roots)
+  let source := "\n".intercalate [
+    types,
+    "#[allow(unsafe_code, reason = \"generated native entries for a checked Lean interface\")]",
+    "#[allow(clippy::type_complexity, reason = \"wire types mirror the compiled Lean signatures\")]",
+    "mod lean_rs_adapters {",
+    if roots.isEmpty then "" else "    use super::lean_types;",
+    "    type ObjectPtr = <::lean_rs::Obj<'static> as ::lean_rs::LeanAbi<'static>>::CRepr;",
+    "\n".intercalate (entries.toList.map Entry.render),
+    "}"]
+  if lake then
+    IO.println (toJson (source, symbols env idx entries)).compress
+  else
+    IO.println source

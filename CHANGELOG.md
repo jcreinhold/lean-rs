@@ -11,6 +11,12 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ### Added
 
+- A Rust-backed Lean library can use Lake's shared plugin support for `#eval` and the language server
+  in an importing project. Restart the server after Rust edits. See the [installation guide](docs/lean-calls-rust.md).
+- `rust_extern` can derive the native symbol from the package, module and declaration. Explicit names
+  remain available. Lake rejects reserved Lean wrapper names, symbol conflicts and duplicate Cargo archive
+  paths across providers. Generated code no longer needs a direct `lean-rs-sys`
+  dependency in the application.
 - Native Lean callers can query a Rust resource without a visitor and stream values to a Lean visitor
   without a resource. Ordinary calls and `rust_extern` now take up to 12 owned arguments. Use the matching
   Lake package and Rust crates when regenerating adapters.

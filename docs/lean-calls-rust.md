@@ -1,19 +1,29 @@
-# Call Rust from a native Lean executable
+# Call Rust from Lean
 
-This example pins the Lake package and Rust crates to 0.18.2. Use the
-[toolchains in the version matrix](../README.md#version-matrix).
-Start in an empty directory and create these files.
+This guide follows the development branch. Start in an empty directory with the
+[supported toolchains](../README.md#version-matrix). Run
+`git ls-remote https://github.com/jcreinhold/lean-rs.git refs/heads/main` and replace
+both occurrences of `REVISION` with the same commit hash. The application needs one Rust dependency.
+
+For a published release, use the [guide at the release tag](https://github.com/jcreinhold/lean-rs/blob/v0.18.2/docs/lean-calls-rust.md).
+Where it asks for a revision, use the tag's commit instead of the tip of `main`. Older generators require
+an explicit symbol and a direct `lean-rs-sys` dependency.
 
 ### `TextAPI.lean`
 
 ```lean
-@[extern "normalize"] opaque normalize (label : String) : IO String
+import LeanRs
+
+namespace Words
+rust_extern normalize : String → IO String
+end Words
 ```
 
 ### `Main.lean`
 
 ```lean
 import TextAPI
+open Words
 
 def main : IO Unit := do
   unless (← (normalize "  ").toBaseIO) matches .error (.userError "empty label") do
@@ -30,10 +40,11 @@ defaultTargets = ["words"]
 [[require]]
 name = "leanRs"
 git = "https://github.com/jcreinhold/lean-rs.git"
-rev = "v0.18.2"
+rev = "REVISION"
 
 [[lean_lib]]
 name = "TextAPI"
+precompileModules = true
 moreLinkObjs = ["+TextAPI:rustStatic"]
 
 [[lean_exe]]
@@ -41,9 +52,9 @@ name = "words"
 root = "Main"
 ```
 
-The `rustStatic` facet is a build step supplied by `leanRs`. It reads the compiled `TextAPI` interface, generates
-the Rust entry points and asks Cargo for the static library. Lake links the archive whenever a native executable
-imports `TextAPI`. An application depending on this library needs only its Lake dependency and the import.
+The `rustStatic` facet reads the compiled `TextAPI` interface, generates Rust entry points and asks Cargo
+for the archive. Lake links it into native executables. With `precompileModules = true`, Lake also builds
+the library's shared plugin for importing modules. Omit that setting for a native-only package.
 
 ### `Cargo.toml`
 
@@ -57,8 +68,7 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-lean-rs = { version = "=0.18.2", default-features = false }
-lean-rs-sys = "=0.18.2"
+lean-rs = { git = "https://github.com/jcreinhold/lean-rs.git", rev = "REVISION", default-features = false }
 ```
 
 ### `src/lib.rs`
@@ -76,7 +86,7 @@ pub fn normalize(label: String) -> Result<String, String> {
 }
 ```
 
-The generated module alone needs the raw types from `lean-rs-sys`. To forbid unsafe code in the implementation,
+The generated module derives object slots from the binding. To forbid unsafe code in the implementation,
 put the functions in a [separate Rust module](../examples/lean-calls-rust/src/labels.rs) and re-export them from
 [the crate root](../examples/lean-calls-rust/src/lib.rs).
 
@@ -91,7 +101,55 @@ lake exe words
 
 Expect `café λ`. Commit `Cargo.lock`, `lean-toolchain` and `lake-manifest.json`. After setup, run `lake build`
 for changes in either language. Lake sets `LEAN_RS_ADAPTERS` and calls Cargo with `--locked`. When upgrading,
-change the Lake revision and both crate versions together. Run `lake update` and refresh the Cargo lockfile.
+change both revisions together. Run `lake update` and refresh the Cargo lockfile.
+
+## Import from another project
+
+Create a sibling directory with the same `lean-toolchain` and the following `lakefile.toml`.
+This assumes the provider directory is named `words`. For distribution, replace the path with
+the provider's Git URL and pinned revision. Only use trusted dependencies. Opening the file can
+build and load their native code.
+
+```toml
+name = "reader"
+
+[[require]]
+name = "words"
+path = "../words"
+
+[[lean_exe]]
+name = "reader"
+root = "Main"
+```
+
+Create `Main.lean` in the new directory and run `lake update`. The reader needs no Cargo manifest,
+linker options or manual library copy.
+
+```lean
+import TextAPI
+
+def main : IO Unit := do
+  IO.println (← Words.normalize "  Café λ  ")
+
+#eval main
+```
+
+The following modes are checked on Linux and macOS with Lean 4.37.0.
+
+| Mode | Check | Expected result |
+| --- | --- | --- |
+| Native | `lake exe reader` | The executable prints `café λ`. |
+| File setup | `lake setup-file Main.lean` | The setup includes the `TextAPI` import and its shared plugin. |
+| Interpreter | `lake lean Main.lean` | `#eval` prints `café λ` in a fresh process. |
+| Editor | Open the reader project using Lean's language server through `lake serve`. | The diagnostic at `#eval` shows `café λ`. |
+
+Change `to_lowercase` to `to_uppercase` in the provider. Rerun the command or **restart the Lean
+language server** to get `CAFÉ Λ`. Editing a `#eval` in an already open document can still call the
+previous Rust code. A new server runs file setup, which asks Cargo to rebuild. If a handler is missing,
+fix the Rust compilation error in file setup and restart again.
+
+Use a separate importing module outside the provider library. These checks cover Lake's file setup,
+including its plugin list. A bare `lean` invocation or a `#eval` inside the defining module lacks that setup.
 
 ## First-order values
 
@@ -275,15 +333,18 @@ nested inside containers or used as fields with `rust_type`.
 
 - Select one interface module for the package's Rust static library. The generator selects every `@[extern]`
   declared in that module. Imported declarations stay with their own libraries.
+- Give providers sharing a Cargo target directory distinct library names. Set `name` under `[lib]`
+  if needed. Lake rejects names that match even after changing ASCII letter case.
 - Use a safe, monomorphic `opaque` with 1 to 12 explicit, independent, owned parameters and an `IO` result.
   A Lean `@&` annotation is invalid even when the Rust handler receives a shared borrow. The runtime
   needs its own reference for the duration of the call.
 - The last part of the Lean name identifies the Rust function. For example, `Labels.normalize` maps to
   `normalize` at the crate root. Use ASCII letters followed by letters, digits or underscores for each part
   and for the external symbol. The generator rejects duplicate functions and symbols within the module.
-- The string in `@[extern]` is a process-wide native symbol. Choose a unique prefix for real libraries, as in
-  [`demo_labels_normalize`](../examples/lean-calls-rust/Labels.lean). The library author must ensure no other
-  native library or Lean declaration uses that symbol with a different contract. The generator cannot check
-  the entire linked process.
-
-This path covers native executables. It does not provide interpreter or editor loading for `#eval`.
+- `rust_extern normalize : String → IO String` derives a symbol from the Lake package, module and
+  qualified Lean name. Use separate namespaces for equal short names in different libraries.
+  Keep explicit contracts with `rust_extern words_normalize normalize : String → IO String` or
+  `@[extern "words_normalize"]`. Avoid `main` and the reserved prefixes `lean_`, `l_`, `lp_`,
+  `initialize_`, `meta_initialize_` and `runtime_initialize_`. Within a Lake build, the facet
+  checks for conflicts between Rust entries and with Lean exports visible to the interfaces.
+  The library author still reserves explicit names across other native code.

@@ -27,12 +27,7 @@ LOCKS = (
 GUIDE = "docs/lean-calls-rust.md"
 PINS = {
     "README.md": ("from the same {} release", "`v{}` Lake tag"),
-    GUIDE: (
-        "Lake package and Rust crates to {}",
-        'git = "https://github.com/jcreinhold/lean-rs.git"\nrev = "v{}"',
-        'lean-rs = {{ version = "={}"',
-        'lean-rs-sys = "={}"',
-    ),
+    GUIDE: ("lean-rs/blob/v{}/docs/lean-calls-rust.md",),
 }
 
 

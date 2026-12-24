@@ -2,7 +2,8 @@
 
 ## Goal
 
-A Rust application can call a compiled Lean library. A native Lean executable can call Rust. The application that starts
+A Rust application can call a compiled Lean library. Lean executables and importing modules in the interpreter
+and language server can call Rust. The application that starts
 Lean owns its runtime. The binding owns object lifetimes, conversions, module loading and checked calls. Lean decides
 what a term means. Prover sessions, application permissions and worker supervision belong above the binding.
 
@@ -53,8 +54,9 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   locked Cargo graph for each example. It runs both native applications without loader overrides. A separate Lake
   package imports `Labels` by path and gets its static library through the library's link objects.
   `check_fresh_extension` builds the [guide](lean-calls-rust.md) against a local Git revision containing only the
-  Lake sources, toolchain pin and licenses. It checks Rust edits, symbol changes and rejection of a borrowed
-  parameter after a successful build. `check_record_change` renames a field in the packaged Cargo example and
+  Lake sources, toolchain pin and licenses. It substitutes the five candidate crates for the guide's Cargo Git
+  source and verifies one runtime and one native link owner. It checks Rust edits, explicit symbols and rejection
+  of a borrowed parameter after a successful build. `check_record_change` renames a field in the packaged Cargo example and
   checks that the Rust caller fails to compile even though its wire type stayed the same.
   The same package check reads both previous-release applications from a pinned Git tag and commit.
   Only their disposable copies can refresh dependency resolution. Each build must select the unpacked
@@ -77,10 +79,27 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   takes one value. Every other entry can have a leading resource, ordinary values and a trailing synchronous
   visitor. Either borrow can be absent. Neither can occur inside a value. The final name component selects
   a Rust function. The external symbol names the native entry.
-  Both must be unique in the module. The library author reserves those symbols across the linked application.
+  Both must be unique in the module. `rust_extern` can derive a symbol during elaboration from the package ID,
+  module and qualified declaration. Each part is mangled by Lean and length-prefixed. The generator reads the
+  actual `@[extern]` attribute in either case. It derives boxed slots from `Obj`'s `LeanAbi::CRepr` so applications
+  need no direct sys dependency. Explicit symbols remain the library author's contract with other native code.
   [`check.py`](../examples/lean-calls-rust/check.py) checks regeneration, stale interfaces, ownership annotations,
   names, unsupported types, excessive nesting, misplaced borrows and signature mismatches. It compiles a
   12-argument handler with both borrows and verifies rejection at parameter 13.
+- **Installed libraries.** The [Lake facet](../lakefile.lean) reserves Rust entries and visible Lean exports
+  in a synchronized table scoped to the build. Native and shared links may request the same owner repeatedly.
+  Lean wrapper and initializer prefixes are reserved. Before invoking Cargo to build, the facet uses Cargo
+  metadata to reserve the static library name in the resolved target directory. Folding ASCII letter
+  case prevents another provider from overwriting the archive on case-insensitive filesystems.
+  [The installed consumer](../scripts/check_lake_consumer.py) pins the guide package in a second project and
+  imports two independent implementations of `normalize`. It checks separate results and rejects conflicting
+  explicit names, reserved names and shared archive paths before evaluation.
+  Lake links the archive into the executable and, with `precompileModules`,
+  the provider's shared library. File setup selects that plugin for outside importers. On macOS only Cargo's
+  subprocess drops Lean's LLVM directory from the dynamic library path so rustc can load its own LLVM.
+  The [language-server check](../scripts/check_editor.py) waits for diagnostics on the opened document and
+  its edited version. The old worker keeps its loaded code. A fresh worker gets the changed handler, reports
+  a missing one at file setup and recovers when it returns. No manual loading or runtime initialization is needed.
 - **First-order values.** Both generators accept [the same value types](lean-calls-rust.md#first-order-values)
   up to depth 32. An outer `IO` uses one level. The Lake generator inspects each type constructor, then checks
   the full Rust signature at compile time. `LeanAbi::CRepr` supplies the argument slot in both directions.

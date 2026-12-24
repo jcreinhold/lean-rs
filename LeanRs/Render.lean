@@ -11,7 +11,8 @@ def identifier (s : String) : Bool :=
   s.toList.head?.any Char.isAlpha && s.toList.all (fun c => c.isAlphanum || c == '_')
 
 def validSymbol (s : String) : Bool :=
-  identifier s && !s.startsWith "lean_" && !s.startsWith "initialize_" && !s.startsWith "l_" && s != "main"
+  identifier s && s != "main" &&
+    !["lean_", "initialize_", "meta_initialize_", "runtime_initialize_", "l_", "lp_"].any (s.startsWith ·)
 
 def rustName (n : Name) : Except String String := do
   let .str _ s := n | throw s!"expected a simple name, got {n}"

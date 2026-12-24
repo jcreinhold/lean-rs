@@ -63,7 +63,7 @@ lake exe search
 ```
 
 To build your own library, follow the [five-file example](docs/lean-calls-rust.md). Declare
-`@[extern "normalize"] opaque normalize (label : String) : IO String` in Lean and implement
+`rust_extern normalize : String → IO String` in Lean and implement
 `fn normalize(label: String) -> Result<String, String>` in Rust.
 
 The [demo configuration](examples/lean-calls-rust/lakefile.toml) selects `+Labels:rustStatic`. The
@@ -76,7 +76,12 @@ from this checkout for multiple arguments. Each argument and the result can carr
 [first-order values](docs/lean-calls-rust.md#first-order-values), including nested arrays, options, pairs and `Except`.
 The demo normalizes a batch of optional labels, returns an invalid row ID as data and passes a
 `ByteArray × Nat × Int` through Rust. It recovers from a Rust error and an unwinding panic. A process abort is fatal.
-This path covers native executables only. Interpreter and editor loading remain untested.
+
+For [`#eval` and editor use](docs/lean-calls-rust.md#import-from-another-project), enable
+`precompileModules = true` on the provider library. Import it from a second project and run
+`lake lean Main.lean` or open that project with Lean's language server. Restart the server after Rust edits.
+The [installation guide](docs/lean-calls-rust.md) uses only `lean-rs` as a direct Rust dependency
+and lets `rust_extern` generate package-specific symbols.
 
 The [search example](examples/lean-calls-rust/Search.lean) builds a [Rust index](examples/lean-calls-rust/src/search.rs)
 once. Lean can ask for its size or membership, or visit matches from multiple tasks. A separate stream
