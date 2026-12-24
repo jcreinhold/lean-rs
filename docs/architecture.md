@@ -13,7 +13,7 @@ guide.
 | --- | --- | --- |
 | Supported toolchains | A build accepts only a toolchain whose `lean.h` digest is in the window, and every required symbol resolves on each supported release | `version_window.rs` and `linkage.rs`, in every CI run |
 | Faithful ABI | Rust's mirrors match `lean.h`, reference counts balance, and each conversion round-trips | `repr.rs`, `refcount.rs` and the ABI round-trip tests |
-| Memory safety | Safe code cannot reach an object's layout, a reference count or a raw symbol, and each `unsafe` says why it is sound | `safety_grep.rs`, the compile-fail suites, and review of each `unsafe` outside `lean-rs-sys` |
+| Memory safety | Safe callers never manage Lean reference counts or pointer validity | `safety_grep.rs`, the compile-fail suites and [independent review of new unsafe code](#native-safety-contract), including raw and generated code |
 | Lake-native | Lake decides what to build, where outputs live and whether they are current; outside a listed set of workflows, scripts, fixtures and tests, nothing reads Lake's files or builds their paths | the CI step "Ask Lake, never read its files", which gives each exception its reason |
 | Deliberate API | The public API changes only on purpose, and each crate packages and builds its docs without Lean | the public-API diff and `scripts/check_package_docsrs.py` |
 
@@ -127,26 +127,8 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   first-order signature. Entry conversions run inside the existing panic boundary. No new raw ABI is needed.
   Both native examples check all cases, nested fields and errors as data. `Ownership.lean` checks shared fields.
   `check.py` rejects renamed fields and variants, dependent fields, unsupported fields and recursion.
-- **Rust resources.** A native `LeanRs.Resource Tag` owns a Rust value through a Lean external object.
-  On the supported Lean 4.37 mimalloc builds, `lean-rs-sys` writes the aligned allocation size into the
-  external object's header. `resource_reports_its_native_allocation_size` checks both Lean size queries.
-  Recheck the allocator and header together when changing toolchains.
-  [The resource adapter](../crates/lean-rs-runtime/src/entry/resource.rs) checks the heap tag and the private
-  class identity before reading the payload, then downcasts to the Rust type named by `Tag`. The payload
-  is a Rust-only leaf, so the traversal callback has no Lean children to visit. The type must be
-  `Send + Sync + 'static`. Lean can share the object across tasks and finalize it on any thread. The last
-  reference drops the payload once. An unwinding destructor panic is contained. Checked by
-  `resource_checks_class_before_payload_and_checks_rust_type` and
-  `final_reference_contains_a_panicking_destructor_once` in [the runtime tests](../crates/lean-rs-runtime/src/entry/resource/tests.rs).
-- **Lean visitors.** An operation borrows the resource and a synchronous `P → IO D` visitor for one call.
-  The adapter holds the owning references across reentry. Each application consumes an additional closure
-  reference and a boxed input. On Lean 4.37 the boxed closure also takes the scalar world token, even though
-  the native entry omits it. The existing `LeanIo<D>` decoder consumes the result. Recheck both signatures
-  when updating Lean. The visitor stays on the calling Lean thread. No binding lock spans a callback.
-  [Search.lean](../examples/lean-calls-rust/Search.lean) checks nested searches, a concurrent query during
-  worker cancellation, error propagation, reuse and disposal. `Ownership.lean` checks reference release
-  on stop and error. `unwind_after_visitor_releases_inputs_and_returns_an_io_error` covers Rust unwind.
-  `check.py` rejects escaping borrows, cross-thread visitor calls, thread-local state and signature mismatches.
+- **Resources and visitors.** The [native safety contract](#native-safety-contract) covers allocation,
+  transfer of owned inputs, synchronous calls back into Lean and finalization on any thread.
 - **Adapter dependency.** The export reader reports an import of the Lean adapter package. Lake names its
   shared library. The build records its digest, symbol visibility and initializer before the importing module.
   The read-only probe asks Lake with `--no-build` and rechecks the digest. Only selected adapted exports
@@ -184,6 +166,70 @@ Rejected designs:
 
 Each invariant names the tests that check it. Paths start at `crates/` unless they name another top-level directory. A
 test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to run it.
+
+### Native safety contract
+
+- **Allocation.** [The build check](../crates/lean-rs-sys/allocator_config.c) requires 64-bit mimalloc,
+  an eight-byte header and eight-byte alignment. Lean 4.37's inline `lean_alloc_small_object` records the
+  aligned byte count in `m_cs_sz`. The exported `lean_alloc_object` does not do this for us.
+  [`lean_alloc_ctor`](../crates/lean-rs-sys/src/ctor.rs) writes the size and clears rounding bytes so
+  scalar reads cannot see uninitialized padding. `constructor_rounding_padding_is_initialized` exercises
+  tails of one through seven bytes. [`lean_alloc_external`](../crates/lean-rs-sys/src/external.rs) writes
+  the size of the header and two pointers. Freeing the object can succeed with a zero size because Lean
+  reuses that field during deletion. In [the resource tests](../crates/lean-rs-runtime/src/entry/resource/tests.rs),
+  `resource_reports_its_native_allocation_size` calls `lean_object_byte_size` and `lean_object_data_byte_size`
+  on a live owner. Both must return 24.
+- **Reference transfer.** In `lean-rs-runtime`, `Obj::into_raw` gives up one owned reference. Each visible
+  object slot in [a constructor](../crates/lean-rs-runtime/src/abi/structure.rs) or
+  [an array](../crates/lean-rs-runtime/src/abi/array.rs) receives one, even for repeated pointers.
+  A decoder retains each child before releasing its parent. Missing a retain can free a shared child early.
+  An extra retain prevents the caller from regaining exclusive ownership. Checked by
+  `take_ctor_objects_preserves_field_ownership` and [Ownership.lean](../examples/lean-calls-rust/Ownership.lean)
+  with shared fields, packed bytes and heap integers. Dynamic strings must regain exclusive ownership
+  after success, error and panic.
+- **Native signatures.** [Lake's generator](../lake/Generate.lean) rejects borrowed inputs and selects
+  `LeanAbi::CRepr` for the value argument. A native `IO` entry omits the world token and returns an owned
+  boxed result. [`check_first_order`](../scripts/check_package_docsrs.py) checks scalar values on both
+  sides. In the other direction, [Cargo's generator](../crates/lean-toolchain/src/bindings.rs) binds via
+  `LeanCapability::exported`. Identical pointer slots can hide incompatible types such as `ByteArray` and
+  `Array UInt8`. [`check_contract`](../scripts/check_binding_contract.py) changes types under fixed callers
+  in both directions. `typed_export_lookup_refuses_a_mismatched_lean_type` checks rejection at lookup.
+- **Rust resources.** [`entry::resource`](../crates/lean-rs-runtime/src/entry/resource.rs) checks the heap
+  tag and private class before dereferencing data, then downcasts to the Rust type named by `Tag`.
+  `resource_checks_class_before_payload_and_checks_rust_type` includes a foreign class with null data.
+  The payload is a `Send + Sync + 'static` Rust leaf with no Lean children for `foreach`. Lean can share
+  it across tasks. On final release, `finalize` recovers the box once on whichever thread releases it.
+  `final_reference_contains_a_panicking_destructor_once` checks against premature or double destruction
+  and unwinding into Lean. Persistent or sticky references can prevent final release.
+- **Lean visitors.** `entry::resource::visit` owns the resource and closure before decoding the input.
+  Calling a boxed `P → IO D` consumes a fresh closure reference, a boxed input and a scalar world token
+  through `lean_apply_2`. `LeanIo<D>` consumes the result. Reusing the same reference could free the
+  closure during reentry. `Ownership.lean` runs 256 pairs of calls for each of early stop and visitor
+  error, then checks exclusivity and finalizer counts. `unwind_after_visitor_releases_inputs_and_returns_an_io_error`
+  checks all three inputs after a handler panic. No binding lock spans the synchronous call.
+  [Search.lean](../examples/lean-calls-rust/Search.lean) checks reentry, concurrent use during worker
+  cancellation and reuse. [`check.py`](../examples/lean-calls-rust/check.py) rejects escaping borrows,
+  cross-thread visitor calls, thread-local state and signature mismatches.
+- **Registered Rust callbacks.** [The registry](../crates/lean-rs-runtime/src/callback.rs) rejects stale
+  handles and mismatched tags before payload access. `dropping_a_scoped_callback_waits_for_running_calls`
+  checks that borrowed state survives concurrent teardown. A callback panic returns a status, as checked
+  by `callback_panic_is_contained_at_registry_trampoline`. See [callbacks and shims](#callbacks-and-shims).
+
+**Trusted inputs.** The build and loader must use matching Lean interfaces, libraries and compiler output.
+Digests detect changes to recorded artifacts. They cannot establish the behavior of native code. The
+application must reserve symbols across the final link and keep the runtime and callback code live.
+Native callers must use an attached thread and supply initialized values of the declared types with the
+promised ownership. Only the resource adapter may wrap data with its private class. A closure tag alone
+cannot establish arity or result type. On a Lean upgrade, compare the allocator with `lean.h` and check
+both the direct entry and boxed visitor against Lean's generated C.
+Panic containment covers Rust unwinding. An abort still ends the process.
+
+**Independent review.** A separate Codex reviewer signed off on the unsafe changes in
+[PR #7](https://github.com/jcreinhold/lean-rs/pull/7) from `4b9834d` through `a337432` after catching
+the zero size. [The correction](https://github.com/jcreinhold/lean-rs/commit/be68e1c3f647f0ac37d9fac73622e03771a39fe8)
+records both queries changing from 0 to 24 and four resource tests passing under ASan.
+The independent follow-up through `e2092d5` found no new unsafe operations in either generator.
+The v0.18.1 to `e2092d5` changes preserve argument ownership, scalar slots and boxed `IO` results.
 
 ### Toolchain window
 
@@ -425,5 +471,6 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
 
 Lean's process-wide imports, initializers and allocator state survive the last handle. Only process exit resets Lean.
 
-- **Sanitizers.** ASan runs only `lean-toolchain`'s tests, and Miri only `lean-rs-sys`'s Rust-only helpers; neither
-  instruments Lean itself.
+- **Sanitizers.** [Routine CI](../.github/workflows/sanitizer.yml) runs ASan on `lean-toolchain` and Miri
+  on Rust-only `lean-rs-sys` helpers. The Linux release job fuzzes ABI decoding. The focused resource
+  ASan run above was separate. Lean's shared runtime remains uninstrumented.
