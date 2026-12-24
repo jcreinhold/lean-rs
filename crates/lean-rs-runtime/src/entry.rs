@@ -12,7 +12,46 @@ use crate::abi::traits::IntoLean;
 use crate::error::{bound_message, panic::catch_callback_panic};
 use crate::{LeanAbi, LeanResult, LeanRuntime, LeanType, Obj};
 
+mod arguments;
 pub mod resource;
+mod visitor;
+
+/// Implementation detail of the matching Lake generator.
+/// Claim the supplied arguments before decoding any of them. The generated
+/// closure borrows its slots only for this invocation.
+///
+/// # Errors
+///
+/// A conversion error, handler error or unwinding panic becomes an IO error.
+///
+/// # Safety
+///
+/// Call only on a live, attached Lean thread. Each supplied slot must
+/// match its declared Lean type and carry one owned reference if boxed.
+/// Generated entries pass every slot here. A compatibility wrapper that
+/// captures a raw argument must consume it before any other fallible work.
+/// Keep the runtime live throughout and return the owned result to Lean
+/// as the matching `IO R`.
+#[allow(
+    unsafe_code,
+    reason = "the adapter establishes the calling thread and all slot ownership"
+)]
+#[doc(hidden)]
+pub unsafe fn call<A: arguments::Inputs, R>(
+    args: A,
+    implementation: impl for<'a> FnOnce(A::Owned<'a>) -> LeanResult<Result<R, String>>,
+) -> *mut lean_object
+where
+    R: LeanType + for<'lean> IntoLean<'lean>,
+{
+    // SAFETY: all inputs are transferred by the native caller on this runtime.
+    unsafe {
+        run(|runtime| {
+            let owned = args.acquire(runtime);
+            Ok(implementation(owned)?.map(|output| output.into_lean(runtime)))
+        })
+    }
+}
 
 /// Implement a unary Lean `@[extern]` returning `IO` with a Rust function.
 ///

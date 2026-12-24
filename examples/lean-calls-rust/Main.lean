@@ -64,6 +64,13 @@ def main : IO Unit := do
     throw (IO.userError "wrong normalized item")
   let .error "empty label" ← Labels.check_item { first with label := "" }
     | throw (IO.userError "lost validation error")
+  let rowId : UInt64 := 0x100000007
+  let .ok item ← Labels.check_row { first with label := "  Λ  " } rowId
+    | throw (IO.userError "rejected valid row")
+  unless item == first do throw (IO.userError "wrong normalized row")
+  let .error invalid ← Labels.check_row { first with label := " " } rowId
+    | throw (IO.userError "expected an invalid row ID")
+  unless invalid == rowId do throw (IO.userError "lost the row ID")
   let .clear ← Labels.apply_change .clear | throw (IO.userError "lost nullary case")
   let .put row ← Labels.apply_change (.put first) | throw (IO.userError "lost put case")
   unless row.label == "λ" && row.quantity == wide + 1 && row.payload.map (·.data) == some bytes.data do

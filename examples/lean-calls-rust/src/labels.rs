@@ -58,6 +58,10 @@ pub fn check_item(item: Item) -> Result<Result<Item, String>, String> {
     Ok(normalize(item.label).map(|label| Item { label, ..item }))
 }
 
+pub fn check_row(item: Item, id: u64) -> Result<Result<Item, u64>, String> {
+    Ok(check_item(item)?.map_err(|_| id))
+}
+
 pub fn apply_change(change: Change) -> Result<Change, String> {
     fn bump(mut item: Item) -> Item {
         item.quantity += 1_u8;

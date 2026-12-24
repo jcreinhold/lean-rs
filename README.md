@@ -71,14 +71,16 @@ The [demo configuration](examples/lean-calls-rust/lakefile.toml) selects `+Label
 generates the Rust entry points and asks Cargo to build the archive. A native executable gets the archive by
 importing `Labels`. Lean owns the runtime.
 
-Ordinary entries take one owned argument and return an `IO` result. Both can carry
+Ordinary entries take 1 to 12 owned arguments and return an `IO` result. Use the Lake package and Rust crates
+from this checkout for multiple arguments. Each argument and the result can carry
 [first-order values](docs/lean-calls-rust.md#first-order-values), including nested arrays, options, pairs and `Except`.
 The demo normalizes a batch of optional labels, returns an invalid row ID as data and passes a
 `ByteArray × Nat × Int` through Rust. It recovers from a Rust error and an unwinding panic. A process abort is fatal.
 This path covers native executables only. Interpreter and editor loading remain untested.
 
 The [search example](examples/lean-calls-rust/Search.lean) builds a [Rust index](examples/lean-calls-rust/src/search.rs)
-once. Lean can query it from multiple tasks and decide when to stop receiving matches.
+once. Lean can ask for its size or membership, or visit matches from multiple tasks. A separate stream
+visits labels in input order without building an index.
 See [Rust resources and Lean visitors](docs/lean-calls-rust.md#rust-resources-and-lean-visitors) for the
 generated signatures and ownership rules.
 

@@ -95,8 +95,9 @@ change the Lake revision and both crate versions together. Run `lake update` and
 
 ## First-order values
 
-Use one owned argument and an outer `IO` result. The argument and the value inside `IO` can use any of the
-following types. The two generators use the same Rust value types.
+The pinned example takes one owned argument. With the Lake package and Rust crates from this
+checkout, ordinary functions take 1 to 12 owned arguments and return an outer `IO`. The generators
+use the same Rust types for each argument and the value inside `IO`.
 
 | Lean | Rust |
 | --- | --- |
@@ -121,7 +122,7 @@ and can continue without catching an IO exception.
 
 Products and containers nest up to 32 levels, counting the outer `IO` on the result side.
 Write concrete types in the declaration. The generator rejects borrowed arguments, dependent types,
-functions and nested `IO`.
+nested `IO` and function values other than a [final visitor](#rust-resources-and-lean-visitors).
 
 ### Packed bytes and arbitrary-precision integers
 
@@ -211,12 +212,21 @@ type parameters and indexed families. Marked types can occur inside arrays, opti
 The expanded first-order signature must fit the nesting limit. Use simple ASCII names and distinct final
 type names across namespaces. Variant names capitalize the first letter of the constructor.
 Rust-to-Lean functions take 1 to 12 arguments and can return a pure value or an outer `IO`.
-`rust_extern` functions take one owned argument and return an outer `IO`.
+`rust_extern` takes 1 to 12 owned values and returns an outer `IO`. For example, the
+[row validator](../examples/lean-calls-rust/src/labels.rs) accepts a record and a row ID separately.
+
+```lean
+rust_extern demo_labels_check_row check_row : Item → UInt64 → IO (Except UInt64 Item)
+```
+
+The handler takes `(item: Item, id: u64)` and returns `Result<Result<Item, u64>, String>`.
+An invalid label returns `Ok(Err(id))`. The [caller](../examples/lean-calls-rust/Main.lean) gets the
+original row ID and can continue. Use an outer `Err` for a failure of the operation itself.
 
 ## Rust resources and Lean visitors
 
-Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the 0.18.2
-Lake package and crates together for the resource adapters.
+Run `lake exe search` in [the example package](../examples/lean-calls-rust). Use the Lake package
+and Rust crates from this checkout together for the new standalone queries and stream.
 
 The [Rust index](../examples/lean-calls-rust/src/search.rs) normalizes and sorts labels once. The
 [Lean caller](../examples/lean-calls-rust/Search.lean) can query it repeatedly without copying the index
@@ -229,14 +239,21 @@ The output keeps the original zero-based row numbers in sorted label order.
 
 The [interface](../examples/lean-calls-rust/Labels.lean) imports `LeanRs` and declares an empty
 `structure Index where` as a tag. The final name component selects the Rust type at the crate root.
-Use a distinct name for each resource. The generator accepts these two shapes.
+Use a distinct name for each resource. Declare a constructor with one ordinary argument. For other
+`@[extern]` calls, put the resource first if needed and the visitor last if needed. Ordinary values
+go between them. Count all parameters toward the limit of 12.
 
 | Native Lean declaration | Rust handler |
 | --- | --- |
 | `A → IO (LeanRs.Resource Index)` | `fn(A) -> Result<Index, String>` |
+| `LeanRs.Resource Index → IO UInt64` | `fn(&Index) -> Result<u64, String>` |
+| `LeanRs.Resource Index → String → IO Bool` | `fn(&Index, String) -> Result<bool, String>` |
+| `A → (P → IO D) → IO R` | `fn(A, &dyn Fn(P) -> Result<D, String>) -> Result<R, String>` |
 | `LeanRs.Resource Index → A → (P → IO D) → IO R` | `fn(&Index, A, &dyn Fn(P) -> Result<D, String>) -> Result<R, String>` |
 
-Use [first-order values](#first-order-values) for `A`, `P`, `D` and `R`. The search takes a `String`
+Use [first-order values](#first-order-values) for `A`, `P`, `D` and `R`. Use `index_size` or `contains`
+for a single answer. Use `stream` to visit normalized labels in input order without creating an index.
+Use `search` for repeated prefix queries on the sorted index. The search takes a `String`
 query, delivers each hit as `UInt64 × String`, and counts the delivered hits as a `UInt64`. The visitor
 returns `Bool`. Rust stops on `false`, including that hit in the count. Other handlers can give the
 response a different meaning. The resource and visitor occupy the positions shown above. They cannot be
@@ -258,8 +275,9 @@ nested inside containers or used as fields with `rust_type`.
 
 - Select one interface module for the package's Rust static library. The generator selects every `@[extern]`
   declared in that module. Imported declarations stay with their own libraries.
-- Use a safe, monomorphic `opaque` with explicit, owned parameters and an `IO` result. Use one argument
-  for ordinary calls and constructors, or the three arguments above for a resource operation.
+- Use a safe, monomorphic `opaque` with 1 to 12 explicit, independent, owned parameters and an `IO` result.
+  A Lean `@&` annotation is invalid even when the Rust handler receives a shared borrow. The runtime
+  needs its own reference for the duration of the call.
 - The last part of the Lean name identifies the Rust function. For example, `Labels.normalize` maps to
   `normalize` at the crate root. Use ASCII letters followed by letters, digits or underscores for each part
   and for the external symbol. The generator rejects duplicate functions and symbols within the module.

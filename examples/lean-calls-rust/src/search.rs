@@ -21,6 +21,28 @@ pub fn build_index(labels: Vec<String>) -> Result<Index, String> {
     Ok(Index { rows })
 }
 
+pub fn index_size(index: &Index) -> Result<u64, String> {
+    Ok(index.rows.len() as u64)
+}
+
+pub fn contains(index: &Index, query: String) -> Result<bool, String> {
+    let query = normalize(query)?;
+    Ok(index.rows.binary_search_by(|(_, label)| label.cmp(&query)).is_ok())
+}
+
+// Normalize in input order, stopping before the next row if the visitor declines.
+pub fn stream(labels: Vec<String>, visit: &Visit<'_>) -> Result<u64, String> {
+    let mut delivered = 0;
+    for label in labels {
+        let more = visit((delivered, normalize(label)?))?;
+        delivered += 1;
+        if !more {
+            break;
+        }
+    }
+    Ok(delivered)
+}
+
 // Return the number delivered, including the hit that stopped the search.
 pub fn search(index: &Index, query: String, visit: &Visit<'_>) -> Result<u64, String> {
     let prefix = normalize(query)?;

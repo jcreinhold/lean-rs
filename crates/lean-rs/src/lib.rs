@@ -8,9 +8,9 @@
 //! `LeanCapabilities`, `LeanSession`, plus the evidence and meta surfaces)
 //! lives in [`lean-rs-host`](https://docs.rs/lean-rs-host).
 //!
-//! When Lean owns the executable, the generated native adapter uses
-//! [`entry::io`] to borrow the caller's runtime. The Rust implementation
-//! receives a Rust value and returns a `Result`. It does not initialize Lean.
+//! When Lean owns the executable, the generated native adapter borrows
+//! the caller's runtime. The Rust implementation receives ordinary Rust
+//! values and any scoped borrows, then returns a `Result`.
 //!
 //! ## Happy Path
 //!

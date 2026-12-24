@@ -128,7 +128,7 @@ elab "rust_export " symbol:ident fn:ident : command => do
               else sig.result.encode call
   emit s!"@[export {← symbolName symbol}] def _root_.{name}.leanRsWire {" ".intercalate params} : {result} := {body}"
 
-/-- Declare a unary Rust implementation while keeping the application types in Lean. -/
+/-- Declare a Rust implementation while keeping the application types in Lean. -/
 elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
   let name := (← getCurrNamespace) ++ fn.getId
   let _ ← checked (rustName name)
@@ -137,11 +137,13 @@ elab "rust_extern " symbol:ident fn:ident " : " type:term : command => do
     Term.synthesizeSyntheticMVarsNoPostponing
     instantiateMVars ty
   let sig ← checked (checkedSignature (← getEnv) name ty)
-  let [arg] := sig.args | throwErrorAt fn "{name}: expected one owned argument"
   unless sig.effect do throwErrorAt fn "{name}: expected an IO result"
   let wire := s!"_root_.{name}.leanRsWire"
-  emit s!"@[extern \"{← symbolName symbol}\"] opaque {wire} : {arg.wire.leanType} → _root_.IO {sig.result.wire.leanType}"
-  let body := s!"(fun x => do let v ← {wire} {arg.encode "x"}; pure {sig.result.decode "v"})"
+  let params := sig.args.zipIdx.map fun (_, i) => s!"x{i}"
+  let args := (sig.args.zip params).map fun (a, x) => a.encode x
+  let domains := " → ".intercalate (sig.args.map (·.wire.leanType))
+  emit s!"@[extern \"{← symbolName symbol}\"] opaque {wire} : {domains} → _root_.IO {sig.result.wire.leanType}"
+  let body := s!"(fun {" ".intercalate params} => do let v ← {wire} {" ".intercalate args}; pure {sig.result.decode "v"})"
   let term ← checked (Parser.runParserCategory (← getEnv) `term body)
   elabCommand (← `(def $fn : $type := $(⟨term⟩)))
 

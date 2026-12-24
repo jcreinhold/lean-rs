@@ -11,6 +11,9 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ### Added
 
+- Native Lean callers can query a Rust resource without a visitor and stream values to a Lean visitor
+  without a resource. Ordinary calls and `rust_extern` now take up to 12 owned arguments. Use the matching
+  Lake package and Rust crates when regenerating adapters.
 - `rust_type` now proves both inverse laws for each generated Lean record or variant conversion.
   Use `T.leanRsDecode_encode` for an application value and `T.leanRsEncode_decode` for its wire representation.
 

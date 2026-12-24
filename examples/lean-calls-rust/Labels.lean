@@ -43,6 +43,7 @@ inductive Change where
 rust_type Change
 
 rust_extern demo_labels_check check_item : Item → IO (Except String Item)
+rust_extern demo_labels_check_row check_row : Item → UInt64 → IO (Except UInt64 Item)
 rust_extern demo_labels_apply apply_change : Change → IO Change
 
 structure Sample where
@@ -63,6 +64,15 @@ opaque build_index (labels : Array String) : IO (LeanRs.Resource Index)
 @[extern "demo_labels_search"]
 opaque search (index : LeanRs.Resource Index) (query : String)
     (visit : UInt64 × String → IO Bool) : IO UInt64
+
+@[extern "demo_labels_index_size"]
+opaque index_size (index : LeanRs.Resource Index) : IO UInt64
+
+@[extern "demo_labels_contains"]
+opaque contains (index : LeanRs.Resource Index) (query : String) : IO Bool
+
+@[extern "demo_labels_stream"]
+opaque stream (labels : Array String) (visit : UInt64 × String → IO Bool) : IO UInt64
 
 @[extern "demo_labels_index_counts"]
 opaque index_counts (_ : Unit) : IO (UInt64 × UInt64)

@@ -102,8 +102,11 @@ private def readShape {α : Type} (adapter : Name → Nat → Except String α)
       return .except (← readShape adapter a fuel) (← readShape adapter b fuel)
     | _ => throw s!"unsupported type {type}"
 
-def readBoundary : Expr → Nat → Except String BoundaryType :=
+/-- A native slot has no application-defined names, even when used as a Value. -/
+def readFirstOrder {α : Type} : Expr → Nat → Except String (Shape α) :=
   readShape fun n _ => throw s!"unsupported type {n} (use rust_type for a record or variant)"
+
+def readBoundary := readFirstOrder (α := Empty)
 
 private def readAdapter (env : Environment) (n : Name) (fuel : Nat) : Except String Adapter := do
   let some info := env.find? (n ++ `leanRsEncode)
@@ -169,22 +172,32 @@ structure Signature (α : Type := Adapter) where
   result : Shape α
   effect : Bool
 
-private def readSignature {α : Type} (read : Expr → Nat → Except String (Shape α))
-    (allowNullary : Bool) (decl : Name) (type : Expr) : Except String (Signature α) := do
+/-- Check ownership and the argument limit before classifying the parameters.
+Only native exports may be nullary. A callback has its own parameter list. -/
+def parameters (decl : Name) (type : Expr) (allowNullary := false) (context := "") :
+    Except String (List Expr × Expr) := do
   let mut ty := type
   let mut args := #[]
   while let .forallE _ domain body bi := ty do
-    if isMarkedBorrowed domain then throw s!"{decl}: expected an owned parameter"
-    unless bi == .default && !body.hasLooseBVars do
-      throw s!"{decl}: expected explicit, nondependent arguments"
-    args := args.push (← (read domain 33).mapError (fun e => s!"{decl} argument: {e}"))
+    let pos := s!"{context}parameter {args.size + 1}"
+    if isMarkedBorrowed domain then throw s!"{decl}: expected an owned parameter at {pos}, got @&"
+    unless bi == .default do throw s!"{decl}: expected explicit arguments at {pos}"
+    if body.hasLooseBVars then throw s!"{decl}: dependent result or argument after {pos} is unsupported"
+    if args.size == 12 then throw s!"{decl}: {pos} exceeds the limit of 12 arguments"
+    args := args.push domain
     ty := body
+  if !allowNullary && args.isEmpty then throw s!"{decl}: expected an explicit {context}parameter 1"
+  return (args.toList, ty)
+
+private def readSignature {α : Type} (read : Expr → Nat → Except String (Shape α))
+    (allowNullary : Bool) (decl : Name) (type : Expr) : Except String (Signature α) := do
+  let (domains, ty) ← parameters decl type allowNullary
+  let args ← domains.zipIdx.mapM fun (domain, i) =>
+    (read domain 33).mapError (fun e => s!"{decl} parameter {i+1}: {e}")
   let io := ty.isAppOfArity ``IO 1
   let result ← (read (if io then ty.appArg! else ty) (if io then 32 else 33)).mapError
     (fun e => s!"{decl} result: {e}")
-  unless (allowNullary || 0 < args.size) && args.size ≤ 12 do
-    throw s!"{decl}: expected {if allowNullary then 0 else 1} to 12 arguments"
-  return ⟨args.toList, result, io⟩
+  return ⟨args, result, io⟩
 
 def signature (env : Environment) := readSignature (readShape (readAdapter env)) false
 

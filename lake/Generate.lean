@@ -2,61 +2,88 @@ import LeanRs.Rust
 
 open Lean LeanRs
 
--- Never erase a borrow annotation or infer a Lean type from a native slot.
 private structure Tag where
   name : Name
   rust : String
 
+private structure Visitor where
+  payload : BoundaryType
+  decision : BoundaryType
+
+-- Neither borrow is part of the first-order value language. Only a
+-- constructor produces a resource, and it cannot receive a scoped borrow.
 private inductive Operation where
-  | unary (result : BoundaryType) (adapter : Option (Value × Value))
-  | create (tag : Tag)
-  | visit (tag : Tag) (payload decision result : BoundaryType)
+  | create (tag : Tag) (input : BoundaryType)
+  | invoke (state : Option Tag) (args : List Value) (visitor : Option Visitor) (result : Value)
 
 private structure Entry where
   decl : Name
   symbol : String
   implementation : String
-  argument : BoundaryType
   operation : Operation
 
 private def Operation.names : Operation → List Name
-  | .unary _ (some (input, result)) => input.names ++ result.names
-  | _ => []
+  | .invoke _ args _ result => (result :: args).flatMap (·.names)
+  | .create .. => []
 
 private def Operation.tag? : Operation → Option Tag
-  | .create tag | .visit tag .. => some tag
-  | _ => none
+  | .create tag _ => some tag
+  | .invoke tag .. => tag
 
-private def wireType (decl : Name) (part : String) (type : Expr) (fuel : Nat) :
-    IO BoundaryType := do
-  match readBoundary type fuel with
-  | .ok v => return v
-  | .error "type nesting exceeds 32" => throw (IO.userError s!"{decl}: {part} type nesting exceeds 32")
-  | .error _ => throw (IO.userError s!"{decl}: unsupported {part} type {type}")
+private def wireType {α : Type} (decl : Name) (part : String) (type : Expr) (fuel : Nat) :
+    Except String (Shape α) :=
+  (readFirstOrder type fuel).mapError fun
+    | "type nesting exceeds 32" => s!"{decl}: {part} type nesting exceeds 32"
+    | _ => s!"{decl}: unsupported {part} type {type}"
 
-private def resource? (env : Environment) (decl : Name) (type : Expr) : IO (Option Tag) := do
+private def resource? (env : Environment) (decl : Name) (part : String) (type : Expr) :
+    Except String (Option Tag) := do
   let .app (.const `LeanRs.Resource []) tag := type | return none
   let some owner := env.getModuleIdx? `LeanRs
-    | throw (IO.userError s!"{decl}: import LeanRs for Resource")
+    | throw s!"{decl}: {part}: import LeanRs for Resource"
   unless env.getModuleIdxFor? `LeanRs.Resource == some owner do
-    throw (IO.userError s!"{decl}: expected LeanRs.Resource from LeanRs")
+    throw s!"{decl}: {part}: expected LeanRs.Resource from LeanRs"
   let .const name [] := tag
-    | throw (IO.userError s!"{decl}: expected a concrete named resource tag")
-  return some ⟨name, ← IO.ofExcept (rustName name)⟩
+    | throw s!"{decl}: {part}: expected a concrete named resource tag"
+  return some ⟨name, ← (rustName name).mapError (fun e => s!"{decl}: {part}: {e}")⟩
 
-private def owned (decl : Name) (type : Expr) : IO (Expr × Expr) := do
-  let .forallE _ domain body .default := type
-    | throw (IO.userError s!"{decl}: expected an explicit parameter, got {type}")
-  if isMarkedBorrowed domain then
-    throw (IO.userError s!"{decl}: expected an owned parameter, got @&")
-  if body.hasLooseBVars then
-    throw (IO.userError s!"{decl}: dependent result is unsupported: {body}")
-  return (domain, body)
-
-private def ioResult (decl : Name) (body : Expr) : IO Expr := do
+private def ioResult (decl : Name) (part : String) (body : Expr) : Except String Expr := do
   let .app (.const ``IO []) result := body
-    | throw (IO.userError s!"{decl}: expected an IO result, got {body}")
+    | throw s!"{decl}: {part}: expected an IO result, got {body}"
   return result
+
+private def readVisitor (decl : Name) (part : String) (type : Expr) : Except String Visitor := do
+  let (args, body) ← parameters decl type false s!"{part} callback "
+  let [arg] := args | throw s!"{decl}: {part}: expected one callback parameter"
+  let result ← ioResult decl s!"unsupported {part} callback result" body
+  return ⟨← wireType decl s!"{part} callback parameter" arg 33,
+          ← wireType decl s!"{part} callback result" result 32⟩
+
+private def readOperation (env : Environment) (decl : Name) (type : Expr) (adapted : Bool) :
+    Except String Operation := do
+  if adapted then
+    let sig ← original env decl
+    unless sig.effect do throw s!"{decl}: expected an IO result"
+    return .invoke none sig.args none sig.result
+  let (domains, body) ← parameters decl type
+  let output ← ioResult decl "result" body
+  if let some tag ← resource? env decl "result" output then
+    let [input] := domains | throw s!"{decl}: parameter 2: a resource constructor takes one value"
+    return .create tag (← wireType decl "parameter 1" input 33)
+  let mut state := none
+  let mut args := #[]
+  let mut visitor := none
+  for domain in domains, i in [:domains.length] do
+    let part := s!"parameter {i+1}"
+    if let some tag ← resource? env decl part domain then
+      unless i == 0 do throw s!"{decl}: {part}: a resource must be first"
+      state := some tag
+    else if domain.isForall then
+      unless i + 1 == domains.length do throw s!"{decl}: {part}: a visitor must be last"
+      visitor := some (← readVisitor decl part domain)
+    else
+      args := args.push (← wireType decl part domain 33)
+  return .invoke state args.toList visitor (← wireType decl "result" output 32)
 
 private def readEntry (env : Environment) (decl : Name) : IO Entry := do
   let some (.opaqueInfo info) := env.find? decl
@@ -69,62 +96,52 @@ private def readEntry (env : Environment) (decl : Name) : IO Entry := do
     | throw (IO.userError s!"{decl}: expected one named @[extern] symbol")
   unless validSymbol symbol do
     throw (IO.userError s!"{decl}: invalid or reserved native symbol {symbol}")
-  let (domain, body) ← owned decl info.type
-  if let some tag ← resource? env decl domain then
-    let (input, rest) ← owned decl body
-    let (visitor, output) ← owned decl rest
-    let (hit, response) ← owned decl visitor
-    let arg ← wireType decl "parameter" input 33
-    let payload ← wireType decl "callback parameter" hit 33
-    let decision ← wireType decl "callback result" (← ioResult decl response) 32
-    let result ← wireType decl "result" (← ioResult decl output) 32
-    return ⟨decl, symbol, implementation, arg, .visit tag payload decision result⟩
-  let result ← ioResult decl body
-  let arg ← wireType decl "parameter" domain 33
-  if let some tag ← resource? env decl result then
-    return ⟨decl, symbol, implementation, arg, .create tag⟩
-  let payload ← wireType decl "result" result 32
-  if adapted then
-    let sig ← IO.ofExcept (original env decl)
-    let [input] := sig.args | throw (IO.userError s!"{decl}: expected one argument")
-    return ⟨decl, symbol, implementation, arg, .unary payload (some (input, sig.result))⟩
-  return ⟨decl, symbol, implementation, arg, .unary payload none⟩
+  return ⟨decl, symbol, implementation, ← IO.ofExcept (readOperation env decl info.type adapted)⟩
+
+private def ptr := "*mut ::lean_rs_sys::lean_object"
+private def slot (v : BoundaryType) := s!"<{v.nativeRust} as ::lean_rs::LeanAbi<'static>>::CRepr"
+
+-- Keep the native declaration, Rust handler type and decoding in the same order.
+private structure Parameter where
+  name : String
+  native : String
+  rust : String
+  decode : String
+
+private def stateParam (tag : Tag) : Parameter :=
+  ⟨"state", ptr, s!"&super::r#{tag.rust}", "state.resource()?"⟩
+
+private def valueParam (v : Value) (i : Nat) : Parameter :=
+  let name := s!"arg{i}"
+  ⟨name, slot v.wire, v.rust, v.unpack s!"{name}.decode::<{v.wire.nativeRust}>()?"⟩
+
+private def visitorParam (v : Visitor) : Parameter :=
+  let p := v.payload.nativeRust
+  let d := v.decision.nativeRust
+  ⟨"callback", ptr, s!"&dyn Fn({p}) -> Result<{d}, String>", s!"&callback.visitor::<{p}, {d}>()?"⟩
 
 private def Entry.render (entry : Entry) : String :=
   let handler := s!"r#{entry.implementation}"
-  let ptr := "*mut ::lean_rs_sys::lean_object"
-  let argument := entry.argument.nativeRust
-  let arg := s!"        arg: <{argument} as ::lean_rs::LeanAbi<'static>>::CRepr,"
-  let bind := fun (ty : String) => [
-    s!"        type Handler = {ty};",
-    s!"        let f: Handler = /* {entry.decl} */ super::{handler};"]
-  let (params, code, call) := match entry.operation with
-    | .unary result adapter =>
-      let wire := s!"fn({argument}) -> Result<{result.nativeRust}, String>"
-      let (signature, unpacked, packed) := match adapter with
-        | none => (wire, "input", "output")
-        | some (input, output) =>
-          (s!"fn({input.rust}) -> Result<{output.rust}, String>", input.unpack "input", output.pack "output")
-      let code := [s!"        let implementation: {wire} = |input| " ++ "{"] ++
-        (bind signature).map ("    " ++ ·) ++ [
-        s!"            let output = f({unpacked})?;",
-        s!"            Ok({packed})",
-        "        };"]
-      ([arg], code, "io(arg, implementation)")
-    | .create tag =>
-      let signature := s!"fn({argument}) -> Result<super::r#{tag.rust}, String>"
-      ([arg], bind signature, "resource::create(arg, f)")
-    | .visit tag payload decision result =>
-      let visitor := s!"&dyn Fn({payload.nativeRust}) -> Result<{decision.nativeRust}, String>"
-      let signature := s!"fn(&super::r#{tag.rust}, {argument}, {visitor}) -> Result<{result.nativeRust}, String>"
-      ([s!"        state: {ptr},", arg, s!"        callback: {ptr},"], bind signature,
-        "resource::visit(state, arg, callback, f)")
+  let (params, inputs, output, call) := match entry.operation with
+    | .create tag input =>
+      ([s!"        arg: {slot input},"], input.nativeRust, s!"super::r#{tag.rust}", "resource::create(arg, f)")
+    | .invoke state args visitor result =>
+      let ps : List Parameter := state.toList.map stateParam ++ args.zipIdx.map (fun (v, i) => valueParam v i) ++
+        visitor.toList.map visitorParam
+      let params := ps.map fun (p : Parameter) => s!"        {p.name}: {p.native},"
+      let names := tuple (ps.map Parameter.name)
+      let invoke := s!"f({", ".intercalate (ps.map Parameter.decode)})"
+      let body := if result.names.isEmpty then invoke else s!"{invoke}.map(|output| {result.pack "output"})"
+      (params, ", ".intercalate (ps.map Parameter.rust), result.rust, s!"call({names}, |{names}| Ok({body}))")
   "\n".intercalate ([
     s!"    // SAFETY: only {entry.decl} uses this symbol here. The library reserves it at link time.",
     s!"    #[unsafe(export_name = \"{entry.symbol}\")]",
     s!"    unsafe extern \"C\" fn {handler}("] ++ params ++ [
-    "    ) -> " ++ ptr ++ " {"] ++ code ++ [
-    "        // SAFETY: Lean supplies the checked owned arguments on its initialized thread.",
+    "    ) -> " ++ ptr ++ " {",
+    s!"        type Handler = fn({inputs}) -> Result<{output}, String>;",
+    s!"        let f: Handler = /* {entry.decl} */ super::{handler};",
+    "        // SAFETY: the checked declaration fixes every owned slot, visitor and IO result.",
+    "        // Lean calls on an attached thread and keeps its runtime live throughout.",
     "        unsafe { ::lean_rs::entry::" ++ call ++ " }",
     "    }\n"])
 

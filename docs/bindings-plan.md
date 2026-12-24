@@ -35,7 +35,7 @@ against the same five candidate crates. Obtain independent review of the generat
 
 The first [phase 7](#7-expand-the-type-vocabulary-and-ship-both-package-shapes) type expansion is in the source
 tree. Both directions accept [the same first-order values](lean-calls-rust.md#first-order-values) and use
-`LeanAbi` for the native argument slot. First-order Lean-to-Rust entry takes one owned argument and returns `IO`.
+`LeanAbi` for each native argument slot. Lean-to-Rust entries take 1 to 12 owned arguments and return `IO`.
 The [batch example](../examples/lean-calls-rust/Main.lean) distinguishes a typed `Except` error from an IO error.
 
 Both generators now support [packed bytes and arbitrary-precision integers](lean-calls-rust.md#packed-bytes-and-arbitrary-precision-integers).
@@ -43,8 +43,8 @@ Both native examples use [generated record and variant adapters](lean-calls-rust
 Lean owns constructor matching and reconstruction. The generated Rust interface exposes structs and enums.
 The [search application](../examples/lean-calls-rust/Search.lean) uses a Lean-owned Rust index and a typed
 [visitor scoped to one call](lean-calls-rust.md#rust-resources-and-lean-visitors). Use the matching runtime
-from this checkout. The application exercises reentry, concurrent queries, task cancellation and final release.
-Review the external class, finalizer and boxed closure call independently before merging.
+from this checkout. Size and membership queries borrow only the index. Streaming needs only a visitor.
+Search combines both. The application exercises reentry, concurrent queries, task cancellation and final release.
 Qualify interpreter and editor loading separately. Add macros or a packaging command only when the examples
 expose repeated work they can remove.
 

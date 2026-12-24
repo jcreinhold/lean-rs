@@ -8,17 +8,17 @@ use std::any::Any;
 use std::ffi::c_void;
 use std::sync::OnceLock;
 
-use lean_rs_sys::closure::lean_apply_2;
 use lean_rs_sys::external::{
     lean_alloc_external, lean_get_external_class, lean_get_external_data, lean_register_external_class,
 };
 use lean_rs_sys::lean_object;
-use lean_rs_sys::object::{lean_box, lean_is_closure, lean_is_external, lean_is_scalar};
+use lean_rs_sys::object::{lean_is_external, lean_is_scalar};
 
-use super::run;
+use super::arguments::Slot;
+use super::{call, run};
 use crate::abi::traits::{IntoLean, LeanBoxedAbi};
 use crate::error::panic::catch_callback_panic;
-use crate::{DecodeCallResult, LeanAbi, LeanError, LeanIo, LeanResult, LeanRuntime, LeanType, Obj};
+use crate::{LeanAbi, LeanError, LeanResult, LeanRuntime, LeanType, Obj};
 
 // Lean stores a thin data pointer. Keep the trait object's metadata in
 // this allocation so all resource types share one external class.
@@ -82,6 +82,17 @@ fn borrow<'a, T: 'static>(owner: &'a Obj<'_>) -> LeanResult<&'a T> {
         .0
         .downcast_ref()
         .ok_or_else(|| LeanError::abi_conversion("wrong Rust resource type"))
+}
+
+impl Slot<'_, *mut lean_object> {
+    /// Borrow the payload while Lean's external object is alive.
+    ///
+    /// # Errors
+    ///
+    /// Rejects objects of another class or payload type.
+    pub fn resource<T: Send + Sync + 'static>(&self) -> LeanResult<&T> {
+        borrow(self.object())
+    }
 }
 
 /// Construct a Lean resource from one owned input. Lean can share the
@@ -149,26 +160,12 @@ where
     D: LeanType + for<'lean> LeanBoxedAbi<'lean>,
     R: LeanType + for<'lean> IntoLean<'lean>,
 {
-    // SAFETY: acquire both owned objects before the fallible A decode.
-    // All three inputs belong to this initialized thread's Lean runtime.
+    // SAFETY: the caller transfers three owned arguments from this runtime.
+    // Its declaration establishes the input type and boxed P → IO D signature.
     unsafe {
-        run(|runtime| {
-            let owner = Obj::from_owned_raw(runtime, state);
-            let visitor = Obj::from_owned_raw(runtime, callback);
-            let input = A::from_c(arg, runtime)?;
-            let resource = borrow(&owner)?;
-            if lean_is_scalar(callback) || !lean_is_closure(callback) {
-                return Err(LeanError::abi_conversion("expected a Lean visitor"));
-            }
-            let invoke = |value: P| {
-                let payload = value.into_boxed(runtime);
-                // SAFETY: boxed IO application consumes a fresh closure
-                // reference, the payload, and the erased world token.
-                // The declared visitor fixes the owned result to IO D.
-                let raw = lean_apply_2(visitor.clone().into_raw(), payload.into_raw(), lean_box(0));
-                LeanIo::<D>::decode_c(raw, runtime).map_err(|e| e.to_string())
-            };
-            Ok(implementation(resource, input, &invoke).map(|out| out.into_lean(runtime)))
+        call((state, callback), |(state, callback)| {
+            let input = A::from_c(arg, state.object().runtime())?;
+            Ok(implementation(state.resource()?, input, &callback.visitor()?))
         })
     }
 }

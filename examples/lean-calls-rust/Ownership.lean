@@ -29,8 +29,13 @@ private unsafe def checkChange (label : String) : IO Unit := do
 private unsafe def checkSearch (index : LeanRs.Resource Labels.Index)
     (visit : UInt64 × String → IO Bool) : IO Unit := do
   for _ in [:256] do
+    let _ ← Labels.index_size index
+    let _ ← Labels.contains index "row"
+    let _ ← (Labels.contains index "").toBaseIO
     let _ ← (Labels.search index "row" visit).toBaseIO
     let _ ← (Labels.search index "" visit).toBaseIO
+    let _ ← (Labels.stream #["row", "row"] visit).toBaseIO
+    let _ ← (Labels.stream #[""] visit).toBaseIO
   unless isExclusiveUnsafe index && isExclusiveUnsafe visit do
     throw (IO.userError "Rust retained the resource or visitor")
 
@@ -49,6 +54,7 @@ unsafe def main (args : List String) : IO Unit := do
       visited.modify (· + 1)
       if stop then return false
       throw (IO.userError "visitor error")
-    unless (← visited.get) == 256 do throw (IO.userError "unexpected callback count")
+    -- Both search and stream visit exactly the first valid row per iteration.
+    unless (← visited.get) == 2 * 256 do throw (IO.userError "unexpected callback count")
   unless (← Labels.index_counts ()) == (2, 2) do throw (IO.userError "index leaked")
   checkInput Labels.unwind s!"panic{args.length}"

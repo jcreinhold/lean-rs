@@ -72,11 +72,15 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
 - **Lean calls Rust.** The `rustStatic` module facet takes the interface from Lake's `olean` job. The
   [generator](../lake/Generate.lean) verifies the resolved path and reads only the selected module's own
   `@[extern]` declarations. Each must be a safe, monomorphic opaque function with explicit owned arguments and
-  an `IO` result. Ordinary entries take one argument. Resource operations take the resource, an input and a
-  visitor. The final name component selects a Rust function. The external symbol names the native entry.
+  an `IO` result. Both directions use [the same parameter checks](../LeanRs/Shape.lean) for ownership,
+  independence and the 12-argument limit. A native entry needs at least one parameter. A resource constructor
+  takes one value. Every other entry can have a leading resource, ordinary values and a trailing synchronous
+  visitor. Either borrow can be absent. Neither can occur inside a value. The final name component selects
+  a Rust function. The external symbol names the native entry.
   Both must be unique in the module. The library author reserves those symbols across the linked application.
   [`check.py`](../examples/lean-calls-rust/check.py) checks regeneration, stale interfaces, ownership annotations,
-  names, unsupported types, excessive nesting and signature mismatches.
+  names, unsupported types, excessive nesting, misplaced borrows and signature mismatches. It compiles a
+  12-argument handler with both borrows and verifies rejection at parameter 13.
 - **First-order values.** Both generators accept [the same value types](lean-calls-rust.md#first-order-values)
   up to depth 32. An outer `IO` uses one level. The Lake generator inspects each type constructor, then checks
   the full Rust signature at compile time. `LeanAbi::CRepr` supplies the argument slot in both directions.
@@ -204,12 +208,19 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   with shared fields, packed bytes and heap integers. Dynamic strings must regain exclusive ownership
   after success, error and panic.
 - **Native signatures.** [Lake's generator](../lake/Generate.lean) rejects borrowed inputs and selects
-  `LeanAbi::CRepr` for the value argument. A native `IO` entry omits the world token and returns an owned
+  `LeanAbi::CRepr` for each ordinary argument. A native `IO` entry omits the world token and returns an owned
   boxed result. [`check_first_order`](../scripts/check_package_docsrs.py) checks scalar values on both
   sides. In the other direction, [Cargo's generator](../crates/lean-toolchain/src/bindings.rs) binds via
   `LeanCapability::exported`. Identical pointer slots can hide incompatible types such as `ByteArray` and
   `Array UInt8`. [`check_contract`](../scripts/check_binding_contract.py) changes types under fixed callers
   in both directions. `typed_export_lookup_refuses_a_mismatched_lean_type` checks rejection at lookup.
+- **Owned arguments.** [`entry::call`](../crates/lean-rs-runtime/src/entry.rs) is internal to the generated
+  adapter. Before the first fallible conversion it [claims the entire input](../crates/lean-rs-runtime/src/entry/arguments.rs).
+  The sealed native representation keeps each scalar as a scalar and each boxed reference in an `Obj`.
+  Rust pairs group native slots without allocating a Lean pair. A Lean product still takes one slot.
+  Decoding transfers the reference once. An early return or unwind drops every unconsumed slot.
+  `failed_first_decode_releases_later_inputs` checks both references after a conversion failure.
+  `entry::io` and `entry::resource::visit` remain available to older adapters.
 - **Rust resources.** [`entry::resource`](../crates/lean-rs-runtime/src/entry/resource.rs) checks the heap
   tag and private class before dereferencing data, then downcasts to the Rust type named by `Tag`.
   `resource_checks_class_before_payload_and_checks_rust_type` includes a foreign class with null data.
@@ -217,14 +228,16 @@ test marked "run by name" is ignored in routine runs; `AGENTS.md` says how to ru
   it across tasks. On final release, `finalize` recovers the box once on whichever thread releases it.
   `final_reference_contains_a_panicking_destructor_once` checks against premature or double destruction
   and unwinding into Lean. Persistent or sticky references can prevent final release.
-- **Lean visitors.** `entry::resource::visit` owns the resource and closure before decoding the input.
+- **Lean visitors.** The [visitor](../crates/lean-rs-runtime/src/entry/visitor.rs) borrows the closure slot
+  independently of any resource. Standalone streaming and indexed search use the same application path.
   Calling a boxed `P → IO D` consumes a fresh closure reference, a boxed input and a scalar world token
   through `lean_apply_2`. `LeanIo<D>` consumes the result. Reusing the same reference could free the
   closure during reentry. `Ownership.lean` runs 256 pairs of calls for each of early stop and visitor
   error, then checks exclusivity and finalizer counts. `unwind_after_visitor_releases_inputs_and_returns_an_io_error`
   checks all three inputs after a handler panic. No binding lock spans the synchronous call.
-  [Search.lean](../examples/lean-calls-rust/Search.lean) checks reentry, concurrent use during worker
-  cancellation and reuse. [`check.py`](../examples/lean-calls-rust/check.py) rejects escaping borrows,
+  [Search.lean](../examples/lean-calls-rust/Search.lean) checks exact membership, stream ordering, early
+  stop, callback exceptions, panic recovery, reentry, concurrent use during worker cancellation and reuse.
+  [`check.py`](../examples/lean-calls-rust/check.py) rejects escaping borrows,
   cross-thread visitor calls, thread-local state and signature mismatches.
 - **Registered Rust callbacks.** [The registry](../crates/lean-rs-runtime/src/callback.rs) rejects stale
   handles and mismatched tags before payload access. `dropping_a_scoped_callback_waits_for_running_calls`
@@ -246,6 +259,9 @@ the zero size. [The correction](https://github.com/jcreinhold/lean-rs/commit/be6
 records both queries changing from 0 to 24 and four resource tests passing under ASan.
 The independent follow-up through `e2092d5` found no new unsafe operations in either generator.
 The v0.18.1 to `e2092d5` changes preserve argument ownership, scalar slots and boxed `IO` results.
+For [phase 7B](https://github.com/jcreinhold/lean-rs/issues/9), an independent reviewer compared all
+18 example entries with Lean 4.37.0's generated C and checked reference transfer, visitor lifetimes,
+reentry, finalization and the earlier entry points.
 
 ### Toolchain window
 

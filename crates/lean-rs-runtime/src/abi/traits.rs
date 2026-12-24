@@ -52,10 +52,36 @@ pub trait LeanCReprAbi: Copy + 'static + c_repr_sealed::Sealed {
 }
 
 mod c_repr_sealed {
-    pub trait Sealed {}
+    use crate::LeanRuntime;
+
+    // At native entry a scalar owns itself and an object owns a reference.
+    pub trait Sealed: Sized {
+        type Owned<'lean>;
+
+        /// # Safety
+        ///
+        /// An object slot must transfer one live reference from this runtime.
+        #[allow(unsafe_code, reason = "native object slots transfer ownership")]
+        unsafe fn claim(self, runtime: &LeanRuntime) -> Self::Owned<'_>;
+
+        fn release(owned: Self::Owned<'_>) -> Self;
+    }
 }
 
-impl c_repr_sealed::Sealed for *mut lean_object {}
+impl c_repr_sealed::Sealed for *mut lean_object {
+    type Owned<'lean> = Obj<'lean>;
+
+    #[allow(unsafe_code, reason = "take ownership before decoding the argument list")]
+    unsafe fn claim(self, runtime: &LeanRuntime) -> Obj<'_> {
+        // SAFETY: the caller transfers one live reference from this runtime.
+        unsafe { Obj::from_owned_raw(runtime, self) }
+    }
+
+    fn release(owned: Obj<'_>) -> Self {
+        owned.into_raw()
+    }
+}
+
 impl LeanCReprAbi for *mut lean_object {
     const EXPORT_ABI_REPR: LeanExportAbiRepr = LeanExportAbiRepr::LeanObject;
 }
@@ -63,7 +89,18 @@ impl LeanCReprAbi for *mut lean_object {
 macro_rules! impl_c_repr_abi {
     ($($ty:ty => $repr:ident),* $(,)?) => {
         $(
-            impl c_repr_sealed::Sealed for $ty {}
+            impl c_repr_sealed::Sealed for $ty {
+                type Owned<'lean> = Self;
+
+                #[allow(unsafe_code, reason = "the common slot contract also covers object ownership")]
+                unsafe fn claim(self, _: &LeanRuntime) -> Self {
+                    self
+                }
+
+                fn release(owned: Self) -> Self {
+                    owned
+                }
+            }
             impl LeanCReprAbi for $ty {
                 const EXPORT_ABI_REPR: LeanExportAbiRepr = LeanExportAbiRepr::$repr;
             }

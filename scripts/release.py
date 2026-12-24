@@ -32,7 +32,6 @@ PINS = {
         'git = "https://github.com/jcreinhold/lean-rs.git"\nrev = "v{}"',
         'lean-rs = {{ version = "={}"',
         'lean-rs-sys = "={}"',
-        "Use the {}\nLake package",
     ),
 }
 

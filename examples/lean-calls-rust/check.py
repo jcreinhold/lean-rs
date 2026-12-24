@@ -93,6 +93,27 @@ rust_extern test_bump bump : Counter → IO Counter
     generate("→ IO Bool", "→ Bool", "Labels.search", "expected an IO result")
     generate("→ IO Bool", "→ IO (List Bool)", "Labels.search", "callback result")
     generate("visit : UInt64", "visit : List UInt64", "Labels.search", "callback parameter")
+    # The resource and the visitor each have one position, even when the
+    # other is absent. Reject malformed declarations before emitting Rust.
+    for signature, position, reason in [
+        ("String → LeanRs.Resource Index → IO Bool", 2, "resource must be first"),
+        ("LeanRs.Resource Index → LeanRs.Resource Index → IO Bool", 2, "resource must be first"),
+        ("(String → IO Bool) → String → IO Bool", 1, "visitor must be last"),
+        ("String → (UInt8 → String → IO Bool) → IO Bool", 2, "one callback parameter"),
+        ("String → ((@& String) → IO Bool) → IO Bool", 2, "owned parameter"),
+        ("String → (@& String) → IO Bool", 2, "owned parameter"),
+        ("String → Option (LeanRs.Resource Index) → IO Bool", 2, "unsupported"),
+        ("String → List UInt8 → IO Bool", 2, "unsupported"),
+        ("String → UInt64 → IO (LeanRs.Resource Index)", 2, "constructor"),
+        ("UInt64 → " * 13 + "IO UInt64", 13, "limit of 12"),
+    ]:
+        generate(
+            "end Labels",
+            f'@[extern "test_invalid"] opaque invalid : {signature}\nend Labels',
+            "Labels.invalid",
+            f"parameter {position}",
+            reason,
+        )
     generate("Resource Index", "Resource (Option Index)", "concrete named resource tag")
     generate(
         "end Labels",
@@ -130,6 +151,20 @@ rust_extern test_bump bump : Counter → IO Counter
         run("cargo", "check", "--color=never", "--locked", "--lib", LEAN_RS_ADAPTERS=path, reject=reject)
 
     check_rust(expected)
+    # Exercise the full arity, counting both scoped borrows. Unlike a
+    # product, each ordinary argument here occupies its own native slot.
+    widest = "LeanRs.Resource Index → " + "UInt64 → " * 10 + "(String → IO Bool) → IO UInt64"
+    check_rust(
+        generate("end Labels", f'@[extern "test_wide"] opaque wide : {widest}\nend Labels')
+        + "fn wide(_: &Index, "
+        + "_: u64, " * 10
+        + "_: &dyn Fn(String) -> Result<bool, String>) -> Result<u64, String> { Ok(0) }"
+    )
+    check_rust(
+        generate("Item → UInt64 → IO", "Item → Int64 → IO"),
+        "Labels.check_row",
+        "mismatched types",
+    )
     check_rust(generate("label : String", "label : UInt64"), "Labels.normalize", "fn(u64)", "mismatched types")
     check_rust(generate("IO String", "IO UInt64"), "Labels.normalize", "Result<u64", "mismatched types")
     # An Int64 and a UInt64 use the same native slot. So do all arrays.
@@ -148,25 +183,22 @@ rust_extern test_bump bump : Counter → IO Counter
     check_rust(generate("| clear", "| empty"), "Clear", "Change")
     check_rust(generate("visit : UInt64", "visit : Int64"), "Labels.search", "mismatched types")
     check_rust(generate("→ IO Bool", "→ IO UInt8"), "Labels.search", "mismatched types")
-    # Try to retain the actual handler arguments or call Lean from a Rust thread.
-    for statement, diagnostic in [
-        ("let _: &'static Index = index;", "lifetime may not live long enough"),
-        ("let _: &'static dyn Fn((u64, String)) -> Result<bool, String> = visit;", "lifetime may not live long enough"),
-        ("std::thread::scope(|s| { s.spawn(|| visit((0, String::new()))); });", "Sync"),
-    ]:
+
+    # Compile the actual handler signatures. Neither form of visitor can
+    # outlive the call or run on a Rust worker.
+    def reject_escape(name: str, params: str, statement: str, diagnostic: str) -> None:
         check_rust(
-            expected.replace("super::r#search;", "super::escape;")
-            + """
-fn escape(index: &Index, _: String, visit: &dyn Fn((u64, String)) -> Result<bool, String>)
-    -> Result<u64, String> {
-    """
-            + statement
-            + """
-    Ok(0)
-}
-""",
+            expected.replace(f"super::r#{name};", "super::escape;")
+            + f"fn escape({params}) -> Result<u64, String> {{ {statement} Ok(0) }}",
             diagnostic,
         )
+
+    reject_escape("index_size", "index: &Index", "let _: &'static Index = index;", "lifetime may not live long enough")
+    visitor = "dyn Fn((u64, String)) -> Result<bool, String>"
+    for name, inputs in [("search", "_: &Index, _: String"), ("stream", "_: Vec<String>")]:
+        params = f"{inputs}, visit: &{visitor}"
+        reject_escape(name, params, f"let _: &'static {visitor} = visit;", "lifetime may not live long enough")
+        reject_escape(name, params, "std::thread::scope(|s| { s.spawn(|| visit((0, String::new()))); });", "Sync")
     check_rust(
         expected
         + """
