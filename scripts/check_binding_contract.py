@@ -4,6 +4,28 @@ import subprocess
 from pathlib import Path
 
 
+def check_swapped_decoder(root: Path, env: dict[str, str]) -> None:
+    """Compile a private copy of the generator with a type-correct but incorrect decoder."""
+    source = (root / "LeanRs.lean").read_text()
+    if source.count("{ctor unpacked}") != 1:
+        raise ValueError("expected one decoder constructor in the generator")
+    broken = root / "Swapped.lean"
+    broken.write_text(source.replace("{ctor unpacked}", "{ctor unpacked.reverse}"))
+    lean = ["lake", "env", "lean"]
+    subprocess.run([*lean, "-o", "Swapped.olean", broken.name], cwd=root, env=env, check=True)
+    result = subprocess.run(
+        [*lean, "--stdin"],
+        input="import Swapped\nstructure Pair where\n  first : Nat\n  second : Nat\nrust_type Pair\n",
+        cwd=root,
+        env={**env, "LEAN_PATH": str(root)},
+        text=True,
+        capture_output=True,
+    )
+    output = result.stdout + result.stderr
+    if not result.returncode or output.count("Pair.leanRsDecode") != 2 or output.count("Type mismatch") != 2:
+        raise RuntimeError(f"expected both inverse proofs to reject the swapped decoder\n{output}")
+
+
 def check_contract(app: Path, env: dict[str, str]) -> None:
     """Use real Cargo exports and Lake entries. Never execute an incompatible binding."""
     lean = app / "lean"
@@ -46,6 +68,8 @@ def check_contract(app: Path, env: dict[str, str]) -> None:
     mapping = app.parents[1] / "crates/lean-toolchain/src/export_types/mapping.rs"
     if expected != mapping.read_bytes():
         raise RuntimeError(f"stale Cargo type mapping, regenerate {mapping.name} with lake/GenerateMapping.lean")
+
+    check_swapped_decoder(app.parents[1], env)
 
     # Each change preserves the native slot. Require errors from the unchanged
     # Rust client and the generated check of the original Rust handler.

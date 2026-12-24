@@ -149,6 +149,7 @@ def stage_lake_package(root: Path) -> str:
         "lake/GenerateMapping.lean",
         "lean-toolchain",
         "LeanRs.lean",
+        "LeanRs/RoundTrip.lean",
         "LeanRs/Shape.lean",
         "LeanRs/Render.lean",
         "LeanRs/Rust.lean",
@@ -284,13 +285,7 @@ def check_lake_import(root: Path, env: dict[str, str]) -> None:
         '[[lean_exe]]\nname = "consumer"\nroot = "Main"\n',
         encoding="utf-8",
     )
-    (app / "Main.lean").write_text(
-        "import Labels\n\n"
-        "def main : IO Unit := do\n"
-        '  unless (← Labels.normalize "  CAFÉ λ  ") == "café λ" do\n'
-        '    throw (IO.userError "unexpected Rust result")\n',
-        encoding="utf-8",
-    )
+    shutil.copyfile(ROOT / "fixtures/bindings/Consumer.lean", app / "Main.lean")
     subprocess.run(["lake", "exe", "consumer"], cwd=app, env=env, check=True)
 
 

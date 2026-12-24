@@ -1,4 +1,5 @@
 module
+public import LeanRs.RoundTrip
 public meta import LeanRs.Render
 meta import LeanRs.Rust
 
@@ -43,24 +44,62 @@ private meta def convert (method : Name) (v : Value) (x : String) : String :=
 private meta def Shape.encode := convert `leanRsEncode
 private meta def Shape.decode := convert `leanRsDecode
 
+-- Each leaf uses the corresponding law of a previously adapted type.
+private meta def inverse (law : Name) (v : Value) : String :=
+  if v.names.isEmpty then "_root_.LeanRs.RoundTrip.unchanged" else
+  match v with
+  | .primitive _ => "_root_.LeanRs.RoundTrip.unchanged"
+  | .named d => s!"_root_.{d.name}.{law}"
+  | .array a => s!"(_root_.LeanRs.RoundTrip.array {inverse law a})"
+  | .option a => s!"(_root_.LeanRs.RoundTrip.option {inverse law a})"
+  | .prod a b => s!"(_root_.LeanRs.RoundTrip.prod {inverse law a} {inverse law b})"
+  | .except a b =>
+    if a.names.isEmpty then s!"(_root_.LeanRs.RoundTrip.ok {inverse law b})"
+    else if b.names.isEmpty then s!"(_root_.LeanRs.RoundTrip.error {inverse law a})"
+    else s!"(_root_.LeanRs.RoundTrip.except {inverse law a} {inverse law b})"
+
+-- Only the converted fields need a proof. Congruence puts their equalities
+-- back under the constructor or its tagged tuple of fields.
+private meta def inverseEquation (law : Name) (pattern : String) (fields : List (Field × String)) : String := Id.run do
+  let mapped := fields.filter fun (f, _) => !f.val.names.isEmpty
+  let mut proof := "rfl"
+  if !mapped.isEmpty then
+    let vars := " ".intercalate (mapped.map Prod.snd)
+    proof := s!"(_root_.Eq.refl (fun {vars} => {pattern}))"
+    for (f, x) in mapped do
+      proof := s!"(_root_.congr {proof} ({inverse law f.val} {x}))"
+  return s!"\n  | {pattern} => {proof}"
+
 private meta def dataCommands (data : Data) : CommandElabM Unit := do
   let ty := s!"_root_.{data.name}"
   let wire := data.wire.leanType
   let mut enc := s!"def {ty}.leanRsEncode : {ty} → {wire}"
   let mut dec := s!"def {ty}.leanRsDecode : {wire} → {ty}"
+  let mut left := s!"theorem {ty}.leanRsDecode_encode : " ++
+    s!"_root_.Function.LeftInverse {ty}.leanRsDecode {ty}.leanRsEncode"
+  let mut right := s!"theorem {ty}.leanRsEncode_decode : " ++
+    s!"_root_.Function.LeftInverse {ty}.leanRsEncode {ty}.leanRsDecode"
   for c in data.cases, i in [:data.cases.length] do
     let names := c.fields.zipIdx.map fun (_, j) => s!"x{j}"
     let tag := branch (fun x => s!"(_root_.Except.error {x})") (fun x => s!"(_root_.Except.ok {x})")
       i data.cases.length
     let ctor := fun xs => "(" ++ " ".intercalate (s!"_root_.{c.ctor}" :: xs) ++ ")"
-    let packed := List.zipWith (fun f v => f.val.encode v) c.fields names
-    let unpacked := List.zipWith (fun f v => f.val.decode v) c.fields names
-    enc := enc ++ s!"\n  | {ctor names} => {tag (tuple packed)}"
-    dec := dec ++ s!"\n  | {tag (tuple names)} => {ctor unpacked}"
+    let fields := c.fields.zip names
+    let packed := fields.map fun (f, x) => f.val.encode x
+    let unpacked := fields.map fun (f, x) => f.val.decode x
+    let input := ctor names
+    let output := tag (tuple names)
+    enc := enc ++ s!"\n  | {input} => {tag (tuple packed)}"
+    dec := dec ++ s!"\n  | {output} => {ctor unpacked}"
+    left := left ++ inverseEquation `leanRsDecode_encode input fields
+    right := right ++ inverseEquation `leanRsEncode_decode output fields
   emit enc
   emit dec
+  emit left
+  emit right
 
-/-- Generate total conversions for a concrete Lean record or inductive type. -/
+/-- Generate total conversions for a concrete record or inductive type and
+prove `leanRsDecode_encode` and `leanRsEncode_decode` on all Lean values. -/
 elab "rust_type " id:ident : command => do
   let name ← resolveGlobalConstNoOverload id
   let data ← checked (readData (← getEnv) name)

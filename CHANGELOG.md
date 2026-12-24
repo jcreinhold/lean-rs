@@ -9,6 +9,11 @@ current release supports. `.claude/skills/release-lean-rs/SKILL.md` describes ho
 
 ## [Unreleased]
 
+### Added
+
+- `rust_type` now proves both inverse laws for each generated Lean record or variant conversion.
+  Use `T.leanRsDecode_encode` for an application value and `T.leanRsEncode_decode` for its wire representation.
+
 ## [0.18.2]
 
 ### Changed

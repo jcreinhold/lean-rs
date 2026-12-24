@@ -168,6 +168,23 @@ Both directions generate a Rust `Item` struct with named fields and a `Change` e
 `Clear`, `Put(Item)` and `Batch(Vec<Item>, u8)`. The compiler checks field names, field types and
 exhaustive matches against the current Lean declarations. No handwritten layout or tag numbers are needed.
 
+**Inverse laws.** The development version of `rust_type` also proves both directions of the conversion.
+For example, the wire representation of `Change` uses one branch for each constructor.
+
+```lean
+abbrev ItemWire := String × Nat × Option ByteArray
+abbrev ChangeWire := Except Unit (Except ItemWire (Array ItemWire × UInt8))
+
+example (x : Change) : Change.leanRsDecode (Change.leanRsEncode x) = x :=
+  Change.leanRsDecode_encode x
+
+example (w : ChangeWire) : Change.leanRsEncode (Change.leanRsDecode w) = w :=
+  Change.leanRsEncode_decode w
+```
+
+These equalities hold for every Lean value of the indicated type, including nested adapted fields.
+They cover the pure Lean conversions. Rust field order, native calls and ownership need separate checks.
+
 **Lean calling Rust.** Declare the native symbol, the implementation name and the ordinary Lean signature.
 
 ```lean

@@ -127,6 +127,14 @@ The [toolchain tests](../scripts/tests/test_lean_release_prefix.py) check that o
   first-order signature. Entry conversions run inside the existing panic boundary. No new raw ABI is needed.
   Both native examples check all cases, nested fields and errors as data. `Ownership.lean` checks shared fields.
   `check.py` rejects renamed fields and variants, dependent fields, unsupported fields and recursion.
+- **Lean inverse laws.** `rust_type` proves `T.leanRsDecode_encode` and `T.leanRsEncode_decode` for all
+  application values and all values of the generated wire type. It matches the same constructor and tagged
+  tuple patterns as the definitions. [Container lemmas](../LeanRs/RoundTrip.lean) lift previously proved laws
+  through arrays, options, products and either arm of `Except`. Unchanged fields reduce by reflexivity.
+  [An importing application](../fixtures/bindings/Consumer.lean) fixes both wire types independently, checks
+  `Item`, `Change` and nested combinations, and permits only `propext` and `Quot.sound` from the array proofs.
+  [The generator check](../scripts/check_binding_contract.py) swaps two `Nat` fields in a disposable decoder
+  and requires both proofs to fail. Inverse laws alone cannot detect a matching permutation on both sides.
 - **Resources and visitors.** The [native safety contract](#native-safety-contract) covers allocation,
   transfer of owned inputs, synchronous calls back into Lean and finalization on any thread.
 - **Adapter dependency.** The export reader reports an import of the Lean adapter package. Lake names its
