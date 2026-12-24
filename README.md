@@ -10,7 +10,7 @@ Prover sessions and supervised workers live in the separate [host repository](ht
 
 You need [elan](https://github.com/leanprover/elan), Lean and Rust from the [version matrix](#version-matrix). The
 examples build from this checkout. For a new package, use the [Lake dependency and Rust crates](docs/lean-calls-rust.md)
-from the same 0.19.0 release.
+from the same 0.19.1 release.
 
 ## Example
 
@@ -138,7 +138,7 @@ If those paths or the toolchain move, rebuild from source. Editor and interprete
 
 ## Upgrading from 0.18
 
-Use the `v0.19.0` Lake tag and update all Lean-linked Rust dependencies together. Run `lake update`, refresh
+Use the `v0.19.1` Lake tag and update all Lean-linked Rust dependencies together. Run `lake update`, refresh
 `Cargo.lock` and rebuild to regenerate the adapters. Cargo can link only one version of `lean-rs-sys`
 in a binary. If another dependency requires the 0.18 runtime, stay on 0.18 until it supports the new line.
 

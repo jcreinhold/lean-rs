@@ -34,7 +34,7 @@ defaultTargets = ["words"]
 [[require]]
 name = "leanRs"
 git = "https://github.com/jcreinhold/lean-rs.git"
-rev = "v0.19.0"
+rev = "v0.19.1"
 
 [[lean_lib]]
 name = "TextAPI"
@@ -62,7 +62,7 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-lean-rs = { version = "=0.19.0", default-features = false }
+lean-rs = { version = "=0.19.1", default-features = false }
 ```
 
 ### `src/lib.rs`
